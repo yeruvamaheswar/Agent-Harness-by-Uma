@@ -18,6 +18,35 @@ These are the user's subscriptions.
 - No provider and no model is a default. The size of the work picks the model.
 - Do not uninstall Antigravity. Do not edit its config.
 
+## Pools and start cost
+The user pays for subscriptions, not for API use. Route by pool quota, never by API price.
+
+| Pool | Plan | Agents in it |
+|---|---|---|
+| Claude | $100/mo | Claude |
+| Cursor | $30/mo | Cursor, including Gemini models in Cursor |
+| ChatGPT | $20/mo | Codex, through T3 or `codex exec` |
+| Google AI Pro | $20/mo | Antigravity (`agy`) |
+
+- Put the work in the pool with the most free quota that has a capable model. The Claude pool is the largest. The ChatGPT pool is the smallest.
+- An API price in `model-tiers.md` is a tier hint only. It is not the cost of a slice.
+- Start cost: a Codex child started through T3 sends about 345k to 372k more input tokens in its first request than the same task through `codex exec` (about 28k). Count this cost against the ChatGPT pool for every T3 Codex child.
+- gpt-6.2-sol and gpt-6.2-astra exist only through T3. Plain `codex exec` on the ChatGPT account rejects them. The CLI has gpt-6.1-sol.
+- Codex route (R-D3): send strong Codex work through T3 only when Neon and Claude cannot take it. Send a mid Codex review through `codex exec` with gpt-6.1-sol. Write it as `Codex CLI (gpt-6.1-sol/effort)`. D8 stays: Astra only after gpt-6.2-sol/max fails.
+- Second-family reviewer (R-D4): the default is Neon via Antigravity, for example `Antigravity (gemini-4-neon/low)` for a mid slice. Neon via Cursor is the overflow when the Google pool is low or Antigravity fails.
+- Cursor lists Gemini 4 Neon, Carbon, Hydrogen, and Argon with the option `reasoning_effort` (discovery 2026-12-05). For Neon via Cursor, name the model and effort: `Cursor (gemini-4-neon/effort)`. This is an exception to Cursor `auto`. Argon has no row in `model-tiers.md`: it is `tier unknown`.
+- When a row in `model-tiers.md` names a T3 Codex gpt-6.2 model for a mid review, use the R-D4 reviewer or the R-D3 CLI route instead.
+
+How to read quota:
+
+| Pool | How |
+|---|---|
+| Google AI Pro | `agy -p "/usage"`. It shows the 5-hour and weekly limits as percent remaining |
+| ChatGPT | The `token_count` events in the Codex session log of a run |
+| Claude, Cursor | Only what the host shows |
+
+- Write any number that the host or these commands do not show as `unknown`. Never estimate it.
+
 ## Grok
 - A Grok finding counts only when it is actionable: file path, line reference where available, repro or test evidence, severity, and a concrete fix.
 - An opinion without evidence is not a defect.
@@ -77,6 +106,7 @@ Rules:
 - For a critical slice, prefer a different model family.
 - `CI` may review a mechanical slice.
 - The reviewer's tier is at or above the slice size. Prefer another model family.
+- The default second-family reviewer is Neon via Antigravity. Neon via Cursor is the overflow. See "Pools and start cost".
 - When Codex is unavailable, the fallback reviewer for a strong slice is `Antigravity (gemini-4-neon/medium)`. Never use a mid-tier reviewer on a strong slice.
 - A Claude-built cross-layer tracer is reviewed by `Claude (opus/high, fresh session)`, not by Codex.
 - The reviewer reads the actual diff and runs `Verify:`. A summary is not a diff.

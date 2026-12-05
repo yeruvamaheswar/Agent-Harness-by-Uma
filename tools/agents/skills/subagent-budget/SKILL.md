@@ -19,6 +19,18 @@ Start a child only when all of these hold:
 
 Do not start a child when one agent can finish the work in a few steps, when the work is a speculative duplicate, or when the same fact is already known.
 
+## Route by pool, not by price
+
+The user pays for subscriptions, not for API use. The pools are Claude $100, Cursor $30, ChatGPT $20 (Codex), and Google AI Pro $20 (Antigravity). Route each child by pool quota. Never route by API price. The full rules are in "Pools and start cost" in `multi-agent-planning/references/routing.md`.
+
+- Put the child in the pool with the most free quota that has a capable model.
+- A Codex child started through T3 costs about 345k to 372k more input tokens at start. The same task through `codex exec` sent about 28k.
+- gpt-6.2-sol and gpt-6.2-astra exist only through T3. Plain `codex exec` on the ChatGPT account rejects them. It has gpt-6.1-sol.
+- Start strong Codex work through T3 only when Neon and Claude cannot take it. Run a mid Codex review through `codex exec` with gpt-6.1-sol, in the background with a log file.
+- Astra stays the last resort: only after gpt-6.2-sol/max fails (D8).
+- The default second-family reviewer is Neon via Antigravity, for example `Antigravity (gemini-4-neon/low)` for a mid review. Neon via Cursor is the overflow.
+- Read quota before a fan-out: `agy -p "/usage"` for Antigravity, and the `token_count` events in the Codex session log for Codex. Label any number that is not shown `unknown`.
+
 ## Choose the cheapest capable model for each child
 
 Pick provider, model, and effort per child. Do not copy one choice across the fan-out.
@@ -47,7 +59,7 @@ Checked 2026-10-26 against `delegate_task` and `orchestrator_capabilities`.
 - A child inherits the parent provider and model unless `target` sets them.
 - Options inherit only when the child uses the same provider instance and the same model. Pass `options: []` or `options: {}` to clear them. Set `effort` (or that model's advertised effort key) on every child you start.
 - Read each model's default effort from `orchestrator_capabilities` at the start of the task. Do not rely on a dated list. Do not treat "default" as cheap.
-- T3 does not show remaining usage for any provider. Label usage unknown. Do not invent numbers.
+- T3 does not show remaining usage for any provider. Read it outside T3 where a command exists (see "Route by pool, not by price"). Otherwise label usage unknown. Do not invent numbers.
 - Child agents differ in tools. Claude children have Supabase tools. Grok and Cursor children have a shell and browser preview but no Supabase tools. Check before you assign a task that needs a tool.
 - Parallel children share each provider's usage window. Many high-effort runs on one provider can empty it before the work is integrated.
 
