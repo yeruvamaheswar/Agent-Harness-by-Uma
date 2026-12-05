@@ -413,7 +413,7 @@ test('install --replace over every prior origin, then uninstall restores the ear
   if(!isDeepStrictEqual(after,home))failures.push(`${name}: ${JSON.stringify({before:home,after})}`);
   // A symlink's target outside the home stays whole.
   assert.deepEqual(await tree(join(s.base,'elsewhere')),earlier,name);
-  if(name.includes('edited by the user')&&name.startsWith('harness')){
+  if(name.includes('edited by the user')&&!name.startsWith('adopted')){
    const kept=await Promise.all((await s.backups()).map(d=>readFile(join(d,'alpha/agents/SKILL.md'),'utf8').catch(()=>null)));
    assert.ok(kept.includes('edit\n'),name+': the edit is kept in a backup');
   }
