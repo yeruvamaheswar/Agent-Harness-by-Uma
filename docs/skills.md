@@ -22,6 +22,13 @@ Needs: The project's prior plan or handoff, the real checkout, and access to its
 Example: Invoke /continue-work in a fresh session to reconstruct the prior trail and compare it with the repository.
 Result: A resume point, check results, mismatches, and a proposed next step. It stops before changes until the user confirms.
 
+## drift-check
+Group: Quality
+Status: beta
+Needs: A plan page with an Execution state section, Git, and access to the checks, PRs, and task states that the checkpoint claims.
+Example: After a slice reaches VERIFIED or a wave ends, the lead checks changed files against Files: and every claim against tool output.
+Result: One `Drift check <UTC time>: clean` or finding line in Execution state; a finding is corrected, reverted, or handed off. md-view.sh warns when a check is missing.
+
 ## grill-me
 Group: Planning
 Status: stable

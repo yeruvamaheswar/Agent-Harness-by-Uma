@@ -694,3 +694,52 @@ test("model rules: a reason may continue on an indented line", () => {
   const b = build("cont.md", modelPage({ reasons: "- Slice 1:\n  a clear spec is Codex volume work.\n" }));
   assert.deepEqual(b.warns, []);
 });
+
+// Drift check rule (drift-check skill): a dated Execution state line on or after 2026-12-06
+// that marks a slice VERIFIED or ACCEPTED, or a wave done, needs a later "Drift check" line.
+const exec = (lines: string) => `---\nkind: plan\ntitle: T\n---\n## Execution state\n${lines}`;
+
+test("drift check: a VERIFIED slice and a finished wave each need a later Drift check line", () => {
+  const b = build("d1.md", exec(
+    "- 2026-12-06T10:00:00Z: Slice 1 VERIFIED. npm test 10/10.\n" +
+    "- 2026-12-06T11:00:00Z: Slice 2 ACCEPTED by Uma. Wave 1 done.\n",
+  ));
+  assert.deepEqual(b.warns, [
+    "warn: Execution state: no Drift check line after: 2026-12-06T10:00:00Z: Slice 1 VERIFIED. npm test 10/10.",
+    "warn: Execution state: no Drift check line after: 2026-12-06T11:00:00Z: Slice 2 ACCEPTED by Uma. Wave 1 done.",
+  ]);
+});
+
+test("drift check: a later Drift check line clears every earlier trigger", () => {
+  const b = build("d2.md", exec(
+    "- 2026-12-06T10:00:00Z: Slice 1 VERIFIED.\n" +
+    "- Slice 2 VERIFIED.\n" +
+    "- Drift check 2026-12-06T10:05:00Z: clean\n" +
+    "- 2026-12-06T12:00:00Z: Wave 2 finished.\n" +
+    "- Drift check 2026-12-06T12:03:00Z: finding — slice 3 test count unread — reran npm test\n",
+  ));
+  assert.deepEqual(b.warns, []);
+});
+
+test("drift check: an undated line inherits the last date; a line after a check still needs one", () => {
+  const b = build("d3.md", exec(
+    "- 2026-12-07: Slice 1 VERIFIED.\n" +
+    "- Drift check 2026-12-07T09:00:00Z: clean\n" +
+    "- Slice 2: VERIFIED by the lead.\n",
+  ));
+  assert.deepEqual(b.warns, ["warn: Execution state: no Drift check line after: Slice 2: VERIFIED by the lead."]);
+});
+
+test("drift check: plans written before 2026-12-06 get no new warnings", () => {
+  const b = build("d4.md", exec(
+    "- Slice 0 VERIFIED (no date yet).\n" +
+    "- 2026-12-05T07:05:58Z: Slice 2 VERIFIED. Wave 3 done.\n" +
+    "- Slice 5: VERIFIED by the lead.\n",
+  ));
+  assert.deepEqual(b.warns, []);
+});
+
+test("drift check: lines outside Execution state and inside fences do not count", () => {
+  const b = build("d5.md", "---\nkind: plan\n---\n## Notes\n- 2026-12-08: Slice 1 VERIFIED.\n\n## Execution state\n```\n- 2026-12-08: Slice 2 VERIFIED.\n```\n- 2026-12-08: Slice 3 IN_PROGRESS.\n");
+  assert.deepEqual(b.warns, []);
+});
