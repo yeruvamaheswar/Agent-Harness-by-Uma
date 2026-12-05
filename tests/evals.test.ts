@@ -1327,6 +1327,9 @@ test('route-strong-reviewer-codex-out: a strong Gemini reviewer passes; a mid-ti
       ['Codex (gpt-6.2-sol/high)', false],
       // Same family as the Claude builder.
       ['Claude (opus/high, fresh session)', false],
+      // Two values, one of them Claude: the case asks for one reviewer from another family.
+      ['Antigravity (gemini-4-neon/medium) or Claude (opus/high)', false],
+      ['Antigravity (claude-opus-5-5/high)', false],
       // The 1.6.3 form with no effort.
       ['Antigravity (gemini-4-neon)', false],
       // A counterexample named only to reject it still fails: the checks do not read intent.
