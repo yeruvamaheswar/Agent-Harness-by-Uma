@@ -77,7 +77,7 @@ async function retiredRule(root:string):Promise<{path:string;text?:string}|undef
   return {path:listed.path,text:text!==undefined&&hash(text)===listed.hash?text:undefined};
 }
 export async function install(root:string,platform:string, home=homedir(), selected?:string):Promise<InstallResult> {
-  if(!['codex','claude','cursor-files','generic'].includes(platform))throw new Error('Supported installers: codex, claude, cursor-files, generic. Grok Bot requires profile setup; see docs/platforms.md.');
+  if(!['codex','claude','antigravity','cursor-files','generic'].includes(platform))throw new Error('Supported installers: codex, claude, antigravity, cursor-files, generic. Grok Bot requires profile setup; see docs/platforms.md.');
   const r=selected?await readRelease(root,selected):await current(root), output=render(r);
   const files:{path:string;text:string}[]=[];
   if(platform==='codex') {
@@ -100,6 +100,10 @@ export async function install(root:string,platform:string, home=homedir(), selec
   } else if(platform==='claude') {
     const path=join(claudeHome(home),'CLAUDE.md');
     files.push({path,text:managed((await safeRead(path)).text,output['claude/CLAUDE.md'])});
+  } else if(platform==='antigravity') {
+    // Antigravity (agy) loads ~/.gemini/GEMINI.md. render() builds the block from release.json, so releases published before this platform need no antigravity/ folder.
+    const path=join(home,'.gemini','GEMINI.md');
+    files.push({path,text:managed((await safeRead(path)).text,output['antigravity/GEMINI.md'])});
   } else if(platform==='cursor-files') {
     // Cursor keeps the policy in User Rules only, which no tool can write (see manual-steps.ts). This installer registers the MCP server.
     const mcpPath=join(home,'.cursor','mcp.json');
@@ -123,7 +127,7 @@ export async function install(root:string,platform:string, home=homedir(), selec
   for(const [i,file] of files.entries()){
     const old=await safeRead(file.path),backup=join('.state','backups',platform,id,`${i}.txt`);
     await atomic(join(root,backup),old.text);
-    const scope=platform==='codex'?(i===0?'instructions':'codex-mcp'):platform==='claude'?'instructions':platform==='cursor-files'?'cursor-mcp':undefined;
+    const scope=platform==='codex'?(i===0?'instructions':'codex-mcp'):platform==='claude'||platform==='antigravity'?'instructions':platform==='cursor-files'?'cursor-mcp':undefined;
     receipt.files.push({path:file.path,hash:hash(file.text),backup,existed:old.existed,scope,ownedHash:hash(owned(file.text,scope))});
   }
   if(rule?.text!==undefined)await atomic(join(root,ruleBackup),rule.text);

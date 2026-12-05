@@ -23,6 +23,22 @@ claude mcp list   # expect: agentic_harness ... Connected
 
 Remove it with `claude mcp remove --scope user agentic_harness`. Project-level `CLAUDE.md` files load alongside the user file and can contradict it; reconcile conflicts before declaring coverage. Start a fresh `claude` session in an empty directory and run the acceptance exercise.
 
+## Antigravity
+
+Run `npm run harness -- install antigravity`. Antigravity (the `agy` CLI) loads `~/.gemini/GEMINI.md`. The installer adds the same managed core policy block used by Claude Code and Codex, between `<!-- BEGIN AGENTIC HARNESS -->` and `<!-- END AGENTIC HARNESS -->`. It does not change text outside the markers.
+
+- The installer builds the block from the release's `release.json`. Releases 1.6.5 and earlier have no `antigravity/` folder, and the block is the same text as `claude/CLAUDE.md`.
+- `verify antigravity` and `uninstall antigravity` work the same way as Claude Code. `uninstall` restores the file from before the last install.
+- The installer does not register the harness MCP server. Use `agy mcp` for that.
+
+Check a fresh session:
+
+```bash
+agy -p "Which Harness release line is in your global instructions? Reply with the version only."
+```
+
+Expect the active version.
+
 ## Cursor
 
 Cursor keeps the policy in one place: the User Rules of your Cursor account. The harness writes no rule file for the policy.
@@ -262,7 +278,7 @@ Not tested: whether Cursor's CLI honors `disable-model-invocation`. Cursor's doc
 
 ## Adapter table
 
-The table lives in `src/platforms.ts` as `PLATFORM_RECORDS`. It holds one record per runtime: `claude-local`, `claude-cloud`, `codex-local`, `codex-cloud`, `cursor-ide`, `cursor-cli`, `cursor-cloud`, and `generic`.
+The table lives in `src/platforms.ts` as `PLATFORM_RECORDS`. It holds one record per runtime: `claude-local`, `claude-cloud`, `codex-local`, `codex-cloud`, `cursor-ide`, `cursor-cli`, `cursor-cloud`, `antigravity-local`, and `generic`.
 
 A record holds:
 
