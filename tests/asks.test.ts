@@ -494,3 +494,70 @@ test('cli: npm run harness -- asks --dir <dir> outputs human-readable summary wi
   // Verify summary output contains no question text
   assert.ok(!stdout.includes('Should we enable caching'));
 });
+
+// False repeat pattern "fork-copy": forking or resuming a session copies earlier
+// assistant lines into a new session file with new uuids. The copy keeps the
+// AskUserQuestion tool_use id and the API message id. It is not a new ask.
+test('Repeat fix 1: a forked session copy of an earlier ask is not a cross-session repeat', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'asks-test-fork-'));
+  const proj = join(dir, 'project');
+  await mkdir(proj, { recursive: true });
+  const ask = (uuid: string, sessionId: string, extra: Record<string, unknown> = {}) => ({
+    uuid, sessionId, timestamp: '2026-11-01T10:00:00.000Z', type: 'assistant', ...extra,
+    message: { id: 'msg_1', role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_1', name: 'AskUserQuestion', input: { questions: [{ question: 'Which database should the service use?' }] } }] },
+  });
+  const original = [
+    { uuid: 'u0', sessionId: 's-orig', timestamp: '2026-11-01T09:59:00.000Z', type: 'user', message: { role: 'user', content: 'start' } },
+    ask('a1', 's-orig'),
+    { uuid: 'r1', sessionId: 's-orig', timestamp: '2026-11-01T10:00:30.000Z', type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_1', content: 'Postgres' }] } },
+  ];
+  const fork = [
+    { uuid: 'f0', sessionId: 's-fork', timestamp: '2026-11-01T09:59:00.100Z', type: 'user', forkedFrom: { sessionId: 's-orig' }, message: { role: 'user', content: 'start' } },
+    ask('f1', 's-fork', { forkedFrom: { sessionId: 's-orig' } }),
+    { uuid: 'f2', sessionId: 's-fork', timestamp: '2026-11-01T10:00:30.000Z', type: 'user', forkedFrom: { sessionId: 's-orig' }, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_1', content: 'Postgres' }] } },
+    { uuid: 'f3', sessionId: 's-fork', timestamp: '2026-11-01T11:00:00.000Z', type: 'assistant', message: { id: 'msg_2', role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_2', name: 'AskUserQuestion', input: { questions: [{ question: 'Should the fork add a cache?' }] } }] } },
+  ];
+  await writeFile(join(proj, 'orig.jsonl'), original.map(l => JSON.stringify(l)).join('\n') + '\n');
+  await writeFile(join(proj, 'fork.jsonl'), fork.map(l => JSON.stringify(l)).join('\n') + '\n');
+
+  const m = await computeAsksMetrics(dir);
+  assert.equal(m.repeatsAcrossSessions, 0, 'the copied ask is not a repeat');
+  assert.equal(m.breakdown.askItems, 2, 'the copied ask is not a new ask item');
+  assert.equal(m.breakdown.askCalls, 2);
+  assert.equal(m.sessionsWithRepeats, 0);
+});
+
+test('Repeat fix 1: the same question in a new call in a later session still counts', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'asks-test-reask-'));
+  const proj = join(dir, 'project');
+  await mkdir(proj, { recursive: true });
+  const session = (sid: string, ts: string, n: number) => [
+    { uuid: `${sid}-a`, sessionId: sid, timestamp: ts, type: 'assistant', message: { id: `msg_${n}`, role: 'assistant', content: [{ type: 'tool_use', id: `toolu_${n}`, name: 'AskUserQuestion', input: { questions: [{ question: 'Which database should the service use?' }] } }] } },
+  ];
+  await writeFile(join(proj, 'one.jsonl'), session('s1', '2026-11-01T10:00:00.000Z', 1).map(l => JSON.stringify(l)).join('\n') + '\n');
+  await writeFile(join(proj, 'two.jsonl'), session('s2', '2026-11-02T10:00:00.000Z', 2).map(l => JSON.stringify(l)).join('\n') + '\n');
+  const m = await computeAsksMetrics(dir);
+  assert.equal(m.repeatsAcrossSessions, 1);
+  assert.equal(m.breakdown.askItems, 2);
+});
+
+// False repeat pattern "request-log echo": request-log records (for example
+// type "api-request-blob") hold a message with role "assistant" that echoes an
+// earlier turn. They are not conversation turns.
+test('Repeat fix 2: a request-log record that echoes an ask is not a new ask or a repeat', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'asks-test-echo-'));
+  const proj = join(dir, 'project');
+  await mkdir(proj, { recursive: true });
+  const content = [{ type: 'tool_use', id: 'toolu_9', name: 'AskUserQuestion', input: { questions: [{ question: 'Which database should the service use?' }] } }];
+  const lines = [
+    { uuid: 'a1', sessionId: 's', timestamp: '2026-11-01T10:00:00.000Z', type: 'assistant', message: { id: 'msg_9', role: 'assistant', content } },
+    { uuid: 'r1', sessionId: 's', timestamp: '2026-11-01T10:00:30.000Z', type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_9', content: 'Postgres' }] } },
+    { sessionId: 's', timestamp: '2026-11-01T10:01:00.000Z', type: 'api-request-blob', message: { role: 'assistant', content } },
+    { uuid: 'u2', sessionId: 's', timestamp: '2026-11-01T10:02:00.000Z', type: 'user', message: { role: 'user', content: 'next' } },
+  ];
+  await writeFile(join(proj, 's.jsonl'), lines.map(l => JSON.stringify(l)).join('\n') + '\n');
+  const m = await computeAsksMetrics(dir);
+  assert.equal(m.breakdown.askItems, 1, 'the echo is not an ask item');
+  assert.equal(m.repeatsInSession, 0, 'the echo is not an in-session repeat');
+  assert.equal(m.batches, 1);
+});

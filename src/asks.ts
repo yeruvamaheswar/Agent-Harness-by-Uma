@@ -141,6 +141,18 @@ async function readSessionLinesStream(filePath: string): Promise<Record<string, 
   }
 }
 
+// The conversation role of a line. A line with a `type` is a turn only when the
+// type is "user" or "assistant". Other typed records (for example the
+// "api-request-blob" request log) can hold a message with a role, but they echo
+// earlier turns, so they are not turns. Lines without a `type` use message.role.
+function roleOf(line: Record<string, any>): 'user' | 'assistant' | undefined {
+  if (typeof line.type === 'string') {
+    return line.type === 'user' || line.type === 'assistant' ? line.type : undefined;
+  }
+  const role = line.message?.role;
+  return role === 'user' || role === 'assistant' ? role : undefined;
+}
+
 function getContentBlocks(line: Record<string, any>): Record<string, any>[] {
   const raw = Array.isArray(line.message?.content)
     ? line.message.content
@@ -155,7 +167,7 @@ function isCompactionMarker(line: Record<string, any>): boolean {
 }
 
 function countUserRejections(line: Record<string, any>): number {
-  if (line.type !== 'user' && line.message?.role !== 'user') return 0;
+  if (roleOf(line) !== 'user') return 0;
   let count = 0;
   const blocks = getContentBlocks(line);
   for (const block of blocks) {
@@ -174,7 +186,7 @@ function countUserRejections(line: Record<string, any>): number {
 }
 
 function isPlainUserTurn(line: Record<string, any>): boolean {
-  if (line.type !== 'user' && line.message?.role !== 'user') return false;
+  if (roleOf(line) !== 'user') return false;
   const blocks = getContentBlocks(line);
   if (blocks.some(b => b.type === 'tool_result')) return false;
   return true;
@@ -191,6 +203,7 @@ interface AssistantTurn {
   edits: number;
   proseQuestion: string | null;
   turnIndex: number;
+  copied: boolean;
 }
 
 export async function computeAsksMetrics(dir: string, options: AsksOptions = {}): Promise<AsksMetrics> {
@@ -282,6 +295,12 @@ export async function computeAsksMetrics(dir: string, options: AsksOptions = {})
   let totalAskItems = 0;
   let totalProseQuestions = 0;
 
+  // A forked or resumed session file copies earlier lines with new uuids, but
+  // keeps the AskUserQuestion tool_use id and the API message id. A call or
+  // message seen in an earlier session is a copy, not a new ask.
+  const seenAskCallIds = new Set<string>();
+  const earlierMessageIds = new Set<string>();
+
   const measuredGaps: number[] = [];
   const projectQuestions = new Map<string, Set<string>>();
 
@@ -306,6 +325,7 @@ export async function computeAsksMetrics(dir: string, options: AsksOptions = {})
 
     const turns: TurnItem[] = [];
     let currentAssistantTurn: AssistantTurn | null = null;
+    const sessionMessageIds = new Set<string>();
 
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
@@ -321,7 +341,7 @@ export async function computeAsksMetrics(dir: string, options: AsksOptions = {})
         continue;
       }
 
-      const isAssistant = line.type === 'assistant' || line.message?.role === 'assistant';
+      const isAssistant = roleOf(line) === 'assistant';
 
       if (isAssistant) {
         const msgId = line.message?.id;
@@ -345,14 +365,23 @@ export async function computeAsksMetrics(dir: string, options: AsksOptions = {})
             edits: 0,
             proseQuestion: null,
             turnIndex: turns.length,
+            copied: typeof msgId === 'string' && earlierMessageIds.has(msgId),
           };
         }
+        if (typeof msgId === 'string') sessionMessageIds.add(msgId);
 
         const blocks = getContentBlocks(line);
         for (const b of blocks) {
           currentAssistantTurn!.blocks.push(b);
           if (b.type === 'tool_use' && typeof b.name === 'string') {
             if (b.name === 'AskUserQuestion') {
+              if (typeof b.id === 'string' && b.id) {
+                if (seenAskCallIds.has(b.id)) {
+                  currentAssistantTurn!.copied = true;
+                  continue;
+                }
+                seenAskCallIds.add(b.id);
+              }
               currentAssistantTurn!.hasAskUserQuestion = true;
               currentAssistantTurn!.askCalls++;
               const input = b.input;
@@ -397,6 +426,7 @@ export async function computeAsksMetrics(dir: string, options: AsksOptions = {})
       }
       if (item.kind !== 'assistant' || !item.assistantTurn) continue;
       const turn = item.assistantTurn;
+      if (turn.copied && !turn.hasAskUserQuestion) continue; // a copied turn asks nothing new
 
       // Handle plan cycles and edits in exact block order
       for (const b of turn.blocks) {
@@ -465,7 +495,7 @@ export async function computeAsksMetrics(dir: string, options: AsksOptions = {})
             const nextItem = turns[next];
             if (nextItem.kind === 'other' && nextItem.line) {
               const l = nextItem.line;
-              if (l.type === 'user' || l.message?.role === 'user') {
+              if (roleOf(l) === 'user') {
                 if (typeof l.timestamp === 'string') {
                   const tU = Date.parse(l.timestamp);
                   if (!isNaN(tU)) {
@@ -534,6 +564,7 @@ export async function computeAsksMetrics(dir: string, options: AsksOptions = {})
     if (sessionHadRepeat) {
       totalSessionsWithRepeats++;
     }
+    for (const id of sessionMessageIds) earlierMessageIds.add(id);
 
     if (!projectQuestions.has(session.project)) {
       projectQuestions.set(session.project, new Set<string>());
