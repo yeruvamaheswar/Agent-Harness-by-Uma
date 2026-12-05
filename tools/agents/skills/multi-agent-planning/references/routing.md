@@ -35,7 +35,6 @@ The user pays for subscriptions, not for API use. Route by pool quota, never by 
 - Codex route (R-D3): send strong Codex work through T3 only when Neon and Claude cannot take it. Send a mid Codex review through `codex exec` with gpt-6.1-sol. Write it as `Codex CLI (gpt-6.1-sol/effort)`. D8 stays: Astra only after gpt-6.2-sol/max fails.
 - Second-family reviewer (R-D4): the default is Neon via Antigravity, for example `Antigravity (gemini-4-neon/low)` for a mid slice. Neon via Cursor is the overflow when the Google pool is low or Antigravity fails.
 - Cursor lists Gemini 4 Neon, Carbon, Hydrogen, and Argon with the option `reasoning_effort` (discovery 2026-12-05). For Neon via Cursor, name the model and effort: `Cursor (gemini-4-neon/effort)`. This is an exception to Cursor `auto`. Argon has no row in `model-tiers.md`: it is `tier unknown`.
-- When a row in `model-tiers.md` names a T3 Codex gpt-6.2 model for a mid review, use the R-D4 reviewer or the R-D3 CLI route instead.
 
 How to read quota:
 

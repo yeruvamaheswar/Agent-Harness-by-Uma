@@ -49,9 +49,9 @@ Primary follows "Claude starting points" where Claude fits. Alternate is the che
 | Search, read logs, summarize | cheap | `Claude (haiku/medium)` | `Codex (gpt-6.1-terra/low)` | deterministic check, or none | haiku/high |
 | Small edit with a test gate | cheap | `Codex (gpt-6.1-terra/low)` | `Claude (haiku/high)` | CI | terra/medium |
 | Classification, extraction | cheap | `Claude (haiku/medium)` | `Antigravity (gemini-4-hydrogen/low)` | sample check | haiku/high |
-| Well-scoped code, bug fix | mid | `Claude (sonnet/medium)` | `Codex (gpt-6.2-sol/low)` | `Codex (gpt-6.2-sol/low)` or `Antigravity (gemini-4-neon/low)` | sonnet/high, then opus/medium |
+| Well-scoped code, bug fix | mid | `Claude (sonnet/medium)` | `Codex CLI (gpt-6.1-sol/medium)` | `Antigravity (gemini-4-neon/low)` or `Codex CLI (gpt-6.1-sol/medium)` (R-D3, R-D4 in routing.md) | sonnet/high, then opus/medium |
 | Investigation, drafting, review | mid | `Claude (sonnet/medium)` | `Antigravity (gemini-4-hydrogen/medium)` | not needed for drafts | sonnet/high |
-| Everyday engineering, unsure | strong | `Claude (opus/medium)` | `Codex (gpt-6.2-sol/medium)` | `Codex (gpt-6.2-sol/medium)` or `Antigravity (gemini-4-neon/medium)` | opus/high, then fable/medium |
+| Everyday engineering, unsure | strong | `Claude (opus/medium)` | `Codex (gpt-6.2-sol/medium)` | `Antigravity (gemini-4-neon/medium)`, or `Codex (gpt-6.2-sol/medium)` through T3 only when Neon cannot (R-D3) | opus/high, then fable/medium |
 | Security, auth, redaction, engine | strong | `Claude (opus/high)` | `Codex (gpt-6.2-sol/high)` | `Codex (gpt-6.2-sol/high)` plus a second-family pass by `Antigravity (gemini-4-neon/medium)` | fable/medium; Codex: sol/xhigh, sol/max, then astra/medium (D8) |
 | Architecture, migration, lead, long unattended | strong (top) | `Claude (fable/medium)` | `Codex (gpt-6.2-sol/max)` | `Antigravity (gemini-4-neon/high)` or `Codex (gpt-6.2-sol/max)` | fable/high, then Fallback; Codex: astra/medium only after sol/max fails (D8) |
 | Batch evals and probes | any | lowest routable effort first | same | none | rerun only failures one level up |
