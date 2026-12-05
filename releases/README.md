@@ -45,8 +45,8 @@ The full digest and provenance of each release are in its `release.json` and its
   - New skill `drift-check`. It checks for drift and hallucination after each verified slice and each finished wave.
   - `drift-check` is the default for planned and multi-agent work. Run it also before a handoff or a report.
   - The check takes times only from `date -u`. It never writes a time that it did not read from the clock.
-  - `md-view.sh` warns when a plan with verified slices or finished waves has no drift-check line.
-  - The core policy has one new line for `drift-check`. `knowledge/core.md` is 6,986 of 7,000 bytes.
+  - `md-view.sh` warns when an `## Execution state` line dated 2026-12-06 or later records a verified slice or a finished wave and no drift-check line follows it.
+  - The core policy has one new line for `drift-check`. One line changes "sign of drift" to "drift". `knowledge/core.md` is 6,986 of 7,000 bytes.
   - D8: Codex climbs gpt-6.2-sol through low, medium, high, xhigh, and max. It uses gpt-6.2-astra only after Sol max fails, or when no other strong model is free.
 - **1.6.4**
   - The core policy and documents are the same as 1.6.3. The digest is the same. Only the release line changed.
