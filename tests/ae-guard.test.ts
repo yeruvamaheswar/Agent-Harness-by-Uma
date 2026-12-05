@@ -293,8 +293,10 @@ test('R1-11a: quoted hyphenated secret header', async (t) => {
       ['escaped quote', `X-Api-Key: ${quote}ab\\${quote}cd-SECRET${quote}`, 'X-Api-Key: [REDACTED]'],
       ['escaped quote CRLF', `X-Api-Key: ${quote}ab\\${quote}cd-SECRET${quote}\r\nX-Request-Id: "abc"`, 'X-Api-Key: [REDACTED]\r\nX-Request-Id: "abc"'],
       ['curl escaped quote', `curl -H ${quote === '"' ? "'" : '"'}X-Api-Key: ${quote}ab\\${quote}cd-SECRET${quote}${quote === '"' ? "'" : '"'} https://example.test`, `curl -H ${quote === '"' ? "'" : '"'}X-Api-Key: [REDACTED]${quote === '"' ? "'" : '"'} https://example.test`],
-      ['unterminated header', `X-Api-Key: ${quote}ab\\${quote}cd-SECRET\r\nnext: ordinary`, 'X-Api-Key: [REDACTED]\r\nnext: ordinary'],
-      ['even backslashes close quote', `X-Api-Key: ${quote}ab\\\\${quote} after`, 'X-Api-Key: [REDACTED] after'],
+      // A double quote that never closes masks the rest of the input. In single quotes a backslash is plain text, so \' closes it.
+      ['unterminated header', `X-Api-Key: ${quote}ab\\${quote}cd-SECRET\r\nnext: ordinary`, quote === '"' ? 'X-Api-Key: [REDACTED]' : 'X-Api-Key: [REDACTED]\r\nnext: ordinary'],
+      // Text after a quoted header value is masked to the end of the line, as in Authorization: "" v.
+      ['even backslashes close quote', `X-Api-Key: ${quote}ab\\\\${quote} after`, 'X-Api-Key: [REDACTED]'],
     ];
     for (const [label, input, want] of cases) await t.test(`${label} (${quote})`, () => {
       assert.equal(redact(input), want);
@@ -530,10 +532,11 @@ test('S5 gap (a): a quoted value in a hyphenated secret header is redacted in ev
   await s5Check(t, [
     ['double quotes', 'X-Api-Key: "LEAKVAL"', 'X-Api-Key: [REDACTED]'],
     ['single quotes', "X-Api-Key: 'LEAKVAL'", 'X-Api-Key: [REDACTED]'],
-    ['quoted value with spaces, then text', 'X-Api-Key: "LEAK VAL" rest', 'X-Api-Key: [REDACTED] rest'],
-    ['empty quotes, then the value', 'X-Api-Key: ""LEAKVAL next', 'X-Api-Key: [REDACTED] next'],
-    ['quoted part, then an unquoted part', 'curl -H X-Api-Key:"ab"LEAKVAL x', 'curl -H X-Api-Key:[REDACTED] x'],
-    ['quoted value before a comma', 'X-Api-Key: "LEAKVAL", next', 'X-Api-Key: [REDACTED], next'],
+    // Text after a quoted value outside a quoted argument is masked to the end of the line: "realm" v has the same shape.
+    ['quoted value with spaces, then text', 'X-Api-Key: "LEAK VAL" rest', 'X-Api-Key: [REDACTED]'],
+    ['empty quotes, then the value', 'X-Api-Key: ""LEAKVAL next', 'X-Api-Key: [REDACTED]'],
+    ['quoted part, then an unquoted part', 'curl -H X-Api-Key:"ab"LEAKVAL x', 'curl -H X-Api-Key:[REDACTED]'],
+    ['quoted value before a comma', 'X-Api-Key: "LEAKVAL", next', 'X-Api-Key: [REDACTED]'],
     ['Python headers dict', "headers = {'X-Api-Key': 'LEAKVAL', 'Accept': 'json'}", "headers = {'X-Api-Key': '[REDACTED]', 'Accept': 'json'}"],
     ['Python secret field', "{'api_token': 'LEAKVAL', 'name': 'ok'}", "{'api_token': '[REDACTED]', 'name': 'ok'}"],
     ['JSON headers object', '{"headers": {"X-Api-Key": "LEAKVAL"}}', '{"headers": {"X-Api-Key": "[REDACTED]"}}'],
@@ -851,10 +854,10 @@ test('redaction gaps: command substitution, ANSI-C quoting, escaped spaces, and 
   assert.equal(redact('password: "ok"\nnext: "x\n y"'), 'password: "[REDACTED]"\nnext: "x\n y"');
 });
 
-test('redaction gaps: a header value that already begins with [REDACTED] stays skipped (L5, documented)', () => {
-  // The output of a masked quoted value, as in X-Api-Key: "v" next, has the same text. Masking more would change it on the next pass.
-  assert.equal(redact('X-Api-Key: "v" next'), 'X-Api-Key: [REDACTED] next');
-  assert.equal(redact('X-Api-Key: [REDACTED] next'), 'X-Api-Key: [REDACTED] next');
+test('redaction gaps: a header value that begins with [REDACTED] is masked to the end of the line (L5 closed)', () => {
+  // A quoted value now masks the text after it, so no output has text after [REDACTED] that a second pass must keep.
+  assert.equal(redact('X-Api-Key: "v" next'), 'X-Api-Key: [REDACTED]');
+  assert.equal(redact(`X-Api-Key: [REDACTED] ${VA}`), 'X-Api-Key: [REDACTED]');
 });
 
 test('redaction gaps: 200 KB hostile inputs for the new shapes stay linear', async (t) => {
@@ -874,4 +877,92 @@ test('redaction gaps: 200 KB hostile inputs for the new shapes stay linear', asy
     const elapsed = performance.now() - start;
     assert.ok(elapsed < 2000, `redact took ${elapsed.toFixed(0)} ms`);
   });
+});
+
+// ---- redaction gaps, review round (6bb86c5): every reviewer input; none may leak, and a second pass changes nothing ----
+// `bs`, `dq`, `sq` build the shell text at run time. VA and VB are the dummy values from above.
+const bs = '\\', dq = '"', sq = "'";
+const REVIEW_CASES: [string, string, string][] = [
+  ['1: hyphenated key, double-quoted value over two lines', `api-key: ${dq}${VA}\n ${VB}${dq}\nnext: ok`, 'api-key: [REDACTED]\nnext: ok'],
+  ['1: hyphenated key, single-quoted value over two lines', `api-key: ${sq}${VA}\n ${VB}${sq}\nnext: ok`, 'api-key: [REDACTED]\nnext: ok'],
+  ['1: private-key over two lines', `private-key: ${dq}${VA}\n ${VB}${dq}\nnext: ok`, 'private-key: [REDACTED]\nnext: ok'],
+  ['1: client-secret over two lines', `client-secret: ${dq}${VA}\n ${VB}${dq}\nnext: ok`, 'client-secret: [REDACTED]\nnext: ok'],
+  ['1: Authorization over two lines', `Authorization: ${dq}${VA}\n ${VB}${dq}\nnext: ok`, 'Authorization: [REDACTED]\nnext: ok'],
+  ['1: X-Api-Key over two lines', `X-Api-Key: ${dq}${VA}\n ${VB}${dq}\nnext: ok`, 'X-Api-Key: [REDACTED]\nnext: ok'],
+  ['1: X-Api-Key single-quoted over two lines', `X-Api-Key: ${sq}${VA}\n ${VB}${sq}\nnext: ok`, 'X-Api-Key: [REDACTED]\nnext: ok'],
+  ['1: escaped quote at the end of the first line', `X-Api-Key: ${dq}a${bs}${dq}\n ${VB}${dq}\nnext: ok`, 'X-Api-Key: [REDACTED]\nnext: ok'],
+  ['1+3: hyphenated key, anchor, value over two lines', `api-key: &a ${dq}${VA}\n ${VB}${dq}\nnext: ok`, 'api-key: [REDACTED]\nnext: ok'],
+  ['2: YAML single quote with an escaped quote', `password: ${sq}it${sq}${sq}s ${VA}\n ${VB}${sq}\nnext: ok`, `password: ${sq}[REDACTED]${sq}\nnext: ok`],
+  ['3: anchor before a quoted value over two lines', `token: &a ${dq}${VA}\n ${VB}${dq}\nnext: ok`, 'token: [REDACTED]\nnext: ok'],
+  ['3: tag before a quoted value over two lines', `token: !!str ${dq}${VA}\n ${VB}${dq}\nnext: ok`, 'token: [REDACTED]\nnext: ok'],
+  ['4: case pattern ) inside $( )',
+    `echo ${dq}$(case x in a) curl -H ${sq}Authorization: Digest username=${dq}u${dq}, response=${dq}${VA}${dq}${sq} x;; esac)${dq}`,
+    `echo ${dq}$(case x in a) curl -H ${sq}Authorization: [REDACTED]`],
+  ['5: backslash-newline in an environment value', `API_KEY=${VA}${bs}\n${VB} curl https://e.test`, 'API_KEY=[REDACTED] curl https://e.test'],
+  ['5: backslash-CRLF in an environment value', `API_KEY=${VA}${bs}\r\n${VB} curl https://e.test`, 'API_KEY=[REDACTED] curl https://e.test'],
+  ['5: backslash-newline in a lower-case key value', `api_key=${VA}${bs}\n${VB} curl https://e.test`, 'api_key=[REDACTED] curl https://e.test'],
+  ['5: escaped quote in a double-quoted value', `API_KEY=${dq}${VA}${bs}${dq}${VB}${dq} curl https://e.test`, 'API_KEY=[REDACTED] curl https://e.test'],
+  ['5: escaped quote, lower-case key', `api_key=${dq}${VA}${bs}${dq}${VB}${dq} curl https://e.test`, 'api_key=[REDACTED] curl https://e.test'],
+  ['5: ANSI-C value', `API_KEY=$${sq}${VA} ${VB}${sq} curl https://e.test`, 'API_KEY=[REDACTED] curl https://e.test'],
+  ['5: ANSI-C value, lower-case key', `api_key=$${sq}${VA} ${VB}${sq} curl https://e.test`, 'api_key=[REDACTED] curl https://e.test'],
+  ['5: joined quoted and plain parts', `api_key=${dq}${VA}${dq}${VB} curl https://e.test`, 'api_key=[REDACTED] curl https://e.test'],
+  ['5: joined parts, upper-case name', `API_KEY=${dq}${VA}${dq}${VB} curl https://e.test`, 'API_KEY=[REDACTED] curl https://e.test'],
+  ['5: a quote that never closes masks the rest', `API_KEY=${dq}${VA}\n${VB}`, 'API_KEY=[REDACTED]'],
+  ['5: a wrap quote after the value stays', `-> ${dq}API_TOKEN=${VA}${dq} (slice 1)`, `-> ${dq}API_TOKEN=[REDACTED]${dq} (slice 1)`],
+  ['5: lower-case key, wrap quote', `-> ${dq}api_key=${VA}${dq} (slice 1)`, `-> ${dq}api_key=[REDACTED]${dq} (slice 1)`],
+  ['5: a later quote that closes joins the word', `API_KEY=${VA}${dq} ${VB}${dq} curl`, 'API_KEY=[REDACTED] curl'],
+  ['6: # line in a block scalar under a list item', `- password: |\n  #${VA}\n  ${VB}\nnext: ok`, '- password: [REDACTED]\n  [REDACTED]\n  [REDACTED]\nnext: ok'],
+  ['7: ] in a comment in a spaced key = [ value', `token = [${VA}, # ]\n ${VB}]\nnext: ok`, 'token = [REDACTED]\nnext: ok'],
+  ['8: quoted part, then the secret, in a quoted argument', `curl -H ${sq}Authorization: ${dq}realm${dq} ${VA}${sq} https://e.test`, `curl -H ${sq}Authorization: [REDACTED]${sq} https://e.test`],
+  ['8: empty quotes, then the secret', `Authorization: ${dq}${dq} ${VA}`, 'Authorization: [REDACTED]'],
+  ['8: header continuation with backslash-newline', `curl -H ${sq}Authorization: Basic ${VA} ${bs}\n ${VB}${sq} https://e.test`, `curl -H ${sq}Authorization: [REDACTED]${sq} https://e.test`],
+  ['8: Cookie header', `curl -H ${sq}Cookie: session=${VA}${sq} https://e.test`, `curl -H ${sq}Cookie: [REDACTED]${sq} https://e.test`],
+  ['8: Set-Cookie line', `Set-Cookie: session=${VA}; Path=/`, 'Set-Cookie: [REDACTED]'],
+  ['8: URL user and password', `curl https://user:${VA}@example.test/api`, 'curl https://user:[REDACTED]@example.test/api'],
+  ['8: URL password with a colon', `git clone https://u:${VA}:x@example.test/r.git`, 'git clone https://u:[REDACTED]@example.test/r.git'],
+  ['L5: text after an earlier [REDACTED]', `Authorization: [REDACTED] ${VA}`, 'Authorization: [REDACTED]'],
+  // The old accepted limit (two joined quoted parts) is closed: the shell joins a word after the closing quote to the argument.
+  ['joined parts outside an argument', `X-Api-Key: ${dq}a${dq}${sq}${VA}${sq}`, 'X-Api-Key: [REDACTED]'],
+  ['joined word after a single-quoted argument', `curl -H ${sq}X-Api-Key: ${dq}a${dq}${sq}${VA}${sq}${sq} u`, `curl -H ${sq}X-Api-Key: [REDACTED]${sq} u`],
+  ['joined word after a double-quoted argument', `curl -H ${dq}X-Api-Key: ${sq}a${sq}${dq}${VA}${dq}${dq} u`, `curl -H ${dq}X-Api-Key: [REDACTED]${dq} u`],
+];
+
+test('redaction gaps, review round: each reviewer input is masked', async (t) => {
+  await r2Check(t, REVIEW_CASES);
+  // Ordinary text keeps its shape.
+  for (const plain of ['git clone https://example.test/r.git', 'see http://host:8080/path@x', 'git@github.com:org/repo.git', 'echo "$(case x in a) date;; esac)"', 'Content-Type: "text/plain" x', 'PATH=/a\\ b:/c ls', 'MSG="a b" ls'])
+    assert.equal(redact(plain), plain, plain);
+});
+
+test('redaction gaps, review round: redact is idempotent on every new input', () => {
+  for (const [label, input] of REVIEW_CASES) {
+    const once = redact(input);
+    assert.equal(redact(once), once, label);
+  }
+});
+
+test('redaction gaps, review round: 200 KB hostile inputs stay linear', async (t) => {
+  const N = 200 * 1024;
+  const fill = (s: string) => s.repeat(Math.ceil(N / s.length)).slice(0, N);
+  const hostile: [string, string][] = [
+    ['unclosed quotes in names', fill('A_KEY="')], ['names inside an unclosed quote', 'X="' + fill('A_KEY="b ') + '\\'],
+    ['backslash-newlines', 'API_KEY=' + fill('\\\n')], ['ANSI-C openers in a value', 'API_KEY=' + fill("$'")],
+    ['URL schemes without @', fill('a.b+c-d') + '://u:p'], ['URL users without @', fill('s://u:p ')],
+    ['case words in substitutions', fill('"$(case x in a) ')], ['esac words', '"$(' + fill('esac ')],
+    ['header continuations', "curl -H 'Authorization: " + fill('a \\\n')], ['quoted header values over lines', fill('X-Api-Key: "a\n')],
+    ['YAML single quotes with escapes', "password: '" + fill("''")], ['anchors before quotes', fill('token: &a "\n')],
+    ['block scalars under list items', '- password: |\n' + fill('  #x\n')], ['bracket comments', 'token = [' + fill('# [\n')],
+    ['Cookie headers', fill('Cookie: a=b\n')], ['quoted header then text', fill('X-Api-Key: "" v\n')],
+    ['later quotes that never close', 'API_KEY=a"' + fill("b\\")], ['later single quotes', fill("API_KEY=a' ")],
+    ['joined words after header arguments', fill("curl -H 'X-Api-Key: v'a\"b ")],
+  ];
+  let slowest = 0, which = '';
+  for (const [label, input] of hostile) await t.test(label, () => {
+    const start = performance.now();
+    redact(input);
+    const elapsed = performance.now() - start;
+    if (elapsed > slowest) [slowest, which] = [elapsed, label];
+    assert.ok(elapsed < 2000, `redact took ${elapsed.toFixed(0)} ms`);
+  });
+  t.diagnostic(`slowest: ${which} ${slowest.toFixed(1)} ms`);
 });

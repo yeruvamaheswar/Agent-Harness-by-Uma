@@ -462,8 +462,16 @@ export function checkPath(path: string, root: string, opts: { allow?: string[] }
 }
 
 // ---- redaction ----
-// An unquoted value may hold backslash escapes, as in V_A\ V_B: the escaped space is part of the word.
-const NAMED = /\b((?:export\s+)?)([A-Za-z_][A-Za-z0-9_]*)=("[^"]*"|'[^']*'|(?:\\.?|[^\s"'\\])+)/g;
+// A shell word is a run of joined parts: "..." (a backslash escapes the next character), $'...' (the same), '...',
+// a backslash escape (an escaped space, or a backslash-newline that joins the next line), or a plain character.
+// A quote that opens the word and never closes runs to the end of the input: leak-safe. A quote later in the word joins
+// only when it closes, so the wrap quote in -> "K=v" (where) ends the word. Each part starts with its own character, and
+// a failed later quote is tried once, so the scan stays linear. `plain` is the class of plain characters.
+const shellWord = (plain: string) =>
+  `(?:"(?:[^"\\\\]|\\\\[\\s\\S]?)*"?|\\$'(?:[^'\\\\]|\\\\[\\s\\S]?)*'?|'[^']*'?|\\\\(?:\\r\\n|[\\s\\S])?|${plain})`
+  + `(?:"(?:[^"\\\\]|\\\\[\\s\\S])*"|\\$'(?:[^'\\\\]|\\\\[\\s\\S])*'|'[^']*'|\\\\(?:\\r\\n|[\\s\\S])?|${plain})*`;
+// NAME=value for a secret-like name. Only such names match, so an ordinary name never takes text that holds a secret one.
+const NAMED = new RegExp(`\\b((?:export\\s+)?)((?=[A-Za-z0-9_]*?(?:secret|token|password|passwd|key))[A-Za-z_][A-Za-z0-9_]*)=(${shellWord(`[^\\s"'\\\\]`)})`, 'gi');
 // A field name is secret when one of its words is: API_TOKEN, client_secret, apiKey, X-APIToken, X-Api-Key. `keywords` and `tokens` are not.
 const SECRET_WORDS = new Set(['secret', 'token', 'password', 'passwd', 'key', 'apikey', 'authorization', 'credential', 'credentials']);
 // The name is also read without the camel-case split, so letter case alone hides nothing: aUtHoRiZaTiOn, x-aPi-KeY.
@@ -509,17 +517,23 @@ const PART_GAP = '(?:[_.-]|[ \\t]+)';
 const KEY_HEAD = new RegExp(`(^|[\\s{,;(.])(["']?)(token|secret|password|passwd|api${PART_GAP}?key|access${PART_GAP}key|private${PART_GAP}key|client${PART_GAP}secret)\\2(\\s*[:=]\\s*)`, 'gim');
 // key=value with no spaces is a shell assignment: its value is one word, and the command after it stays.
 // A backslash escape, such as an escaped space, is part of the word.
-const SHELL_WORD = /"[^"\n]*"|'[^'\n]*'|(?:\\.?|[^\s,;}"'\\])+/y;
+const SHELL_WORD = new RegExp(shellWord(`[^\\s,;}"'\\\\]`), 'y');
 // A JSON or Python field: a quoted key, one whole quoted string, then , } ] or the end of the line. Its structure stays.
 const QUOTED_FIELD = /(?:"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')(?=[ \t]*(?:[,}\]]|\r?\n|$))/y;
 const lineEnd = (s: string, from: number) => { const nl = /\r?\n/g; nl.lastIndex = from; return nl.exec(s)?.index ?? s.length; };
 // Just after the quote that closes the quote at `from`, over line ends; the end of the input when it never closes.
-// In double quotes a backslash escapes the next character.
+// In double quotes a backslash escapes the next character. In single quotes '' is an escaped quote (YAML), not the end.
 function quoteEnd(s: string, from: number): number {
   const q = s[from];
-  for (let i = from + 1; i < s.length; i++) { if (s[i] === q) return i + 1; if (q === '"' && s[i] === '\\') i++; }
+  for (let i = from + 1; i < s.length; i++) {
+    if (s[i] === q) { if (q === "'" && s[i + 1] === q) { i++; continue; } return i + 1; }
+    if (q === '"' && s[i] === '\\') i++;
+  }
   return s.length;
 }
+// The value after YAML anchors and tags (&a, !!str) at `from`, so a quote or a bracket after them is still found.
+const PROPS = /(?:[&!]\S*[ \t]+)*/y;
+const afterProps = (s: string, from: number) => { PROPS.lastIndex = from; PROPS.exec(s); return PROPS.lastIndex; };
 // Any other value after `:` or a spaced `=` is masked to the end of the line: quoted chunks, brackets, and [REDACTED] parts too.
 // A value that opens [ or { is masked to its matching bracket's line, or to the end of the input when it never closes.
 function maskKeyLines(text: string): string {
@@ -532,9 +546,11 @@ function maskKeyLines(text: string): string {
     const one = m[4] === '=' ? at(SHELL_WORD) : q ? at(QUOTED_FIELD) : undefined;
     if (m[4] === '=' && !one) continue;
     let end = one ? start + one.length : lineEnd(text, start);
-    if (!one && (text[start] === '[' || text[start] === '{')) end = Math.max(end, lineEnd(text, compositeEnd(text, start)));
+    // An anchor or a tag may stand first (token: &a "v"). A # may open a YAML comment, or be text: the later end wins.
+    const v = one ? start : afterProps(text, start);
+    if (!one && (text[v] === '[' || text[v] === '{')) end = Math.max(end, lineEnd(text, Math.max(compositeEnd(text, v), compositeEnd(text, v, true))));
     // A quoted value that does not close on its line is masked to the line of its closing quote, or to the end of the input.
-    if (!one && (text[start] === '"' || text[start] === "'")) end = Math.max(end, lineEnd(text, quoteEnd(text, start)));
+    if (!one && (text[v] === '"' || text[v] === "'")) end = Math.max(end, lineEnd(text, quoteEnd(text, v)));
     // keep the value's quote, else the key's quote, so a second pass changes nothing
     const c = /["']/.test(text[start]) ? text[start] : one ? '' : q;
     out += text.slice(last, start) + (c ? `${c}[REDACTED]${c}` : '[REDACTED]');
@@ -545,7 +561,11 @@ function maskKeyLines(text: string): string {
 // A header line: Authorization or Proxy-Authorization, or a hyphenated secret name such as X-Api-Key or X-Auth-Token.
 // A space before the colon is allowed: Authorization : v. Group 1 is a quote and the spaces after it, as in ' Authorization: v',
 // or one whitespace character, or nothing at the start of a line.
-const HEADER = /(^|["'][ \t]*|\s)((?:Proxy-)?Authorization|[A-Za-z0-9]+(?:-[A-Za-z0-9]+)+)([ \t]*:[ \t]*)/gim;
+// Cookie and Set-Cookie carry session secrets too.
+const HEADER = /(^|["'][ \t]*|\s)((?:Proxy-)?Authorization|Cookie|[A-Za-z0-9]+(?:-[A-Za-z0-9]+)+)([ \t]*:[ \t]*)/gim;
+// A shell word joined right after a closing quote. It does not start at , } ] so JSON around a quoted command stays.
+const JOINED = new RegExp(`(?=[^\\s,;&|()<>}\\]])${shellWord(`[^\\s"'\\\\;&|()<>]`)}`, 'y');
+const secretHeader = (name: string) => secretName(name) || /^(?:set-)?cookie$/i.test(name);
 function maskHeaders(text: string): string {
   let out = '', last = 0;
   // The shell quote state at `at`, read left to right from the start of the line: '"', "'", or '' outside quotes.
@@ -556,8 +576,11 @@ function maskHeaders(text: string): string {
   // `$(` or a backquote outside single quotes starts a command substitution: the state before it is saved on a stack with
   // its closer, and the scan starts outside quotes. A `(` inside it pushes too. Outside quotes, the closer on top of the
   // stack (`)` or a backquote) pops it. A line end clears the stack.
+  // Inside a substitution, the word `case` opens a case statement and `esac` closes it. While one is open, a `)` ends a
+  // case pattern, as in `case x in a)`, and does not close the substitution.
   let seen = 0, state = '', escaped = false, dollar = false;
-  const outer: { state: string; close: string }[] = [];
+  const outer: { state: string; close: string; cases: number }[] = [];
+  const word = (w: string, at: number) => text.startsWith(w, at) && !/[A-Za-z0-9_]/.test(text[at - 1] ?? '') && !/[A-Za-z0-9_]/.test(text[at + w.length] ?? '');
   const quoteState = (at: number) => {
     for (; seen < at; seen++) {
       const c = text[seen], afterDollar = dollar;
@@ -566,10 +589,13 @@ function maskHeaders(text: string): string {
       else if (escaped) escaped = false;
       else if (c === '\\' && state !== "'") escaped = true;
       else if (state === "'" || state === '$') { if (c === "'") state = ''; }
-      else if (c === '(' && (afterDollar || (outer.length && !state))) { outer.push({ state, close: ')' }); state = ''; }
-      else if (c === '`' && !(state === '' && outer.at(-1)?.close === '`')) { outer.push({ state, close: '`' }); state = ''; }
+      else if (c === '(' && (afterDollar || (outer.length && !state))) { outer.push({ state, close: ')', cases: 0 }); state = ''; }
+      else if (c === '`' && !(state === '' && outer.at(-1)?.close === '`')) { outer.push({ state, close: '`', cases: 0 }); state = ''; }
       else if (state) { if (c === state) state = ''; else dollar = c === '$'; }
+      else if (c === ')' && outer.at(-1)?.close === ')' && outer.at(-1)!.cases > 0) { /* a case pattern ends */ }
       else if ((c === ')' || c === '`') && outer.at(-1)?.close === c) state = outer.pop()!.state;
+      else if (outer.length && c === 'c' && word('case', seen)) outer.at(-1)!.cases++;
+      else if (outer.length && c === 'e' && word('esac', seen)) { if (outer.at(-1)!.cases > 0) outer.at(-1)!.cases--; }
       else if (c === "'") state = afterDollar ? '$' : "'";
       else if (c === '"') state = c;
       else dollar = c === '$';
@@ -594,13 +620,11 @@ function maskHeaders(text: string): string {
     return tail[from - tailFrom] === 1;
   };
   for (const m of text.matchAll(HEADER)) {
-    if (m.index < last || !secretName(m[2])) continue;
+    if (m.index < last || !secretHeader(m[2])) continue;
     const start = m.index + m[0].length, quote = text[start];
     // A quote before the name puts the value in a quoted argument only when the scan ends inside quotes at the name.
     // Else that quote closes other text, as in "note" X-Api-Key: v "w", and the value runs to the end of the line.
     const arg = /["']/.test(m[1][0] ?? '') ? quoteState(m.index + m[1].length) || undefined : m[1][0];
-    // Text after a previously masked quoted value must survive subsequent passes.
-    if (text.startsWith('[REDACTED]', start)) continue;
     // A YAML comment after the key (api-key:   # note) is masked, and its # stays, so the YAML pass still masks the block under it.
     if (quote === '#' && /[ \t]$/.test(m[3]) && !/["']/.test(m[1])) {
       out += text.slice(last, start) + '# [REDACTED]';
@@ -610,32 +634,48 @@ function maskHeaders(text: string): string {
     // A key that heads a YAML block or a flow value is left whole for the YAML pass, which masks every line of the value.
     if (!/["']/.test(m[1]) && headsYaml(text, m.index + m[1].length, start)) continue;
     let end = start;
+    // A backslash escapes the next character. A backslash before a line end joins the next line (header continuation).
+    // Inside a quoted argument ('Authorization: v' or "X-Api-Key: v"), the value ends at the next unescaped quote of the
+    // type the scan is inside; the other quote is part of the value, as in Digest username="u".
+    // Outside one, the value runs to the end of the line.
+    const rest = arg === '"' ? /(?:\\(?:\r\n|[\s\S])?|[^\r\n"\\])*/y
+      : arg === "'" ? /(?:\\(?:\r\n|[\s\S])?|[^\r\n'\\])*/y
+      : /(?:\\(?:\r\n|[\s\S])?|[^\r\n\\])*/y;
     if (quote === '"' || quote === "'") {
       end++;
+      let closed = false;
       while (end < text.length && text[end] !== '\r' && text[end] !== '\n') {
         const c = text[end++];
-        if (c === quote) break;
+        if (c === quote) { closed = true; break; }
         if (c === '\\' && end < text.length && text[end] !== '\r' && text[end] !== '\n') end++;
       }
-      // The shell joins a quoted part with the word after it: "ab"cd and ""cd are one value.
-      const rest = /(?:\\.|[^\s"'\\,;)}\]])*/y;
+      // A quoted value outside a quoted argument that does not close on its line (a YAML value over two lines) is masked
+      // to the line of its closing quote, or to the end of the input when it never closes.
+      if (!arg?.trim() && !closed) end = Math.max(end, lineEnd(text, quoteEnd(text, start)));
+      // Text after the quoted part is part of the value too, as in "realm" v or "" v: mask it like an unquoted value.
       rest.lastIndex = end;
       if (rest.exec(text)) end = rest.lastIndex;
     } else {
       // An escaped quote is part of the value: curl -H "X-Api-Key: \"v\"" masks \"v\", not only the backslash.
-      // Inside a quoted argument ('Authorization: v' or "X-Api-Key: v"), the value ends at the next unescaped quote of the
-      // type the scan is inside; the other quote is part of the value, as in Digest username="u".
-      // Outside one, the value runs to the end of the line.
-      const value = arg === '"' ? /(?:\\.|[^\s"\\])(?:\\.|[^\r\n"\\])*/y
-        : arg === "'" ? /(?:\\.|[^\s'\\])(?:\\.|[^\r\n'\\])*/y
-        : /(?:\\.|[^\s"'\\])(?:\\.|[^\r\n\\])*/y;
-      value.lastIndex = start;
-      if (!value.exec(text)) continue;
-      end = value.lastIndex;
-      // When the text after the closing quote leaves a quote open, the closing quote is unsure: mask to the end of the line.
-      if ((arg === '"' || arg === "'") && text[end] === arg && endsOpen(end + 1)) end = lineEnd(text, end);
+      if (/\s/.test(text[start] ?? ' ')) continue;
+      // An anchor or a tag before a quoted value over two lines (api-key: &a "v...) is masked to the closing quote's line.
+      const v = arg?.trim() ? start : afterProps(text, start);
+      if (v > start && (text[v] === '"' || text[v] === "'")) end = lineEnd(text, quoteEnd(text, v));
+      rest.lastIndex = start;
+      rest.exec(text);
+      end = Math.max(end, rest.lastIndex);
     }
-    out += text.slice(last, start) + '[REDACTED]';
+    let close = '';
+    if ((arg === '"' || arg === "'") && text[end] === arg) {
+      // When the text after the closing quote leaves a quote open, the closing quote is unsure: mask to the end of the line.
+      if (endsOpen(end + 1)) end = lineEnd(text, end);
+      else {
+        // The shell joins a word right after the closing quote to the same argument, as in 'X-Api-Key: "a"'v: mask it too.
+        JOINED.lastIndex = end + 1;
+        if (JOINED.exec(text)) { close = arg; end = JOINED.lastIndex; }
+      }
+    }
+    out += text.slice(last, start) + '[REDACTED]' + close;
     last = end;
   }
   return out + text.slice(last);
@@ -706,8 +746,9 @@ function maskYamlLists(text: string): string {
     out.push(maskKeyLines(text.slice(last, m.index)), headLine);
     last = m.index + m[0].length;
     // The block's items sit at the key's column or deeper; for "- key:" that column is after the dash.
-    blockIndent = whitespace.length + head[1].length;
+    // A | or > block scalar holds every deeper line than the line itself, so "- key: |" counts from the dash.
     scalar = /[|>]/.test(head[5]);
+    blockIndent = whitespace.length + (scalar ? 0 : head[1].length);
   }
   out.push(maskKeyLines(text.slice(last)));
   return out.join('');
@@ -723,7 +764,9 @@ export function redact(text: string): string {
     // A JWT is looked for once in each run of token characters, at the first eyJ after a word boundary. A later eyJ in the
     // same run ends at the same place, so it cannot match when the first does not. This keeps the scan linear.
     .replace(/(?<![A-Za-z0-9_-])((?:(?!\beyJ)[A-Za-z0-9_-])*)\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g, '$1[REDACTED]')
-    .replace(/\b(Bearer)\s+[A-Za-z0-9._~+/=-]{8,}/gi, '$1 [REDACTED]');
+    .replace(/\b(Bearer)\s+[A-Za-z0-9._~+/=-]{8,}/gi, '$1 [REDACTED]')
+    // The password in a URL: scheme://user:PASS@host. The scheme starts after a non-scheme character, so the scan stays linear.
+    .replace(/(?<![A-Za-z0-9+.-])([A-Za-z][A-Za-z0-9+.-]*:\/\/[^\s:/@]*:)[^\s/@]+@/g, '$1[REDACTED]@');
   // A secret-named field is masked whole, also when a part of it is already [REDACTED]. The result is stable.
   const fields = maskComposites(tokens)
     .replace(JSON_FIELD, (m, head: string, q: string, name: string, value: string) => {
