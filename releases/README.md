@@ -10,6 +10,7 @@ Do not edit anything in this folder by hand. To change the policy, publish a new
 
 | Version | Created (UTC) | Source | Digest (SHA-256, first 12) |
 | --- | --- | --- | --- |
+| [1.6.4](1.6.4/) | 2026-12-05 | Local files (`--bootstrap`) | `609a0b9bb40b` |
 | [1.6.3](1.6.3/) | 2026-11-13 | Local files (`--bootstrap`) | `609a0b9bb40b` |
 | [1.6.2](1.6.2/) | 2026-11-13 | Local files (`--bootstrap`) | `ce5bd8d503fd` |
 | [1.6.1](1.6.1/) | 2026-11-10 | Local files (`--bootstrap`) | `823216b459da` |
@@ -39,6 +40,14 @@ The full digest and provenance of each release are in its `release.json` and its
 
 ### What changed
 
+- **1.6.4**
+  - The core policy and documents are the same as 1.6.3. The digest is the same. Only the release line changed.
+  - The release marks the routing work in PRs #33 to #36. That work is in the skills and the engine, not in the core policy.
+  - Plans have a `Model selection policy` section and a `Model results` table.
+  - Model tiers v3: GPT-6.2 Sol and Astra; Gemini 4 Neon, Carbon, and Hydrogen. Older models are marked superseded.
+  - Antigravity effort uses the T3 option `thought_level`. Write it as `Antigravity (model-id/effort)`.
+  - A reviewer is at least the slice tier. A reviewer from another family is preferred.
+  - Codex past `high` moves from gpt-6.2-sol to gpt-6.2-astra at `medium`.
 - **1.6.3**
   - Wording-only cuts in `knowledge/core.md` for headroom: 6,865 of 7,000 bytes (1.6.2 was at 7,000). No rule was added, removed, or moved. Two T3 Code bullets became one.
   - [`1.6.3/RULE-MAP.md`](1.6.3/RULE-MAP.md) maps every 1.6.2 line to its 1.6.3 line and marks 3 lines whose meaning may have changed.
