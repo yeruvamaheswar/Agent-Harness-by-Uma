@@ -14,7 +14,7 @@ The tiers rank capability. They do not rank price. Costs are API prices per task
 - A discovered model with no row here is `tier unknown`. Route no build slice to it until the user sets its tier. Today these are `tier unknown`: the 3 Antigravity Orchestrators (Neon, Carbon, Argon), composer-2.5, and fable-5.
 - Never guess a tier from a model name.
 - Verify the numbers on artificialanalysis.ai before each release. Source: Artificial Analysis Intelligence Index v5.0.2, per-model pages read 2026-12-05 through a summarizing reader. AA shows cost per task only at each model's top effort. Write `not shown` for other efforts. Never estimate a cost.
-- Cursor is not in this table. Cursor stays `Cursor (auto)`, even though the host lists named Cursor models (decision D6, 2026-12-05).
+- Cursor is not in this table. Cursor stays `Cursor (auto)`, even though the host lists named Cursor models (decision D6, 2026-12-05). One exception: Neon via Cursor as the overflow reviewer is written `Cursor (gemini-4-neon/effort)` ("Pools and start cost" in `routing.md`).
 - Grok is not in this table. Grok reviews only. The Grok provider is disabled on this host, so Grok has no route while it stays disabled.
 
 ## Plan values
@@ -23,7 +23,8 @@ The tiers rank capability. They do not rank price. Costs are API prices per task
 | Claude | `Claude (sonnet/medium)`. The name is the tier: haiku, sonnet, opus, fable |
 | Codex | `Codex (model-id/effort)`, for example `Codex (gpt-6.1-terra/low)` |
 | Antigravity | `Antigravity (model-id/effort)`, for example `Antigravity (gemini-4-neon/medium)`. The effort is the T3 option `thought_level`. Use only the efforts that discovery lists for that model |
-| Cursor | `Cursor (auto)` |
+| Codex CLI | `Codex CLI (gpt-6.1-sol/effort)`: a mid review the lead runs by hand with `codex exec`. The engine hands it off and never starts it |
+| Cursor | `Cursor (auto)`. Exception: `Cursor (gemini-4-neon/effort)` for the overflow reviewer |
 
 ## Claude starting points
 For Claude, pick the start from this table first. The AA tier is the floor: the start must be at or above the slice size. If the table start is below the size, move up to the size.
@@ -49,9 +50,9 @@ Primary follows "Claude starting points" where Claude fits. Alternate is the che
 | Search, read logs, summarize | cheap | `Claude (haiku/medium)` | `Codex (gpt-6.1-terra/low)` | deterministic check, or none | haiku/high |
 | Small edit with a test gate | cheap | `Codex (gpt-6.1-terra/low)` | `Claude (haiku/high)` | CI | terra/medium |
 | Classification, extraction | cheap | `Claude (haiku/medium)` | `Antigravity (gemini-4-hydrogen/low)` | sample check | haiku/high |
-| Well-scoped code, bug fix | mid | `Claude (sonnet/medium)` | `Codex (gpt-6.2-sol/low)` | `Codex (gpt-6.2-sol/low)` or `Antigravity (gemini-4-neon/low)` | sonnet/high, then opus/medium |
+| Well-scoped code, bug fix | mid | `Claude (sonnet/medium)` | `Codex CLI (gpt-6.1-sol/medium)` | `Antigravity (gemini-4-neon/low)` or `Codex CLI (gpt-6.1-sol/medium)` (R-D3, R-D4 in routing.md) | sonnet/high, then opus/medium |
 | Investigation, drafting, review | mid | `Claude (sonnet/medium)` | `Antigravity (gemini-4-hydrogen/medium)` | not needed for drafts | sonnet/high |
-| Everyday engineering, unsure | strong | `Claude (opus/medium)` | `Codex (gpt-6.2-sol/medium)` | `Codex (gpt-6.2-sol/medium)` or `Antigravity (gemini-4-neon/medium)` | opus/high, then fable/medium |
+| Everyday engineering, unsure | strong | `Claude (opus/medium)` | `Codex (gpt-6.2-sol/medium)` | `Antigravity (gemini-4-neon/medium)`, or `Codex (gpt-6.2-sol/medium)` through T3 only when Neon cannot (R-D3) | opus/high, then fable/medium |
 | Security, auth, redaction, engine | strong | `Claude (opus/high)` | `Codex (gpt-6.2-sol/high)` | `Codex (gpt-6.2-sol/high)` plus a second-family pass by `Antigravity (gemini-4-neon/medium)` | fable/medium; Codex: sol/xhigh, sol/max, then astra/medium (D8) |
 | Architecture, migration, lead, long unattended | strong (top) | `Claude (fable/medium)` | `Codex (gpt-6.2-sol/max)` | `Antigravity (gemini-4-neon/high)` or `Codex (gpt-6.2-sol/max)` | fable/high, then Fallback; Codex: astra/medium only after sol/max fails (D8) |
 | Batch evals and probes | any | lowest routable effort first | same | none | rerun only failures one level up |
@@ -73,11 +74,11 @@ Primary follows "Claude starting points" where Claude fits. Alternate is the che
 | Codex | gpt-6.2-astra | high | 60 | strong | not shown | AA 2026-12-05 |
 | Codex | gpt-6.2-astra | xhigh | 62 | strong | not shown | AA 2026-12-05 |
 | Codex | gpt-6.2-astra | max | 62 | strong | $4.00 | AA 2026-12-05 |
-| Codex | gpt-6.1-sol (superseded) | low | 35 | mid | $0.16 | AA 2026-11-07 |
-| Codex | gpt-6.1-sol (superseded) | medium | 46 | mid | $0.36 | AA 2026-11-07 |
-| Codex | gpt-6.1-sol (superseded) | high | 50 | strong | $0.59 | AA 2026-11-07 |
-| Codex | gpt-6.1-sol (superseded) | xhigh | 52 | strong | $0.76 | AA 2026-11-07 |
-| Codex | gpt-6.1-sol (superseded) | max | 55 | strong | $1.27 | AA 2026-11-07 |
+| Codex | gpt-6.1-sol (superseded in T3; CLI only) | low | 35 | mid | $0.16 | AA 2026-11-07 |
+| Codex | gpt-6.1-sol (superseded in T3; CLI only) | medium | 46 | mid | $0.36 | AA 2026-11-07 |
+| Codex | gpt-6.1-sol (superseded in T3; CLI only) | high | 50 | strong | $0.59 | AA 2026-11-07 |
+| Codex | gpt-6.1-sol (superseded in T3; CLI only) | xhigh | 52 | strong | $0.76 | AA 2026-11-07 |
+| Codex | gpt-6.1-sol (superseded in T3; CLI only) | max | 55 | strong | $1.27 | AA 2026-11-07 |
 | Codex | gpt-6-astra (superseded) | low | 43 | mid | $1.42 | AA 2026-11-07 |
 | Codex | gpt-6-astra (superseded) | medium | 52 | strong | $2.73 | AA 2026-11-07 |
 | Codex | gpt-6-astra (superseded) | high | 55 | strong | $3.24 | AA 2026-11-07 |
@@ -136,7 +137,7 @@ Primary follows "Claude starting points" where Claude fits. Alternate is the che
 
 ## Notes
 - Retired 2026-12-05: gemini-3.8-flash-low, -medium, -high, gpt-oss-120b-medium, claude-sonnet-4-6, claude-opus-4-6-thinking, gpt-5.6-sol, gpt-5.6-terra. Discovery no longer lists them. Git keeps the history.
-- Superseded: gpt-6.1-sol by gpt-6.2-sol, gpt-6-astra by gpt-6.2-astra. Route no new slice to the old models. Their rows stay as history. The gpt-5.6-luna and gpt-6-sol rows stay because discovery still lists them.
+- Superseded: gpt-6.1-sol by gpt-6.2-sol, gpt-6-astra by gpt-6.2-astra. Route no new T3 slice to the old models. Exception: gpt-6.1-sol stays in use through `codex exec`, because the CLI on the ChatGPT account has no gpt-6.2 model (`Codex CLI (gpt-6.1-sol/low or medium)` for mid reviews). Their rows stay as history. The gpt-5.6-luna and gpt-6-sol rows stay because discovery still lists them.
 - Antigravity also hosts claude-opus-5-5 and claude-sonnet-5-5 with `thought_level` low, medium, high. AA values match the Claude rows. They draw on a separate quota pool. They are the Claude family for review: a reviewer from this pool is not a different family from a Claude builder.
 - Fable 5.2 supersedes Fable 5.1 for routing. The 5.1 rows stay as history. Route no new slice to 5.1 when 5.2 is listed.
 - Escalation reaches `max` only on the Codex ladder of D8: gpt-6.2-sol climbs to `max`, then gpt-6.2-astra climbs to `max` (see "Fallback and escalation" in `routing.md`). For every other model, rows at `max` show the capability of the model, not a routing target.

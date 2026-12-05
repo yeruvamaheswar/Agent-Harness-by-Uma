@@ -4,6 +4,7 @@ export type ModelRef = {
   agent: 'Claude' | 'Codex' | 'Antigravity' | 'Cursor' | 'Grok' | 'user' | 'CI';
   mode: 'tier' | 'auto' | 'default' | 'model' | 'none';
   tier?: string; effort?: string; modelId?: string; unverified?: boolean; extras: string[]; label: string;
+  cli?: boolean; // "Codex CLI (model/effort)": the lead runs `codex exec` by hand; the engine never starts it
 };
 export type Option = { id: string; value: string | boolean };
 export type Target = {
@@ -32,27 +33,29 @@ export function parseModelRef(text: string): ModelRef {
   const t = String(text ?? '').trim();
   if (/^user$/i.test(t)) return { agent: 'user', mode: 'none', extras: [], label: 'user' };
   if (/^ci$/i.test(t)) return { agent: 'CI', mode: 'none', extras: [], label: 'CI' };
-  const m = /^(Claude|Codex|Antigravity|Cursor|Grok)\s*\(([^()]*)\)$/i.exec(t);
-  if (!m) throw new Error(`Cannot parse model text "${t}". Expected "Claude (opus/high)", "Codex (gpt-6.2-sol/low)", "Antigravity (gemini-4-neon/medium)", "Cursor (auto)", "Grok (default)", "user", or "CI".`);
-  const agent = (m[1][0].toUpperCase() + m[1].slice(1).toLowerCase()) as ModelRef['agent'];
+  const m = /^(Claude|Codex\s+CLI|Codex|Antigravity|Cursor|Grok)\s*\(([^()]*)\)$/i.exec(t);
+  if (!m) throw new Error(`Cannot parse model text "${t}". Expected "Claude (opus/high)", "Codex (gpt-6.2-sol/low)", "Codex CLI (gpt-6.1-sol/medium)", "Antigravity (gemini-4-neon/medium)", "Cursor (auto)", "Grok (default)", "user", or "CI".`);
+  const cli = /^codex\s+cli$/i.test(m[1]);
+  const agent = (cli ? 'Codex' : m[1][0].toUpperCase() + m[1].slice(1).toLowerCase()) as ModelRef['agent'];
   const parts = m[2].split(',').map((s) => s.trim()).filter(Boolean);
   if (!parts.length) throw new Error(`Cannot parse model text "${t}": empty parentheses.`);
   const first = parts[0];
   const extras = parts.slice(1).filter((p) => p.toLowerCase() !== 'unverified');
   const unverified = parts.slice(1).some((p) => p.toLowerCase() === 'unverified');
-  const label = `${agent} (${parts.join(', ')})`;
-  const base = { agent, extras, label, ...(unverified ? { unverified } : {}) };
+  const label = `${cli ? 'Codex CLI' : agent} (${parts.join(', ')})`;
+  const base = { agent, extras, label, ...(unverified ? { unverified } : {}), ...(cli ? { cli } : {}) };
   if (agent === 'Claude') {
     const [tier, effort, ...rest] = first.split('/').map((s) => s.trim().toLowerCase());
     if (!tier || rest.length || effort === '') throw new Error(`Cannot parse Claude model "${first}". Expected tier/effort, for example "opus/high".`);
     return { ...base, mode: 'tier', tier, ...(effort ? { effort } : {}) };
   }
   const lower = first.toLowerCase();
+  if (lower === 'auto' && cli) throw new Error(`Cannot parse "${t}": the Codex CLI route needs a named model, for example "gpt-6.1-sol/medium".`);
   if (lower === 'auto' && (agent === 'Codex' || agent === 'Cursor')) return { ...base, mode: 'auto' };
   if (lower === 'default' && agent === 'Grok') return { ...base, mode: 'default' };
-  // A named Codex or Antigravity model may carry an effort: "gpt-6.2-sol/low", "gemini-4-neon/medium". A value without
-  // "/" keeps the whole text as the model id, so old lines such as "Antigravity (gemini-3.8-flash-low)" parse as before.
-  if (agent === 'Codex' || agent === 'Antigravity') {
+  // A named Codex, Antigravity, or Cursor model may carry an effort: "gpt-6.2-sol/low", "gemini-4-neon/medium". A value
+  // without "/" keeps the whole text as the model id, so old lines such as "Antigravity (gemini-3.8-flash-low)" parse as before.
+  if (agent === 'Codex' || agent === 'Antigravity' || agent === 'Cursor') {
     const [modelId, effort, ...rest] = first.split('/').map((x) => x.trim());
     const example = agent === 'Codex' ? 'gpt-6.2-sol/low' : 'gemini-4-neon/medium';
     if (!modelId || rest.length || effort === '' || (effort && modelId.toLowerCase() === 'auto')) throw new Error(`Cannot parse ${agent} model "${first}". Expected model-id/effort, for example "${example}".`);
@@ -69,6 +72,7 @@ export const isUnavailable = (r: Target | Unavailable): r is Unavailable => 'una
 export function resolveTarget(ref: ModelRef, { caps, host }: Opts): Target | Unavailable {
   if (ref.agent === 'user') return tgt(ref, 'user', 'a person does this step');
   if (ref.agent === 'CI') return tgt(ref, 'ci', 'CI runs this step');
+  if (ref.cli) return tgt(ref, 'handoff', 'Codex CLI route: the lead runs `codex exec` by hand; the engine starts only T3 or native children');
   if (!caps) {
     if (host === 'claude-code' && ref.agent === 'Claude') {
       const notes: string[] = [];
@@ -152,7 +156,7 @@ export function escalate(ref: ModelRef, failures: number, caps?: Caps | null): M
       if (!next) return null;
       effort = next;
     }
-    return { ...ref, modelId, effort, label: `${ref.agent} (${[`${modelId}/${effort}`, ...ref.extras, ...(ref.unverified ? ['unverified'] : [])].join(', ')})` };
+    return { ...ref, modelId, effort, label: `${ref.cli ? 'Codex CLI' : ref.agent} (${[`${modelId}/${effort}`, ...ref.extras, ...(ref.unverified ? ['unverified'] : [])].join(', ')})` };
   }
   if (ref.agent !== 'Claude' || ref.mode !== 'tier' || !ref.tier || !TIERS.includes(ref.tier)) return null;
   let tier = ref.tier;

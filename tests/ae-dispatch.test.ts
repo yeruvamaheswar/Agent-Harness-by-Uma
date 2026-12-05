@@ -337,3 +337,20 @@ test('S4: an Antigravity claude-* model is the Claude family, a gemini-* model t
   assert.equal(familyOf(parseModelRef('Antigravity (claude-opus-5-5/high)')), 'Claude');
   assert.equal(familyOf(parseModelRef('Antigravity (gemini-4-neon/medium)')), 'Gemini');
 });
+
+test('pool routing forms: Codex CLI is a lead handoff; a named Cursor model carries its effort', () => {
+  const cli = parseModelRef('Codex CLI (gpt-6.1-sol/medium)');
+  assert.equal(cli.agent, 'Codex'); assert.equal(cli.cli, true); assert.equal(cli.modelId, 'gpt-6.1-sol'); assert.equal(cli.effort, 'medium');
+  assert.equal(cli.label, 'Codex CLI (gpt-6.1-sol/medium)');
+  const h = res('Codex CLI (gpt-6.1-sol/medium)'); assert.equal(h.dispatch, 'handoff'); assert.match(h.reason, /codex exec/);
+  assert.throws(() => parseModelRef('Codex CLI (auto)'), /named model/);
+  assert.equal(parseModelRef('Codex (gpt-6.1-sol/medium)').cli, undefined);
+  const neon = parseModelRef('Cursor (gemini-4-neon/low)');
+  assert.equal(neon.modelId, 'gemini-4-neon'); assert.equal(neon.effort, 'low');
+  const withNeon = caps(); withNeon.providers.find((p) => p.providerInstanceId === 'cursor')!.models.push({ id: 'gemini-4-neon', options: [{ id: 'reasoning_effort', values: ['low', 'medium', 'high', 'xhigh'] }] });
+  const r = resolveTarget(neon, { caps: withNeon, host: 't3' }) as Target;
+  assert.equal(r.dispatch, 't3-delegate'); assert.equal(r.model, 'gemini-4-neon'); assert.deepEqual(r.options, [{ id: 'reasoning_effort', value: 'low' }]);
+  assert.equal(parseModelRef('Cursor (auto)').mode, 'auto');
+  const up = escalate(parseModelRef('Codex CLI (gpt-6.1-sol/low)'), 1);
+  assert.ok(up); assert.equal(up!.cli, true); assert.match(up!.label, /^Codex CLI \(gpt-6\.1-sol\//);
+});
