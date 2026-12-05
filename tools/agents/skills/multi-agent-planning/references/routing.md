@@ -93,7 +93,7 @@ Rules:
 
 | Builder | Escalation step | Typical `Fallback:` |
 |---|---|---|
-| Codex (model-id/effort) | Raise effort one level, up to `high`, within the efforts the host advertises. Past `high`, go to the next stronger model of the same provider at `medium`: gpt-6.2-sol/high to gpt-6.2-astra/medium. Past gpt-6.2-astra/high, go to `Fallback:` | A model in another family at or above the slice size, or Claude at the rung the risk needs |
+| Codex (model-id/effort) | Raise effort one level within the efforts the host advertises. Never use `ultra`. gpt-6.2-sol climbs low, medium, high, xhigh, max (D8). Go to gpt-6.2-astra/medium only after gpt-6.2-sol/max fails, or when no other strong model is free; state the reason. Astra then climbs to max; past gpt-6.2-astra/max, go to `Fallback:`. Other Codex models climb to `xhigh`, then go to `Fallback:` | A model in another family at or above the slice size, or Claude at the rung the risk needs |
 | Antigravity (model-id/effort) | The same model at the next `thought_level` that the host lists. With no step left, go to `Fallback:` | A model in another family at or above the slice size |
 | Cursor (auto) | Cursor rerun with the failing output and the review findings | Codex (model-id/effort), or Claude at the rung the risk needs |
 | Claude (rung) | Raise effort one level, up to `high`. Past `high`, go to the next model up at `medium`: haiku/high to sonnet/medium, sonnet/high to opus/medium, opus/high to fable/medium. Past fable/high, go to `Fallback:` | A model at or above the slice size from another provider, or a new Claude session when the slice needs Claude judgment |

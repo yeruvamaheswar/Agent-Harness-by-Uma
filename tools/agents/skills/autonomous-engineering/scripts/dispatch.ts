@@ -21,8 +21,10 @@ const DRIVER: Record<string, string> = { Claude: 'claudeAgent', Codex: 'codex', 
 const EFFORT_OPTION_IDS = ['effort', 'reasoningEffort', 'reasoning_effort', 'thought_level']; // thought_level: Antigravity (2026-12-05)
 const TIERS = ['haiku', 'sonnet', 'opus', 'fable'];
 const EFFORTS = ['low', 'medium', 'high', 'xhigh']; // escalation never reaches max
-// Codex models in order of strength (D4, tiers v3). Past high, a model on this list goes to the next one at medium.
+// Codex models in order of strength (D8, tiers v3). A model on this list climbs its listed efforts up to max,
+// then the next one starts at medium. Astra comes only after Sol max: it costs about 4x Sol per task (AA 2026-12-05).
 const CODEX_LADDER = ['gpt-6.2-sol', 'gpt-6.2-astra'];
+const CODEX_EFFORTS = [...EFFORTS, 'max']; // ladder models only; never 'ultra'
 const TIER_WEIGHT: Record<string, number> = { haiku: 1, sonnet: 3, opus: 8, fable: 12 }; // fable: AA cost per task at medium is about 1.5x opus (2026-11-10)
 const EFFORT_WEIGHT: Record<string, number> = { low: 0.5, medium: 1, high: 1.5, xhigh: 2 };
 
@@ -113,29 +115,35 @@ export function resolveTarget(ref: ModelRef, { caps, host }: Opts): Target | Una
   return ok({ model: ref.modelId, ...(options ? { options } : {}) }, notes);
 }
 
-// The efforts the host lists for an Antigravity model, in EFFORTS order; null when the caps do not list the model.
-function listedEfforts(ref: ModelRef, caps: Caps | null | undefined): string[] | null {
-  const model = caps?.providers.find((p) => p.driverKind === DRIVER[ref.agent])?.models.find((m) => m.id === ref.modelId);
+// The efforts the host lists for a model, in `order`; null when the caps do not list the model.
+function listedEfforts(ref: ModelRef, caps: Caps | null | undefined, order: string[] = EFFORTS, modelId = ref.modelId): string[] | null {
+  const model = caps?.providers.find((p) => p.driverKind === DRIVER[ref.agent])?.models.find((m) => m.id === modelId);
   if (!model) return null;
   const opt = model.options?.find((o) => EFFORT_OPTION_IDS.includes(o.id));
-  return EFFORTS.filter((e) => opt?.values.includes(e));
+  return order.filter((e) => opt?.values.includes(e));
 }
 
 // One level per failure. Claude: effort low, medium, high; past high, the next tier at medium (haiku, sonnet, opus, fable).
 // An xhigh Claude ref counts as past high. Past fable/high, null = go to Fallback.
-// Codex on CODEX_LADDER: the same ladder over its models (D4). Other named Codex models step through EFFORTS.
-// Antigravity: the next effort the caps list for that model, or EFFORTS without caps. Escalation never reaches max.
+// Codex on CODEX_LADDER (D8): the next effort the caps list up to max (CODEX_EFFORTS without caps); past the top,
+// the next ladder model at its first listed effort from medium up. Past gpt-6.2-astra/max, null. Never 'ultra'.
+// Other named Codex models step through EFFORTS. Antigravity: the next effort the caps list for that model, or
+// EFFORTS without caps. Outside CODEX_LADDER, escalation never reaches max.
 export function escalate(ref: ModelRef, failures: number, caps?: Caps | null): ModelRef | null {
   if (failures <= 0) return ref;
   if (ref.mode === 'model' && ref.agent !== 'Claude') {
-    if (!ref.effort || !EFFORTS.includes(ref.effort)) return null;
     const rung = ref.agent === 'Codex' ? CODEX_LADDER.indexOf((ref.modelId ?? '').toLowerCase()) : -1;
+    if (!ref.effort || !(rung >= 0 ? CODEX_EFFORTS : EFFORTS).includes(ref.effort)) return null;
     let modelId = ref.modelId!, effort = ref.effort;
     for (let i = 0; i < failures; i++) {
-      if (rung >= 0) { // Codex on the ladder: low, medium, high, then the next model at medium
-        const e = ['low', 'medium'].indexOf(effort);
-        if (e >= 0) effort = ['medium', 'high'][e];
-        else { const next = CODEX_LADDER[CODEX_LADDER.indexOf(modelId.toLowerCase()) + 1]; if (!next) return null; modelId = next; effort = 'medium'; }
+      if (rung >= 0) { // Codex on the ladder: this model's listed efforts up to max, then the next model from medium
+        const efforts = (m: string) => listedEfforts(ref, caps, CODEX_EFFORTS, m) ?? CODEX_EFFORTS;
+        const up = efforts(modelId).find((x) => CODEX_EFFORTS.indexOf(x) > CODEX_EFFORTS.indexOf(effort));
+        if (up) { effort = up; continue; }
+        const next = CODEX_LADDER[CODEX_LADDER.indexOf(modelId.toLowerCase()) + 1];
+        const start = next ? efforts(next).find((x) => CODEX_EFFORTS.indexOf(x) >= CODEX_EFFORTS.indexOf('medium')) : undefined;
+        if (!next || !start) return null;
+        modelId = next; effort = start;
         continue;
       }
       // A model change goes through Fallback (DEC-7): the next listed effort above this one, or none.
