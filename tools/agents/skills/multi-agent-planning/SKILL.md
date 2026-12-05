@@ -54,7 +54,7 @@ Understand → Design → Slice → Implement → Test → Review → Integrate 
    - Aim for about one hour of focused agent work per slice. This is a heuristic, not a rule.
    - Give each slice one observable result. Do not hide unbuilt work behind a mock. Name each mock in `Accept:` and in Risks.
    - Fill every required field in `references/slice-format.md`. Make each `Verify:` check all of its `Accept:`.
-4. Route. Follow `references/routing.md`. Give a one-line reason for each assignment.
+4. Route. Follow `references/routing.md`. Write the policy section first. Give exactly one reason for each assignment row.
 
 ## Parallel rules
 - Load `subagent-budget` before any launch. The lead model decides how many children run at once, and `subagent-budget` sets the model and effort for each.
@@ -68,6 +68,8 @@ Understand → Design → Slice → Implement → Test → Review → Integrate 
 
 ## Capability discovery
 - Discover again at every plan start. List every provider, its status, and its model ids in Existing state. `references/routing.md` gives the method per host.
+- Search for omitted models. When discovery reports any omitted models for a provider (T3 Code: `omittedModels` above 0), search for them before you route: call discovery again with `search`. Record one `- Omitted models:` line per provider in Existing state: the count, what you searched, and what you found. When discovery reports none, write `- Omitted models: none reported`. A found model with no row in `model-tiers.md` is `tier unknown`.
+- Write a Codex limit line before any Codex row. When any row of `## Model assignment` names Codex, Existing state holds `- Codex limit: <observed limit and reset time>` above that table. When the host shows no Codex limit, write `- Codex limit: unknown`. Never invent a number.
 - Route from `references/model-tiers.md`. Size each slice, then pick the cheapest listed model and effort at or above that size, from any routable provider. For Claude, start from "Claude starting points" in that file; the size is the floor. A model with no row there is `tier unknown`.
 - Never invent model IDs, quotas, usage, costs, or tiers. Only Cursor stays `Cursor (auto)`. Codex names `Codex (model-id/effort)`. Exception: pstack panels in Cursor use the named models in `~/.cursor/rules/pstack-models.mdc`. Record discovery results in Existing state, not in `Model:`.
 - A subscription price is not API credit. Do not assume unlimited concurrency. Use no separately billed API without the user's authorization.
@@ -79,7 +81,7 @@ Understand → Design → Slice → Implement → Test → Review → Integrate 
 4. Run `git status` and `git worktree list`. Stop when unrelated user work is at risk.
 5. Delegate the tracer to its `Model:` worker. The coordinator does not build it.
 6. The `Review:` agent, in another session, reads the diff and runs `Verify:`. Set `REVIEWED` from that review.
-7. Set `VERIFIED` only from `Verify:` output that the reviewer, the coordinator, or CI observed. The worker's report is not evidence.
+7. Set `VERIFIED` only from `Verify:` output that the reviewer, the coordinator, or CI observed. The worker's report is not evidence. Update the slice's row in `## Model results` with the model and effort that ran, the outcome, and the `Evidence:` pointer.
 8. Start a slice only when all its `Depends on:` slices are `VERIFIED`, or `ACCEPTED` after a person's sign-off on a manual check. Track each worker in the Worker tracking table.
 9. Integrate under an owner who did not build the combined slices. Run the final checks. Record real evidence.
 
@@ -121,12 +123,14 @@ After the front matter, the `Label: value` lines, and `## Loop`, write these sec
 | B | `## Existing state` | Facts, assumptions, unknowns. Mark each host capability observed or assumed |
 | | `## Requirements`, `## Decisions`, `## Evals` | Required for a feature, in the `html-explainer` format. Omit them for a small bug fix |
 | C | `## Design` | The design, shared interfaces, reused patterns. Mermaid for 3 or more parts |
-| D | `## Model assignment` | `\| Slice \| Goal \| Agent \| Model \| Effort \| Reviewer \| Fallback \|`, then one reason per row |
-| E | `## Slices` | One `### Slice N: name` per slice, with the fields of `references/slice-format.md` |
-| F | `## Waves` | Waves, dependency graph, critical path. Mermaid allowed |
-| G | `## Usage` | Allocation from observed host data. No invented numbers |
-| H | `## Risks` | Each risk with its mitigation |
-| I | `## First action` | The exact next slice and its owner |
-| J | `## Execution state` | Counts: planned, running, blocked, reviewed, verified, integrated. The Worker tracking table only when execution is authorized |
+| D | `## Model selection policy` | How models were picked: the size rubric, the tier source and date, the cheapest-fit rule, the omitted-model search, the Codex limit, and every model barred as `tier unknown`. Required |
+| E | `## Model assignment` | `\| Slice \| Goal \| Agent \| Model \| Effort \| Reviewer \| Fallback \|`, then exactly one `- Slice N: reason` bullet per row |
+| F | `## Slices` | One `### Slice N: name` per slice, with the fields of `references/slice-format.md` |
+| G | `## Waves` | Waves, dependency graph, critical path. Mermaid allowed |
+| H | `## Usage` | Allocation from observed host data. No invented numbers |
+| I | `## Risks` | Each risk with its mitigation |
+| J | `## First action` | The exact next slice and its owner |
+| K | `## Model results` | `\| Slice \| Model \| Effort \| Result \| Evidence \|`, one row per slice. Plan-only: `not run` and `none`. After execution: the model and effort that ran, the outcome (`VERIFIED`, `FAILED`, escalated), and an `Evidence:` pointer. Required |
+| L | `## Execution state` | Counts: planned, running, blocked, reviewed, verified, integrated. The Worker tracking table only when execution is authorized |
 
 Reply with the page path and a short summary, as `html-explainer` says. Do not paste the whole plan into chat.

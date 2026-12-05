@@ -557,3 +557,140 @@ test("Ready now preserves an existing list and requires a planner and Waves sect
     assert.equal(embeddedMarkdown(b.html), source);
   }
 });
+
+// Model rules: omitted models, Codex limit, one reason per row, policy section and results table.
+function modelPage(opts: { existing?: string; policy?: boolean; results?: string | null; table?: string; reasons?: string } = {}) {
+  const existing = opts.existing ?? "- Omitted models: none reported\n- Codex limit: unknown\n";
+  const table = opts.table ?? "| 1 | x | Codex | gpt-6.1-terra | medium | Claude (opus/high) | Claude (opus/high) |\n";
+  const reasons = opts.reasons ?? "- Slice 1: a clear spec is Codex volume work.\n";
+  const results = opts.results === undefined
+    ? "| Slice | Model | Effort | Result | Evidence |\n|---|---|---|---|---|\n| 1 | gpt-6.1-terra | medium | not run | none |\n"
+    : opts.results;
+  return plannerPage("quick", [
+    "## Existing state\n" + existing,
+    opts.policy === false ? "" : "## Model selection policy\n- Cheapest listed model at or above the slice size.\n",
+    "## Model assignment\n| Slice | Goal | Agent | Model | Effort | Reviewer | Fallback |\n|---|---|---|---|---|---|---|\n" + table + "\n" + reasons,
+    "## Slices\n" + sliceBody("Slice 1: only"),
+    results === null ? "" : "## Model results\n" + results,
+  ].join("\n"));
+}
+
+test("model rules: a complete plan page warns nothing", () => {
+  const b = build("model.md", modelPage());
+  assert.equal(b.r.status, 0);
+  assert.deepEqual(b.warns, []);
+});
+
+test("model rules: omitted models need a search and a result, and none reported is enough", () => {
+  const miss = build("m1.md", modelPage({ existing: "- Codex limit: unknown\n" }));
+  assert.deepEqual(miss.warns, ["warn: Existing state: missing Omitted models: line"]);
+  const bare = build("m2.md", modelPage({ existing: "- Omitted models: Claude 10 omitted\n- Codex limit: unknown\n" }));
+  assert.deepEqual(bare.warns, ["warn: Existing state: Omitted models: Claude 10 omitted: expected <provider> <N> omitted; searched <terms>; found <ids or none>"]);
+  const ok = build("m3.md", modelPage({ existing: "- Omitted models: Claude 10 omitted; searched opus, fable; found none\n- Omitted models: none reported\n- Codex limit: unknown\n" }));
+  assert.deepEqual(ok.warns, []);
+});
+
+test("model rules: a Codex row needs a Codex limit line above the table, and unknown counts", () => {
+  const miss = build("c1.md", modelPage({ existing: "- Omitted models: none reported\n" }));
+  assert.deepEqual(miss.warns, ["warn: Model assignment: Codex row without a Codex limit: line before it"]);
+  const empty = build("c2.md", modelPage({ existing: "- Omitted models: none reported\n- Codex limit:\n" }));
+  assert.deepEqual(empty.warns, ["warn: Model assignment: Codex row without a Codex limit: line before it"]);
+  const noCodex = build("c3.md", modelPage({
+    existing: "- Omitted models: none reported\n",
+    table: "| 1 | x | Claude | sonnet | medium | Claude (opus/high) | Claude (opus/high, fresh session) |\n",
+  }));
+  assert.deepEqual(noCodex.warns, []);
+  const fallbackOnly = build("c4.md", modelPage({
+    existing: "- Omitted models: none reported\n",
+    table: "| 1 | x | Claude | sonnet | medium | Claude (opus/high) | Codex (gpt-6.1-terra/medium) |\n",
+  }));
+  assert.deepEqual(fallbackOnly.warns, ["warn: Model assignment: Codex row without a Codex limit: line before it"]);
+});
+
+test("model rules: each assignment row needs exactly one reason", () => {
+  const two = "| 1 | x | Claude | sonnet | medium | Claude (opus/high) | Claude (opus/high, fresh session) |\n| 2 | y | Claude | sonnet | medium | Claude (opus/high) | Claude (opus/high, fresh session) |\n";
+  const none = build("r1.md", modelPage({ table: two, reasons: "- Slice 1: ok\n" }));
+  assert.ok(none.warns.includes("warn: Model assignment: slice 2: no reason"));
+  const dup = build("r2.md", modelPage({ reasons: "- Slice 1: one\n- Slice 1: two\n" }));
+  assert.deepEqual(dup.warns, ["warn: Model assignment: slice 1: 2 reasons, expected 1"]);
+  const empty = build("r3.md", modelPage({ reasons: "- Slice 1:\n" }));
+  assert.deepEqual(empty.warns, ["warn: Model assignment: slice 1: empty reason"]);
+  const stray = build("r4.md", modelPage({ reasons: "- Slice 1: ok\n- Slice 7: stray\n" }));
+  assert.deepEqual(stray.warns, ["warn: Model assignment: reason for slice 7 has no row"]);
+});
+
+test("model rules: the policy section and the results table are required", () => {
+  const noPolicy = build("p1.md", modelPage({ policy: false }));
+  assert.deepEqual(noPolicy.warns, ["warn: missing ## Model selection policy section"]);
+  const noResults = build("p2.md", modelPage({ results: null }));
+  assert.deepEqual(noResults.warns, ["warn: missing ## Model results section"]);
+  const badHead = build("p3.md", modelPage({ results: "| Slice | Model |\n|---|---|\n| 1 | x |\n" }));
+  assert.deepEqual(badHead.warns, ["warn: Model results: header must be | Slice | Model | Effort | Result | Evidence | with a delimiter row"]);
+  const noRow = build("p4.md", modelPage({ results: "| Slice | Model | Effort | Result | Evidence |\n|---|---|---|---|---|\n" }));
+  assert.deepEqual(noRow.warns, ["warn: Model results: no row for slice 1"]);
+  const blank = build("p5.md", modelPage({ results: "| Slice | Model | Effort | Result | Evidence |\n|---|---|---|---|---|\n| 1 | x | low | | |\n" }));
+  assert.deepEqual(blank.warns, ["warn: Model results: slice 1: empty cell"]);
+});
+
+test("model rules: fragments without Slices or Model assignment are not checked", () => {
+  const b = build("frag.md", plannerPage("quick", sliceBody("Slice 1: only")));
+  assert.deepEqual(b.warns, []);
+});
+
+test("model rules: review fixes keep the checks on indented tables and without outer pipes", () => {
+  const indented = build("f1.md", modelPage({
+    existing: "- Omitted models: none reported\n",
+    table: "  | 1 | x | Codex | gpt-6.1-terra | medium | Claude (opus/high) | Claude (opus/high) |\n",
+    reasons: "",
+  }));
+  assert.deepEqual(indented.warns, [
+    "warn: Model assignment: slice 1: no reason",
+    "warn: Model assignment: Codex row without a Codex limit: line before it",
+  ]);
+  const plain = build("f2.md", modelPage({
+    existing: "- Omitted models: none reported\n",
+    table: "1 | x | Codex | gpt-6.1-terra | medium | Claude (opus/high) | Claude (opus/high)\n",
+    reasons: "",
+  }));
+  assert.ok(plain.warns.includes("warn: Model assignment: slice 1: no reason"));
+});
+
+test("model rules: omitted models need a provider, a count, search terms, and a result", () => {
+  for (const bad of ["Claude 10 omitted; searched; found", "searched opus; found none", "Claude 10 omitted; searched opus; found", "none, actually Claude 10 omitted"]) {
+    const b = build("o.md", modelPage({ existing: `- Omitted models: ${bad}\n- Codex limit: unknown\n` }));
+    assert.equal(b.warns.length, 1, bad);
+    assert.match(b.warns[0], /Omitted models: .*expected <provider> <N> omitted/);
+  }
+});
+
+test("model rules: the Codex limit line must sit in Existing state, not in another section", () => {
+  const page = modelPage({ existing: "- Omitted models: none reported\n" })
+    .replace("## Model selection policy\n", "## Model selection policy\n- Codex limit: unknown\n");
+  const b = build("c9.md", page);
+  assert.deepEqual(b.warns, ["warn: Model assignment: Codex row without a Codex limit: line before it"]);
+});
+
+test("model rules: results map one to one onto assignment rows", () => {
+  const head = "| Slice | Model | Effort | Result | Evidence |\n|---|---|---|---|---|\n";
+  const dup = build("t1.md", modelPage({ results: head + "| 1 | m | low | not run | none |\n| 1 | m | low | not run | none |\n" }));
+  assert.deepEqual(dup.warns, ["warn: Model results: slice 1: duplicate row"]);
+  const extra = build("t2.md", modelPage({ results: head + "| 1 | m | low | not run | none |\n| 9 | m | low | not run | none |\n" }));
+  assert.deepEqual(extra.warns, ["warn: Model results: slice 9 has no assignment row"]);
+  const blankModel = build("t3.md", modelPage({ results: head + "| 1 | | | not run | none |\n" }));
+  assert.deepEqual(blankModel.warns, ["warn: Model results: slice 1: empty cell"]);
+  const noDelim = build("t4.md", modelPage({ results: "| Slice | Model | Effort | Result | Evidence |\n| 1 | m | low | not run | none |\n" }));
+  assert.deepEqual(noDelim.warns, ["warn: Model results: header must be | Slice | Model | Effort | Result | Evidence | with a delimiter row"]);
+});
+
+test("model rules: Codex in the Goal column is not a Codex row", () => {
+  const b = build("g.md", modelPage({
+    existing: "- Omitted models: none reported\n",
+    table: "| 1 | Update Codex documentation | Claude | sonnet | medium | Claude (opus/high) | Claude (opus/high, fresh session) |\n",
+  }));
+  assert.deepEqual(b.warns, []);
+});
+
+test("model rules: a reason may continue on an indented line", () => {
+  const b = build("cont.md", modelPage({ reasons: "- Slice 1:\n  a clear spec is Codex volume work.\n" }));
+  assert.deepEqual(b.warns, []);
+});

@@ -36,9 +36,19 @@ Rules: plan only · reproduce first · no commit without the user
 - Fact: tests run with `npm test`.
 - Assumption: dates are stored as `YYYY-MM-DD` with no time.
 - Host capability: Codex `model` line in config, assumed. Not checked in this example.
+- Omitted models: none reported. A real plan lists each provider's omitted count, what it searched, and what it found.
+- Codex limit: unknown. Not checked in this example. A real plan writes the observed limit and its reset time.
 
 ## Design
 - Parse `YYYY-MM-DD` as a local calendar date. Do not convert time zones.
+
+## Model selection policy
+- Size: a repo-scoped bug fix with a clear repro is mid.
+- Rule: the cheapest listed model and the lowest effort at or above that size.
+- Tier source: `model-tiers.md`, AA data fetched 2026-11-07.
+- Omitted models: none reported, so no search was needed.
+- Codex capacity: the `Codex limit:` line in Existing state.
+- Barred: no listed model is `tier unknown` in this example.
 
 ## Model assignment
 | Slice | Goal | Agent | Model | Effort | Reviewer | Fallback |
@@ -78,6 +88,11 @@ Rules: plan only · reproduce first · no commit without the user
 ## First action
 - Slice 1, owner Codex (gpt-6.1-terra/medium), after the user asks for execution.
 
+## Model results
+| Slice | Model | Effort | Result | Evidence |
+|---|---|---|---|---|
+| 1 | gpt-6.1-terra | medium | not run | none |
+
 ## Execution state
 - planned 1 · running 0 · blocked 0 · reviewed 0 · verified 0 · integrated 0
 - Nothing was launched.
@@ -116,6 +131,8 @@ Rules: plan only · no commit or push without the user · AGENT_FINISHED is not 
 - Assumption: tags belong to one user.
 - Whether CI runs `npm run e2e`: unknown
 - Host capabilities: model lists not checked in this example. A real plan lists every provider, its status, and its model ids. Only Cursor stays `auto`.
+- Omitted models: none reported. A real plan lists each provider's omitted count, what it searched, and what it found.
+- Codex limit: unknown. Not checked in this example. A real plan writes the observed limit and its reset time.
 
 ## Requirements
 | ID | Requirement | Source |
@@ -140,6 +157,14 @@ Rules: plan only · no commit or push without the user · AGENT_FINISHED is not 
   - `POST /tags` with `{"noteId":1,"name":"food"}` returns 201 and the tag.
   - `GET /notes?tag=food` returns a JSON array of notes.
 - Reuse the existing route and component patterns.
+
+## Model selection policy
+- Size: slice 1 is strong (it sets the shared schema and API contract). Slices 2 to 4 are mid.
+- Rule: the cheapest listed model and the lowest effort at or above that size.
+- Tier source: `model-tiers.md`, AA data fetched 2026-11-07.
+- Omitted models: none reported, so no search was needed.
+- Codex capacity: the `Codex limit:` line in Existing state.
+- Barred: no listed model is `tier unknown` in this example.
 
 ## Model assignment
 | Slice | Goal | Agent | Model | Effort | Reviewer | Fallback |
@@ -244,6 +269,14 @@ graph LR
 ## First action
 - Slice 1, owner Claude (opus/high), after the user asks for execution.
 
+## Model results
+| Slice | Model | Effort | Result | Evidence |
+|---|---|---|---|---|
+| 1 | opus | high | not run | none |
+| 2 | gpt-6.1-terra | medium | not run | none |
+| 3 | auto | auto | not run | none |
+| 4 | sonnet | medium | not run | none |
+
 ## Execution state
 - planned 4 · running 0 · blocked 0 · reviewed 0 · verified 0 · integrated 0
 - Nothing was launched. No worktree exists.
@@ -279,6 +312,8 @@ Rules: demo before polish · mock only the receipt reader, and say so in the dem
 - Fact: an empty Node repo with `npm test` set up.
 - Assumption: a laptop browser is the only demo device.
 - Paid OCR API access: unknown. It needs the user's authorization, so the reader uses a fixture.
+- Omitted models: none reported. A real plan lists each provider's omitted count, what it searched, and what it found.
+- Codex limit: unknown. Not checked in this example. A real plan writes the observed limit and its reset time.
 
 ## Requirements
 | ID | Requirement | Source |
@@ -303,6 +338,14 @@ Rules: demo before polish · mock only the receipt reader, and say so in the dem
 ## Design
 - `POST /split` with `{"items":[{"name":"pizza","price":20,"people":["Ana","Bo"]}]}` returns `{"Ana":10,"Bo":10}`.
 - The receipt reader returns the same `items` shape. The share screen reads the same totals shape.
+
+## Model selection policy
+- Size: slice 1 is strong (it sets the shared shape). Slices 2 to 4 are mid. Sprint mode keeps the model count small.
+- Rule: the cheapest listed model and the lowest effort at or above that size.
+- Tier source: `model-tiers.md`, AA data fetched 2026-11-07.
+- Omitted models: none reported, so no search was needed.
+- Codex capacity: the `Codex limit:` line in Existing state.
+- Barred: no listed model is `tier unknown` in this example.
 
 ## Model assignment
 | Slice | Goal | Agent | Model | Effort | Reviewer | Fallback |
@@ -397,6 +440,14 @@ Rules: demo before polish · mock only the receipt reader, and say so in the dem
 
 ## First action
 - Slice 1, owner Claude (opus/medium), after the user asks for execution.
+
+## Model results
+| Slice | Model | Effort | Result | Evidence |
+|---|---|---|---|---|
+| 1 | opus | medium | not run | none |
+| 2 | gpt-6.1-terra | medium | not run | none |
+| 3 | auto | auto | not run | none |
+| 4 | sonnet | medium | not run | none |
 
 ## Execution state
 - planned 4 · running 0 · blocked 0 · reviewed 0 · verified 0 · integrated 0

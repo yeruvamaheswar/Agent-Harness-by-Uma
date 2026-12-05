@@ -154,6 +154,82 @@ if re.search(r"(?m)^planner:[ \t]*[\"'`]?multi-agent-(?:planning|slice-planner)[
                     if s["wave_n"] is not None and s["wave_n"] >= 3 and not reaches(s, second[0]["num"]):
                         print(f"warn: {s['heading']}: does not reach architecture-review slice {second[0]['num']}")
     else: print("warn: missing mode:")
+    # Model rules. A page with a "## Slices" or "## Model assignment" heading is a full plan page.
+    # Page fragments (slices only) are not checked.
+    if re.search(r"^## (?:Slices|Model assignment)[ \t]*$", text, re.M):
+        def sect(name):
+            got = re.search(r"^## " + name + r"[ \t]*\n(.*?)(?=^## |\Z)", text, re.S | re.M)
+            return got.group(1) if got else None
+        def table(body):
+            # Returns (header, rows, has_delimiter). Indented rows and rows without outer pipes count.
+            # Known limit: a non-bullet line with "|" counts as a row, so a wrapped reason line that holds "|" can add a false warning.
+            lines_ = [l.strip().rstrip("\r") for l in (body or "").splitlines()]
+            lines_ = [l for l in lines_ if "|" in l and not l.startswith("- ")]
+            cells_ = [[c.replace("`", "").strip() for c in l.strip("|").split("|")] for l in lines_]
+            is_delim = lambda cs: any(cs) and all(re.fullmatch(r":?-+:?", c) for c in cs if c)
+            has_delim = any(is_delim(cs) for cs in cells_)
+            data = [cs for cs in cells_ if not is_delim(cs)]
+            return (data[0] if data else []), data[1:], has_delim
+        cell_at = lambda r, i: r[i] if i < len(r) else ""
+        sid_of = lambda r: re.sub(r"(?i)^slice\s+", "", cell_at(r, 0))
+        # Rule 1: omitted models. Discovery can list only a short list per provider.
+        existing = sect("Existing state")
+        if existing is None: print("warn: missing ## Existing state section")
+        else:
+            omitted = re.findall(r"^- Omitted models:[ \t]*(.*)$", existing, re.M)
+            if not omitted: print("warn: Existing state: missing Omitted models: line")
+            for value in omitted:
+                v = value.strip()
+                if not v: print("warn: Existing state: empty Omitted models:")
+                elif re.fullmatch(r"(?i)none(?: reported)?\.?", v): pass
+                elif not re.fullmatch(r"[^;]*\S [1-9]\d* omitted;[ \t]*searched [^;]*\S;[ \t]*found [^;]*\S", v):
+                    print(f"warn: Existing state: Omitted models: {v}: expected <provider> <N> omitted; searched <terms>; found <ids or none>")
+        # Rule 4: the policy section and the results table.
+        policy = sect("Model selection policy")
+        if policy is None: print("warn: missing ## Model selection policy section")
+        elif not policy.strip(): print("warn: ## Model selection policy is empty")
+        # Rules 2 and 3: the assignment table.
+        assign = sect("Model assignment")
+        assigned = None
+        if assign is None: print("warn: missing ## Model assignment section")
+        else:
+            a_head, arows, a_delim = table(assign)
+            if not arows or not a_delim: print("warn: Model assignment: no table rows")
+            assigned = [sid_of(r) for r in arows]
+            reasons = {}
+            for sid, txt in re.findall(r"^- Slice (\d+):[ \t]*((?:.*)(?:\n[ \t]+\S.*)*)", assign, re.M):
+                reasons.setdefault(sid, []).append(" ".join(txt.split()))
+            for sid in assigned:
+                got = reasons.get(sid, [])
+                if not got: print(f"warn: Model assignment: slice {sid}: no reason")
+                elif len(got) > 1: print(f"warn: Model assignment: slice {sid}: {len(got)} reasons, expected 1")
+                elif not got[0]: print(f"warn: Model assignment: slice {sid}: empty reason")
+            for sid in reasons:
+                if sid not in assigned: print(f"warn: Model assignment: reason for slice {sid} has no row")
+            # Only the Agent, Model, Reviewer, and Fallback columns count as a Codex row.
+            cols = [i for i, h in enumerate(a_head) if h.lower() in ("agent", "model", "reviewer", "fallback")] or list(range(2, 7))
+            if any(re.search(r"(?i)\bcodex\b", " ".join(cell_at(r, i) for i in cols)) for r in arows):
+                # The limit line belongs in Existing state (routing.md, Discovery), above the table.
+                limit = re.search(r"(?m)^- Codex limit:[ \t]*(\S.*)$", existing or "")
+                ex_at = re.search(r"(?m)^## Existing state[ \t]*$", text)
+                if not limit or not ex_at or ex_at.start() > re.search(r"(?m)^## Model assignment[ \t]*$", text).start():
+                    print("warn: Model assignment: Codex row without a Codex limit: line before it")
+        results = sect("Model results")
+        if results is None: print("warn: missing ## Model results section")
+        else:
+            r_head, rrows, r_delim = table(results)
+            if [c.lower() for c in r_head] != ["slice", "model", "effort", "result", "evidence"] or not r_delim:
+                print("warn: Model results: header must be | Slice | Model | Effort | Result | Evidence | with a delimiter row")
+            else:
+                seen = []
+                for r in rrows:
+                    sid = sid_of(r)
+                    if any(not cell_at(r, i) for i in range(5)): print(f"warn: Model results: slice {sid}: empty cell")
+                    if sid in seen: print(f"warn: Model results: slice {sid}: duplicate row")
+                    elif assigned is not None and sid not in assigned: print(f"warn: Model results: slice {sid} has no assignment row")
+                    seen.append(sid)
+                for sid in assigned or []:
+                    if sid not in seen: print(f"warn: Model results: no row for slice {sid}")
 if path.endswith(".contract.md"):
     def section(name):
         m = re.search(r"^## " + name + r"[ \t]*\n(.*?)(?=^## |\Z)", text, re.S | re.M)
