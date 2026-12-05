@@ -45,7 +45,7 @@ Rules: plan only · reproduce first · no commit without the user
 ## Model selection policy
 - Size: a repo-scoped bug fix with a clear repro is mid.
 - Rule: the cheapest listed model and the lowest effort at or above that size.
-- Tier source: `model-tiers.md`, AA data fetched 2026-11-07.
+- Tier source: `model-tiers.md`, AA Intelligence Index v5.0.2, read 2026-12-05.
 - Omitted models: none reported, so no search was needed.
 - Codex capacity: the `Codex limit:` line in Existing state.
 - Barred: no listed model is `tier unknown` in this example.
@@ -161,7 +161,7 @@ Rules: plan only · no commit or push without the user · AGENT_FINISHED is not 
 ## Model selection policy
 - Size: slice 1 is strong (it sets the shared schema and API contract). Slices 2 to 4 are mid.
 - Rule: the cheapest listed model and the lowest effort at or above that size.
-- Tier source: `model-tiers.md`, AA data fetched 2026-11-07.
+- Tier source: `model-tiers.md`, AA Intelligence Index v5.0.2, read 2026-12-05.
 - Omitted models: none reported, so no search was needed.
 - Codex capacity: the `Codex limit:` line in Existing state.
 - Barred: no listed model is `tier unknown` in this example.
@@ -169,7 +169,7 @@ Rules: plan only · no commit or push without the user · AGENT_FINISHED is not 
 ## Model assignment
 | Slice | Goal | Agent | Model | Effort | Reviewer | Fallback |
 |---|---|---|---|---|---|---|
-| 1 | One tag saved and shown | Claude | opus | high | Claude (opus/high, fresh session) | Codex (gpt-6.1-sol/high) |
+| 1 | One tag saved and shown | Claude | opus | high | Claude (opus/high, fresh session) | Codex (gpt-6.2-sol/medium) |
 | 2 | Filter notes by tag in the API | Codex | gpt-6.1-terra | medium | Claude (sonnet/medium) | Claude (opus/high) |
 | 3 | Filter notes by tag in the UI | Cursor | auto | auto | Claude (sonnet/medium) | Codex (gpt-6.1-terra/medium) |
 | 4 | Integrate and test end to end | Claude | sonnet | medium | Claude (opus/high, fresh session) | Claude (sonnet/medium, fresh session) |
@@ -184,7 +184,7 @@ Rules: plan only · no commit or push without the user · AGENT_FINISHED is not 
 - Goal: a tag typed on a note is saved and shows on that note after reload
 - Model: Claude (opus/high)
 - Review: Claude (opus/high, fresh session)
-- Fallback: Codex (gpt-6.1-sol/high)
+- Fallback: Codex (gpt-6.2-sol/medium)
 - Wave: 1 sequential
 - Depends on: none
 - Files: db/migrations/003_tags.sql, server/tags.js, server/tags.test.js, server/routes.js, web/TagInput.jsx
@@ -342,7 +342,7 @@ Rules: demo before polish · mock only the receipt reader, and say so in the dem
 ## Model selection policy
 - Size: slice 1 is strong (it sets the shared shape). Slices 2 to 4 are mid. Sprint mode keeps the model count small.
 - Rule: the cheapest listed model and the lowest effort at or above that size.
-- Tier source: `model-tiers.md`, AA data fetched 2026-11-07.
+- Tier source: `model-tiers.md`, AA Intelligence Index v5.0.2, read 2026-12-05.
 - Omitted models: none reported, so no search was needed.
 - Codex capacity: the `Codex limit:` line in Existing state.
 - Barred: no listed model is `tier unknown` in this example.
@@ -350,7 +350,7 @@ Rules: demo before polish · mock only the receipt reader, and say so in the dem
 ## Model assignment
 | Slice | Goal | Agent | Model | Effort | Reviewer | Fallback |
 |---|---|---|---|---|---|---|
-| 1 | Typed items split into totals | Claude | opus | medium | Claude (opus/high, fresh session) | Codex (gpt-6.1-sol/high) |
+| 1 | Typed items split into totals | Claude | opus | medium | Claude (opus/high, fresh session) | Codex (gpt-6.2-sol/medium) |
 | 2 | Sample receipt fills the items | Codex | gpt-6.1-terra | medium | Claude (sonnet/medium) | Claude (opus/high) |
 | 3 | Share screen shows the totals | Cursor | auto | auto | Claude (sonnet/medium) | Codex (gpt-6.1-terra/medium) |
 | 4 | Integrated demo and script | Claude | sonnet | medium | user | Claude (sonnet/medium, fresh session) |
@@ -365,7 +365,7 @@ Rules: demo before polish · mock only the receipt reader, and say so in the dem
 - Goal: typed items and names show per-person totals on the page
 - Model: Claude (opus/medium)
 - Review: Claude (opus/high, fresh session)
-- Fallback: Codex (gpt-6.1-sol/high)
+- Fallback: Codex (gpt-6.2-sol/medium)
 - Wave: 1 sequential
 - Depends on: none
 - Files: app/server.js, app/split.js, app/split.test.js, app/public/index.html

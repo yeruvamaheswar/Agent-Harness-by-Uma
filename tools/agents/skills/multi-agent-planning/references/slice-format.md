@@ -40,7 +40,7 @@ One `### Slice N: name` heading per slice. One field per line, in this order.
 |---|---|---|
 | `Goal:` | yes | One observable result: user-visible or API-visible |
 | `Covers:` | contracts only | The `REQ-n` the slice delivers |
-| `Model:` | yes | The builder: `Claude (tier/effort)`, `Codex (model-id/effort)`, `Antigravity (model-id)`, or `Cursor (auto)` |
+| `Model:` | yes | The builder: `Claude (tier/effort)`, `Codex (model-id/effort)`, `Antigravity (model-id/effort)`, or `Cursor (auto)` |
 | `Review:` | yes | The independent reviewer. Never the builder's session. `CI` is allowed for a mechanical slice. Grok is allowed only here, as an optional critic |
 | `Fallback:` | yes | The new owner after the escalation step fails. Not a higher-effort rerun of the builder. A different agent or session from `Review:` |
 | `Wave:` | yes | `N sequential`, `N parallel`, or `N integration` |
@@ -59,7 +59,7 @@ One `### Slice N: name` heading per slice. One field per line, in this order.
 ### Model values
 - Claude: `Claude (haiku/medium)`, `Claude (sonnet/medium)`, `Claude (opus/high)`, and so on. The rungs are in the `html-explainer` skill.
 - Codex: `Codex (model-id/effort)`, for example `Codex (gpt-6.1-terra/low)`. The effort must be one that discovery advertises for the model. The lint warns on `Codex (auto)` in `Model:`, `Review:`, and `Fallback:`. Old plans that say `Codex (auto)` still parse.
-- Antigravity: `Antigravity (model-id)`, for example `Antigravity (gemini-3.8-flash-low)`. The effort is part of the id.
+- Antigravity: `Antigravity (model-id/effort)`, for example `Antigravity (gemini-4-neon/medium)`. The effort is the T3 option `thought_level`.
 - Cursor: `Cursor (auto)`. Only Cursor stays `auto`.
 - Pick each value from `model-tiers.md`. Write discovery results, such as the T3 model id used, in Existing state and in the Worker tracking table.
 - Grok: `Grok (default)`, in `Review:` only.
