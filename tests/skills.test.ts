@@ -6,7 +6,7 @@ import {join,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 import {execFile} from 'node:child_process';
-import {promisify} from 'node:util';
+import {promisify,isDeepStrictEqual} from 'node:util';
 import {skillsStatus,skillsInstall,skillsVerify,skillsUninstall,io} from '../src/skills.ts';
 
 const repo=join(dirname(fileURLToPath(import.meta.url)),'..'),run=promisify(execFile);
@@ -369,4 +369,55 @@ test('install --replace on a copy modified after install reports the backup it m
  // The edit was made after the harness installed, so uninstall returns to no copy.
  assert.equal((await receipt('alpha')).backup,null);
  await untouched();
+});
+
+// EVAL-10: for each prior origin, install --replace then uninstall puts the home back byte for byte
+// as it was before the harness first wrote there. A user's edit to an adopted copy is restored, as the copy is theirs.
+// Harness-written files are not restored; a user's edit to them stays in the backups.
+test('install --replace over every prior origin, then uninstall restores the earlier files (EVAL-10)',async()=>{
+ const cases:Record<string,(s:Awaited<ReturnType<typeof setup>>)=>Promise<void>>={
+  'no prior install':async()=>{},
+  'harness install, current':async({root,opts})=>{await skillsInstall(root,['alpha'],opts);},
+  'harness install, source updated':async({root,source,opts})=>{await skillsInstall(root,['alpha'],opts);await writeFile(join(source,'alpha/SKILL.md'),'alpha v2\n');},
+  'harness install, edited by the user':async({root,opts,agents})=>{await skillsInstall(root,['alpha'],opts);await writeFile(join(agents('alpha'),'SKILL.md'),'edit\n');},
+  'adopted copy, source updated':async({root,source,opts})=>{await skillsInstall(root,['alpha'],opts);await writeFile(join(source,'alpha/SKILL.md'),'alpha v2\n');},
+  'adopted copy, edited by the user':async({root,opts,agents})=>{await skillsInstall(root,['alpha'],opts);await writeFile(join(agents('alpha'),'SKILL.md'),'edit\n');},
+  'replaced copy, edited by the user':async({root,opts,agents})=>{await skillsInstall(root,['alpha'],{...opts,replace:true});await writeFile(join(agents('alpha'),'SKILL.md'),'edit\n');},
+  'replaced copy, source updated':async({root,source,opts})=>{await skillsInstall(root,['alpha'],{...opts,replace:true});await writeFile(join(source,'alpha/SKILL.md'),'alpha v2\n');},
+  'foreign copy without a receipt':async()=>{},
+  'symlink to a foreign folder':async()=>{},
+ };
+ // What the home holds before the harness writes anything, per case.
+ const prior:Record<string,(s:Awaited<ReturnType<typeof setup>>)=>Promise<void>>={
+  'adopted copy, source updated':async({source,agents,claude})=>{await cp(join(source,'alpha'),agents('alpha'),{recursive:true});await symlink(agents('alpha'),claude('alpha'));},
+  'adopted copy, edited by the user':async({source,agents})=>{await cp(join(source,'alpha'),agents('alpha'),{recursive:true});},
+  'replaced copy, edited by the user':async({agents,claude})=>{await mkdir(join(agents('alpha'),'notes'),{recursive:true});await writeFile(join(agents('alpha'),'SKILL.md'),'foreign\n');await writeFile(join(agents('alpha'),'notes/n.md'),'n\n');await mkdir(claude('alpha'));await writeFile(join(claude('alpha'),'SKILL.md'),'claude own\n');},
+  'replaced copy, source updated':async({agents})=>{await mkdir(agents('alpha'));await writeFile(join(agents('alpha'),'SKILL.md'),'foreign\n');},
+  'foreign copy without a receipt':async({agents})=>{await mkdir(agents('alpha'));await writeFile(join(agents('alpha'),'SKILL.md'),'foreign\n');await writeFile(join(agents('alpha'),'run.sh'),'#!/bin/sh\n');await chmod(join(agents('alpha'),'run.sh'),0o700);},
+  'symlink to a foreign folder':async({base,agents})=>{const real=join(base,'elsewhere/alpha');await mkdir(real,{recursive:true});await writeFile(join(real,'SKILL.md'),'linked\n');await symlink(real,agents('alpha'));},
+ };
+ const failures:string[]=[];
+ for(const [name,before] of Object.entries(cases)){
+  const s=await setup();
+  await prior[name]?.(s);
+  const earlier=await tree(join(s.base,'elsewhere'));
+  let home=await tree(s.home);
+  await before(s);
+  // An adopted copy is the user's, so its files as they are just before the replace come back; the harness link does not.
+  if(name.startsWith('adopted')){const dir='./.agents/skills/alpha',own=(k:string)=>k===dir||k.startsWith(dir+'/');
+   home={...Object.fromEntries(Object.entries(home).filter(([k])=>!own(k))),...Object.fromEntries(Object.entries(await tree(s.home)).filter(([k])=>own(k)))};}
+  await skillsInstall(s.root,['alpha'],{...s.opts,replace:true});
+  assert.equal((await skillsVerify(s.root,['alpha'],s.opts))[0].configurationVerified,true,name);
+  await skillsUninstall(s.root,['alpha'],s.opts);
+  const after=await tree(s.home);
+  if(!isDeepStrictEqual(after,home))failures.push(`${name}: ${JSON.stringify({before:home,after})}`);
+  // A symlink's target outside the home stays whole.
+  assert.deepEqual(await tree(join(s.base,'elsewhere')),earlier,name);
+  if(name.includes('edited by the user')&&name.startsWith('harness')){
+   const kept=await Promise.all((await s.backups()).map(d=>readFile(join(d,'alpha/agents/SKILL.md'),'utf8').catch(()=>null)));
+   assert.ok(kept.includes('edit\n'),name+': the edit is kept in a backup');
+  }
+  await s.untouched();
+ }
+ assert.deepEqual(failures,[]);
 });
