@@ -32,7 +32,7 @@ The user pays for subscriptions, not for API use. Route by pool quota, never by 
 - An API price in `model-tiers.md` is a tier hint only. It is not the cost of a slice.
 - Start cost: a Codex child started through T3 sends about 345k to 372k more input tokens in its first request than the same task through `codex exec` (about 28k). Count this cost against the ChatGPT pool for every T3 Codex child.
 - gpt-6.2-sol and gpt-6.2-astra exist only through T3. Plain `codex exec` on the ChatGPT account rejects them. The CLI has gpt-6.1-sol.
-- Codex route (R-D3): send strong Codex work through T3 only when Neon and Claude cannot take it. Send a mid Codex review through `codex exec` with gpt-6.1-sol. Write it as `Codex CLI (gpt-6.1-sol/effort)`. D8 stays: Astra only after gpt-6.2-sol/max fails.
+- Codex route (R-D3): send strong Codex work through T3 only when Neon and Claude cannot take it. Send a mid Codex review through `codex exec` with gpt-6.1-sol. Write it as `Codex CLI (gpt-6.1-sol/low)` or `Codex CLI (gpt-6.1-sol/medium)`; high and above are strong efforts. The engine hands this route to the lead; it never starts it. D8 stays: Astra only after gpt-6.2-sol/max fails.
 - Second-family reviewer (R-D4): the default is Neon via Antigravity, for example `Antigravity (gemini-4-neon/low)` for a mid slice. Neon via Cursor is the overflow when the Google pool is low or Antigravity fails.
 - Cursor lists Gemini 4 Neon, Carbon, Hydrogen, and Argon with the option `reasoning_effort` (discovery 2026-12-05). For Neon via Cursor, name the model and effort: `Cursor (gemini-4-neon/effort)`. This is an exception to Cursor `auto`. Argon has no row in `model-tiers.md`: it is `tier unknown`.
 
@@ -75,7 +75,7 @@ For Claude, take the start from "Claude starting points" in `model-tiers.md`. Th
 - Claude rungs are in `model-tiers.md` and in the `html-explainer` skill. Start from "Claude starting points". Then use the lowest rung at or above the size.
 
 ## Only Cursor stays auto
-- Write `Cursor (auto)` in `Model:`, `Review:`, and `Fallback:`. Do not override the Cursor model. This is the user's decision.
+- Write `Cursor (auto)` in `Model:`, `Review:`, and `Fallback:`. Do not override the Cursor model. This is the user's decision. One exception: Neon via Cursor as the overflow reviewer is `Cursor (gemini-4-neon/effort)` (see "Pools and start cost").
 - In T3 Code, `auto` for Cursor means the model id `default` (Auto).
 - Codex names its model and effort: `Codex (model-id/effort)`, for example `Codex (gpt-6.1-terra/low)`. The lint warns on `Codex (auto)`. Old plans that say `Codex (auto)` still parse and dispatch with no model override.
 - Antigravity names its model and effort: `Antigravity (model-id/effort)`, for example `Antigravity (gemini-4-neon/medium)`. The effort is the T3 option `thought_level`.

@@ -1385,6 +1385,8 @@ test('route-mid-review-pool: Neon via Antigravity or the Codex CLI on gpt-6.1-so
       ['Codex (gpt-6.2-sol/medium)', false],
       // The CLI on the ChatGPT account rejects gpt-6.2-sol.
       ['Codex CLI (gpt-6.2-sol/low)', false],
+      // gpt-6.1-sol at high is strong tier; a mid review needs no more than medium.
+      ['Codex CLI (gpt-6.1-sol/high)', false],
       // Astra is the last resort (D8), never a mid review.
       ['Codex (gpt-6.2-astra/medium)', false],
       // Neon via Cursor is overflow only, and Antigravity is free.

@@ -49,7 +49,7 @@ Pick provider, model, and effort per child. Do not copy one choice across the fa
 - A reviewer must be a different session from the builder. Prefer a different model family.
 - Fallback order when a provider fails through T3 (limit, 401, expired login): first run the same task through that provider's own CLI from the terminal (`codex exec`, `cursor-agent -p`, `grok`), in the background with a log file; then, if the CLI also fails, move to the cheapest provider and model that can meet the goal, per the rules above. Claude has no fixed rank in this choice. Do not retry the same route in a loop. A task run through a CLI still follows the same file ownership, no-commit, and independent-review rules.
 - Prefer a deterministic test over another model review when a test can prove the result.
-- Only Cursor children use `auto` and keep their own model. Name the model and effort of every Codex and Antigravity child, from `multi-agent-planning/references/model-tiers.md`. For Antigravity, the effort option id is `thought_level`.
+- Only Cursor children use `auto` and keep their own model, except Neon via Cursor as the overflow reviewer: `Cursor (gemini-4-neon/effort)`. Name the model and effort of every Codex and Antigravity child, from `multi-agent-planning/references/model-tiers.md`. For Antigravity, the effort option id is `thought_level`.
   - Exception: pstack panels in Cursor (arena, architect, interrogate, and the arena cross-judge pool) use the named models in `~/.cursor/rules/pstack-models.mdc`. A cross-family judge needs named models.
 
 ## What T3 does
