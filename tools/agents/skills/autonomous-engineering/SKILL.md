@@ -20,6 +20,7 @@ When two rules conflict, the stricter rule wins. This skill never grants itself 
 | `references/authority.md` | Before you ask for authority, and before any command outside the engine |
 | `references/overnight.md` | In OVERNIGHT mode, before preflight, and when a wait, limit, crash, or stop comes up |
 | `../multi-agent-planning/references/slice-format.md` | For states, the handoff packet, and `BLOCKED.md` |
+| `../drift-check/SKILL.md` | After each VERIFIED or ACCEPTED slice, after each finished wave, and before the report |
 
 ## The engine
 - Run: `node --experimental-strip-types <this skill folder>/scripts/ae.ts <command> PLAN [SLICE] [flags]`. This skill writes it as `ae`. Output is JSON on stdout. An error goes to stderr with exit 1.
@@ -52,7 +53,7 @@ When two rules conflict, the stricter rule wins. This skill never grants itself 
    - The worker stopped, crashed, or was lost, or a provider error or a limit stopped it: FAILOVER mode. A usage warning: USAGE mode.
    - The worker reports that the work itself failed: `ae fail PLAN N --reason TEXT`.
 6. Review the slice (REVIEW mode). Skip this step when `Review:` is `CI`.
-7. Make sure the slice's changes are in the plan's checkout. Then run `ae verify PLAN N`. When it fails and the slice is READY, run `ae dispatch` again: builder fix, escalation, then the Fallback.
+7. Make sure the slice's changes are in the plan's checkout. Then run `ae verify PLAN N`. When it fails and the slice is READY, run `ae dispatch` again: builder fix, escalation, then the Fallback. When it passes, run `drift-check` and write its line in Execution state. At the end of a wave, add its second reader.
 8. After every verify, finish, fail, block, or interrupt, run `ae next` at once and start the new batch. Never wait for the rest of a wave. On T3, each `delegate_task` completion is its own trigger. Repeat until `done` is true, or a stop condition applies.
 
 - Waves are labels. `ae next` fills free slots across waves. Kept limits: running slices own disjoint files; profile width caps the batch; a `sequential` or `integration` slice runs alone; stop on a usage limit. Run browser-heavy Verify steps one at a time.
@@ -98,6 +99,7 @@ Claude is always the lead. Only a Claude lead picks a replacement. A Codex, Curs
 Stop and report when `ae next` gives `done: true` or a stop reason; when every remaining slice is BLOCKED, FAILED, or waits on one; when a command needs authority the user did not grant, or the engine reports an error you cannot fix; or when the user asks you to stop.
 
 ## Report at the end
+- Run `drift-check` before you write the report.
 - What changed, why, what was verified, what is still open, and what needs the user's decision. Add the state counts from `ae status`.
 - For each VERIFIED slice: the evidence line. For each BLOCKED or FAILED slice: the reason and the decision needed. List ACCEPTED slices apart, with who signed off.
 

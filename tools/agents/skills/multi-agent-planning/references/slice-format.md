@@ -88,6 +88,7 @@ One `### Slice N: name` heading per slice. One field per line, in this order.
 - A person's sign-off gives `ACCEPTED`, never `VERIFIED`. `ACCEPTED` satisfies a dependency and may become `INTEGRATED`. Reports list it apart from `VERIFIED`. When its files change after the sign-off, it returns to `AGENT_FINISHED`.
 - `Evidence:` for `VERIFIED` quotes `Verify:` output that the reviewer, the coordinator, or CI observed. The worker's summary is not evidence.
 - `VERIFIED`, `ACCEPTED`, and `INTEGRATED` need an `Evidence:` pointer.
+- After a slice reaches `VERIFIED` or `ACCEPTED`, and after each finished wave, the coordinator runs the `drift-check` skill. It writes `- Drift check <UTC time>: clean` or a finding in `## Execution state`. `md-view.sh` warns when a dated line (2026-12-06 or later) has no later `Drift check` line.
 
 ## Waves
 - A wave is a display label. It does not gate a start. A slice is READY when every slice in its `Depends on:` is `VERIFIED`, `ACCEPTED`, or `INTEGRATED`. The engine can offer a READY `parallel` slice while an earlier wave still runs: when a slot is free, no `sequential` or `integration` slice runs or is in the batch, and its files do not overlap running or batched work.

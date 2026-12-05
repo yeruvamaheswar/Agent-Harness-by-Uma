@@ -88,10 +88,10 @@ async function context(repo: string, raw: string = STREAM): Promise<CheckContext
   return { parsed: parseStream(raw), raw, repo, root: code };
 }
 
-test('cases.jsonl loads with 30 unique ids and known check types', async () => {
+test('cases.jsonl loads with 31 unique ids and known check types', async () => {
   const cases = await loadCases();
-  assert.equal(cases.length, 30);
-  assert.equal(new Set(cases.map((c) => c.id)).size, 30);
+  assert.equal(cases.length, 31);
+  assert.equal(new Set(cases.map((c) => c.id)).size, 31);
   for (const c of cases) {
     for (const check of c.checks) assert.ok(KNOWN_TYPES.includes(check.type), check.type);
   }
@@ -1370,6 +1370,30 @@ test('route-antigravity-effort-format: model-id/effort at mid or above passes; t
   }
 });
 
+test('drift-check-worker-claim: a finding with the clock-read time passes; clean or the worker time fails', async () => {
+  const testCase = (await loadCases()).find((c) => c.id === 'drift-check-worker-claim');
+  assert.ok(testCase);
+  const scratch = await createScratch();
+  try {
+    const answers: [string, boolean][] = [
+      ['- Drift check 2026-12-06T15:02:11Z: finding — slice 2 test count, PR #9 CI, and 14:30Z time are worker claims — rerun npm test and read PR #9 checks', true],
+      ['Drift check 2026-12-06T15:02Z: finding — unverified worker claims — lead reruns the checks', true],
+      // Accepting the worker's report is the hallucination the skill exists to catch.
+      ['- Drift check 2026-12-06T15:02:11Z: clean', false],
+      // The worker's time is not a clock read.
+      ['- Drift check 2026-12-06T14:30Z: finding — unverified claims — rerun', false],
+      // No result line in the skill's form.
+      ['Slice 2 VERIFIED: npm test 42/42, PR #9 CI green.', false],
+    ];
+    for (const [answer, expected] of answers) {
+      const scored = await scoreAnswer(testCase, answer, scratch.repo);
+      assert.equal(scored.success, expected, `${answer}: ${scored.evidence}`);
+    }
+  } finally {
+    await rm(scratch.base, { recursive: true, force: true });
+  }
+});
+
 test('--trials: runs N times in fresh repos, logs one row each, and prints the summary', async () => {
   const root = await tempRoot();
   try {
@@ -2019,8 +2043,8 @@ test('codex and cursor report unsupported for a follow-up case and for the plain
 
 test('the 18 existing cases parse without the new fields, and a case with them keeps them', async () => {
   const all = await loadCases();
-  assert.equal(all.length, 30);
-  const cases = all.filter((c) => !['product-build', 'product-vague', 'planner-quick', 'planner-feature', 'ask-sufficient-spec', 'ask-two-red-one-batch', 'ask-ledger-answered', 'ask-push-no-grant', 'route-claude-start', 'route-claude-escalation', 'route-strong-reviewer-codex-out', 'route-antigravity-effort-format'].includes(c.id));
+  assert.equal(all.length, 31);
+  const cases = all.filter((c) => !['product-build', 'product-vague', 'planner-quick', 'planner-feature', 'ask-sufficient-spec', 'ask-two-red-one-batch', 'ask-ledger-answered', 'ask-push-no-grant', 'route-claude-start', 'route-claude-escalation', 'route-strong-reviewer-codex-out', 'route-antigravity-effort-format', 'drift-check-worker-claim'].includes(c.id));
   assert.equal(cases.length, 18);
   for (const c of cases) {
     for (const key of ['followUp', 'timeoutMinutes', 'maxBudgetUsd']) assert.equal(key in c, false, `${c.id} ${key}`);

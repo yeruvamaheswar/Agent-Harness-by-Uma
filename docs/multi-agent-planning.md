@@ -59,6 +59,18 @@ Full rules: `references/routing.md`.
 - `VERIFIED` means the slice's `Verify:` command ran and passed, observed by the reviewer, the coordinator, or CI. `Evidence:` quotes that output. A worker's summary is not evidence.
 - A builder never reviews or merges its own work.
 
+## Drift check
+
+During execution, the coordinator loads the `drift-check` skill by default. It runs after each `VERIFIED` or `ACCEPTED` slice, after each finished wave, and before a handoff or report.
+
+- Drift: each changed file (`git diff --name-only <base>..HEAD`) is inside the slice's `Files:`. The work stays inside the slice goal, the plan's Requirements and Decisions, and your latest instructions.
+- Hallucination: each claim (test counts, SHAs, PR and CI states, file contents, the model that ran, times) comes from tool output read in that turn. Times come from `date -u`. A worker's report is not evidence.
+- Result: one line in `## Execution state`: `Drift check <UTC time>: clean`, or `Drift check <UTC time>: finding — <what> — <fix>`.
+- At wave end, a second reader from another model family re-checks the wave's claims.
+- `md-view.sh` warns when a line dated 2026-12-06 or later marks a slice `VERIFIED` or `ACCEPTED`, or a wave done, with no later `Drift check` line. Older plans get no new warnings.
+
+Source: `tools/agents/skills/drift-check/SKILL.md`. `autonomous-engineering` calls it after each verified slice too.
+
 ## Blocked workers
 
 A worker that lacks authorization, credentials, a settled contract, or an external dependency writes `BLOCKED.md` in its own worktree (in a shared checkout: `BLOCKED-slice-N.md`) and stops. The template is in `references/slice-format.md`. The coordinator sets the slice to `BLOCKED` and asks you the decision. A provider error in the host, such as an expired login, is not a blocker: the coordinator tries the agent's CLI, then the `Fallback:` agent, and tells you what to fix.

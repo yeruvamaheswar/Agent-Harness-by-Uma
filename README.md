@@ -98,6 +98,7 @@ pstack, tStack, and Matt Pocock's skills live in their own repos (matt-skills, p
 | --- | --- | --- | --- |
 | autonomous-engineering | beta | Execute, review, and recover a multi-agent-planning plan to VERIFIED slices, with an engine that records state and evidence and refuses unsafe commands. | /autonomous-engineering; Codex $autonomous-engineering. Also loads by description. |
 | continue-work | beta | Resume a task in a new session from the prior trail and the real repo state, then continue from the resume point. | /continue-work; Codex $continue-work. Load only by name. |
+| drift-check | beta | Check planned or multi-agent work for drift (work outside the slice, goal, or decisions) and hallucination (claims no tool output supports), and record the result in the plan. | /drift-check; Codex $drift-check. Also loads by description. |
 | grill-me | stable | Interview the user relentlessly before building until goals, constraints, and decisions are settled. | /grill-me; Codex $grill-me. Also loads by description. |
 | html-explainer | stable | Write plans, audits, reviews, reports, and comparisons as a plan-page Markdown file and build its HTML page with md-view.sh. | /html-explainer; Codex $html-explainer. Also loads by description. |
 | make-it-verifiable | beta | Plan how to prove a change works before any code, then run those checks with evidence. | /make-it-verifiable; Codex $make-it-verifiable. Load only by name. |

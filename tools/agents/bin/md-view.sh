@@ -230,6 +230,27 @@ if re.search(r"(?m)^planner:[ \t]*[\"'`]?multi-agent-(?:planning|slice-planner)[
                     seen.append(sid)
                 for sid in assigned or []:
                     if sid not in seen: print(f"warn: Model results: no row for slice {sid}")
+# Drift check rule (drift-check skill), any page with "## Execution state".
+# A line that marks a slice VERIFIED or ACCEPTED, or a wave done or finished, needs a later "Drift check" line.
+# Only lines dated 2026-12-06 or later count, so plans written before the rule get no new warnings.
+# A dated line starts with YYYY-MM-DD. An undated line takes the date of the last dated line above it;
+# lines before any date do not count.
+# Only a line that starts with "Drift check" (after an optional date) is a check; a mention inside
+# another line is not. "not VERIFIED" and "not yet ACCEPTED" are not triggers.
+ex = re.search(r"^## Execution state[ \t]*\n(.*?)(?=^## |\Z)", text, re.S | re.M)
+if ex:
+    date, pending = None, []
+    for line in ex.group(1).splitlines():
+        if not line.startswith("- "): continue
+        item = line[2:].strip()
+        d = re.match(r"\d{4}-\d{2}-\d{2}", item)
+        if d: date = d.group(0)
+        if re.match(r"(?i)(?:\d{4}-\d{2}-\d{2}\S*\s*:?\s*)?drift check\b", item): pending = []; continue
+        if date is None or date < "2026-12-06": continue
+        state = re.sub(r"(?i)\b(?:not|never)\s+(?:yet\s+)?(?:VERIFIED|ACCEPTED)\b", "", item)
+        if re.search(r"\b(?:VERIFIED|ACCEPTED)\b", state) or re.search(r"(?i)\bwave \d+ (?:is )?(?:done|finished|completed?)\b", item):
+            pending.append(item)
+    for item in pending: print(f"warn: Execution state: no Drift check line after: {item}")
 if path.endswith(".contract.md"):
     def section(name):
         m = re.search(r"^## " + name + r"[ \t]*\n(.*?)(?=^## |\Z)", text, re.S | re.M)
