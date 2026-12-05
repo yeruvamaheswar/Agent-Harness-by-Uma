@@ -115,13 +115,13 @@ Primary follows "Claude starting points" where Claude fits. Alternate is the che
 | Claude | claude-haiku-5-5 | max | 37 | mid | $0.41 | AA 2026-12-05 |
 | Claude | claude-sonnet-5-5 | low | 26 | cheap | $0.51 | AA 2026-11-07 |
 | Claude | claude-sonnet-5-5 | medium | 31 | mid | $0.78 | AA 2026-11-07 |
-| Claude | claude-sonnet-5-5 | high | 41 | mid | $1.64 | AA 2026-12-05 |
+| Claude | claude-sonnet-5-5 | high | 41 | mid | $1.64 (AA 2026-11-07) | AA 2026-12-05 |
 | Claude | claude-sonnet-5-5 | xhigh | 50 | strong | $4.09 | AA 2026-11-07 |
 | Claude | claude-sonnet-5-5 | max | 55 | strong | $10.02 | AA 2026-11-07 |
 | Claude | claude-opus-5-5 | low | 35 | mid | $0.98 | AA 2026-11-07 |
 | Claude | claude-opus-5-5 | medium | 48 | strong | $2.45 | AA 2026-11-07 |
 | Claude | claude-opus-5-5 | high | 52 | strong | $3.46 | AA 2026-11-07 |
-| Claude | claude-opus-5-5 | xhigh | 58 | strong | $6.05 | AA 2026-12-05 |
+| Claude | claude-opus-5-5 | xhigh | 58 | strong | $6.05 (AA 2026-11-07) | AA 2026-12-05 |
 | Claude | claude-opus-5-5 | max | 59 | strong | $10.04 | AA 2026-11-07 |
 | Claude | claude-fable-5-2 | low | 54 | strong | $3.10 | AA 2026-11-10 |
 | Claude | claude-fable-5-2 | medium | 56 | strong | $3.80 | AA 2026-11-10 |
