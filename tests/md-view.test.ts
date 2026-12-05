@@ -743,3 +743,22 @@ test("drift check: lines outside Execution state and inside fences do not count"
   const b = build("d5.md", "---\nkind: plan\n---\n## Notes\n- 2026-12-08: Slice 1 VERIFIED.\n\n## Execution state\n```\n- 2026-12-08: Slice 2 VERIFIED.\n```\n- 2026-12-08: Slice 3 IN_PROGRESS.\n");
   assert.deepEqual(b.warns, []);
 });
+
+test("drift check: only a line that starts with Drift check clears; 'completed' and negations are read right", () => {
+  const b = build("d6.md", exec(
+    "- 2026-12-06T09:00:00Z: Slice 0 VERIFIED.\n" +
+    "- 2026-12-06T10:00:00Z: Slice 1 VERIFIED (drift check pending).\n" +
+    "- 2026-12-06T11:00:00Z: Slice 2 is not VERIFIED yet.\n" +
+    "- 2026-12-06T12:00:00Z: Wave 2 completed.\n",
+  ));
+  assert.deepEqual(b.warns, [
+    "warn: Execution state: no Drift check line after: 2026-12-06T09:00:00Z: Slice 0 VERIFIED.",
+    "warn: Execution state: no Drift check line after: 2026-12-06T10:00:00Z: Slice 1 VERIFIED (drift check pending).",
+    "warn: Execution state: no Drift check line after: 2026-12-06T12:00:00Z: Wave 2 completed.",
+  ]);
+  const c = build("d7.md", exec(
+    "- 2026-12-06T09:00:00Z: Slice 0 VERIFIED.\n" +
+    "- 2026-12-06T09:05:00Z: Drift check 09:05:00Z: clean\n",
+  ));
+  assert.deepEqual(c.warns, []);
+});
