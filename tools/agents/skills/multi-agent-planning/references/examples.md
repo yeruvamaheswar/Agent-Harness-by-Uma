@@ -45,7 +45,7 @@ Rules: plan only · reproduce first · no commit without the user
 ## Model selection policy
 - Size: a repo-scoped bug fix with a clear repro is mid.
 - Rule: the cheapest listed model and the lowest effort at or above that size.
-- Tier source: `model-tiers.md`, AA data fetched 2026-11-07.
+- Tier source: `model-tiers.md`, AA Intelligence Index v5.0.2, read 2026-12-05.
 - Omitted models: none reported, so no search was needed.
 - Codex capacity: the `Codex limit:` line in Existing state.
 - Barred: no listed model is `tier unknown` in this example.
@@ -161,7 +161,7 @@ Rules: plan only · no commit or push without the user · AGENT_FINISHED is not 
 ## Model selection policy
 - Size: slice 1 is strong (it sets the shared schema and API contract). Slices 2 to 4 are mid.
 - Rule: the cheapest listed model and the lowest effort at or above that size.
-- Tier source: `model-tiers.md`, AA data fetched 2026-11-07.
+- Tier source: `model-tiers.md`, AA Intelligence Index v5.0.2, read 2026-12-05.
 - Omitted models: none reported, so no search was needed.
 - Codex capacity: the `Codex limit:` line in Existing state.
 - Barred: no listed model is `tier unknown` in this example.
@@ -342,7 +342,7 @@ Rules: demo before polish · mock only the receipt reader, and say so in the dem
 ## Model selection policy
 - Size: slice 1 is strong (it sets the shared shape). Slices 2 to 4 are mid. Sprint mode keeps the model count small.
 - Rule: the cheapest listed model and the lowest effort at or above that size.
-- Tier source: `model-tiers.md`, AA data fetched 2026-11-07.
+- Tier source: `model-tiers.md`, AA Intelligence Index v5.0.2, read 2026-12-05.
 - Omitted models: none reported, so no search was needed.
 - Codex capacity: the `Codex limit:` line in Existing state.
 - Barred: no listed model is `tier unknown` in this example.
