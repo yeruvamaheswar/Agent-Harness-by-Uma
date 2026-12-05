@@ -66,7 +66,8 @@ Weigh these factors for each slice:
 - Need for independent verification
 
 Rules:
-- Give a one-line reason for each assignment.
+- Give exactly one reason for each assignment row: one `- Slice N: reason` bullet under the `## Model assignment` table. Not two, not none.
+- Write `## Model selection policy` before the table, and a `## Model results` table with one row per slice. `model-tiers.md` is the source for the policy. See "Output: the plan page" in `SKILL.md`.
 - Do not switch providers only because another one is available.
 - Do not spend premium effort on trivial edits.
 - Use only usage that the host shows. Otherwise write `unknown`.
@@ -148,6 +149,8 @@ The lead takes the first option that applies. The numbers are the recovery optio
 | Any other host | None | the tier, `auto`, or `unverified` |
 
 - Discover again at every plan start. Do not reuse an old list.
+- Omitted models: a provider may list only a short list. T3 Code reports the rest as `omittedModels` on that provider. When any provider reports a count above 0, call `orchestrator_capabilities` again with `search` (a family or a model id) until you have looked for the omitted models. Write one `- Omitted models: <provider> <N> omitted; searched <terms>; found <ids or none>` line per such provider in `## Existing state`. When no provider reports any, write `- Omitted models: none reported`. A found model with no row in `model-tiers.md` is `tier unknown`.
+- Codex limit: before any Codex row in `## Model assignment`, write `- Codex limit: <observed limit and reset time, or unknown>` in `## Existing state`. A plan with no Codex row needs no such line. The line is the user's check that Codex capacity covers the plan. Never invent a number.
 - In `## Existing state`, list every provider with its status (routable, review only, or disabled), its model ids, and the date. Mark each capability as observed or assumed. Discovery results go there, not in `Model:`.
 - A discovered model with no row in `model-tiers.md` is `tier unknown`. Route no build slice to it until a probe or the user sets its tier.
 - A slice may launch only on a model that the current discovery lists. When it is not listed, the model is unavailable and the slice goes to `Fallback:`.

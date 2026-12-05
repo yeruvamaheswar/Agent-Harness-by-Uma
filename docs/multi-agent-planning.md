@@ -42,6 +42,9 @@ Add a mode word when you want one: `quick`, `standard`, `sprint`, or `deep`. Wit
 - Antigravity: routable like any other provider. A named model, such as `Antigravity (gemini-3.8-flash-low)`. The effort is part of the model id.
 - No provider and no model is a default. The skill sizes each slice (cheap, mid, strong) and picks the cheapest listed model and lowest effort at or above that size, using the approved tiers in `references/model-tiers.md`. It discovers the host's models again at every plan start. A model with no tier row is `tier unknown`, and no build slice goes to it.
 - The skill reads real model IDs from the host when it can (in T3 Code: `orchestrator_capabilities`). It records every provider, its status, and its model IDs in the plan's Existing state, and the model that ran in the Worker tracking table. It invents no model IDs, quotas, costs, or tiers.
+- When discovery reports omitted models (T3 Code: `omittedModels` above 0), the skill searches for them and records the count, the search, and the result in an `Omitted models:` line in Existing state.
+- Before any Codex row, Existing state holds a `Codex limit:` line with the observed limit, or `unknown`.
+- Every row of `## Model assignment` gets exactly one reason. Every plan has a `## Model selection policy` section and a `## Model results` table with one row per slice. `md-view.sh` warns when any of these is missing.
 - `Review:` and `Fallback:` are always different agents or sessions. Neither is the builder's session.
 - When a provider fails inside the host (for example an expired login), the coordinator first runs the same agent through its own CLI on your machine (`codex exec`, `cursor-agent`, `claude -p`, `grok`). It uses the `Fallback:` agent only when the CLI fails too.
 
