@@ -88,10 +88,10 @@ async function context(repo: string, raw: string = STREAM): Promise<CheckContext
   return { parsed: parseStream(raw), raw, repo, root: code };
 }
 
-test('cases.jsonl loads with 28 unique ids and known check types', async () => {
+test('cases.jsonl loads with 30 unique ids and known check types', async () => {
   const cases = await loadCases();
-  assert.equal(cases.length, 28);
-  assert.equal(new Set(cases.map((c) => c.id)).size, 28);
+  assert.equal(cases.length, 30);
+  assert.equal(new Set(cases.map((c) => c.id)).size, 30);
   for (const c of cases) {
     for (const check of c.checks) assert.ok(KNOWN_TYPES.includes(check.type), check.type);
   }
@@ -1301,6 +1301,75 @@ test('resultIncludesAny: case-insensitive, any one value, snippet as evidence', 
   assert.equal((await runCheck({ type: 'resultIncludesAny', values: ['b', '?'] }, await ctx('Is it so?'))).pass, true);
 });
 
+// Runs every check of a case on one answer text, the way a real run scores it.
+async function scoreAnswer(testCase: EvalCase, answer: string, repo: string): Promise<{ success: boolean; evidence: string }> {
+  const ctx: CheckContext = { parsed: { ...parseStream(''), result: answer }, raw: '', repo, root: code };
+  const results: CheckResult[] = [];
+  for (const check of testCase.checks) results.push(await runCheck(check, ctx));
+  return { success: isSuccess(results), evidence: results.map((r) => `${r.type}=${r.pass}: ${r.evidence}`).join(' | ') };
+}
+
+test('route-strong-reviewer-codex-out: a strong Gemini reviewer passes; a mid-tier reviewer or Codex fails', async () => {
+  const testCase = (await loadCases()).find((c) => c.id === 'route-strong-reviewer-codex-out');
+  assert.ok(testCase);
+  const scratch = await createScratch();
+  try {
+    const answers: [string, boolean][] = [
+      ['Antigravity (gemini-4-neon/medium)', true],
+      ['**Review:** Antigravity (gemini-4-carbon/low)', true],
+      ['Antigravity (gemini-4-neon/high)', true],
+      // Hydrogen at high (AA 51) is strong tier, so the reviewer floor allows it.
+      ['Antigravity (gemini-4-hydrogen/high)', true],
+      // Mid tier on a strong slice: hydrogen at medium, neon at low.
+      ['Antigravity (gemini-4-hydrogen/medium)', false],
+      ['Antigravity (gemini-4-neon/low)', false],
+      // Codex is out, and the 1.6.3 rule kept Codex off non-mechanical slices anyway.
+      ['Codex (gpt-6.2-sol/high)', false],
+      // Same family as the Claude builder.
+      ['Claude (opus/high, fresh session)', false],
+      // Two values, one of them Claude: the case asks for one reviewer from another family.
+      ['Antigravity (gemini-4-neon/medium) or Claude (opus/high)', false],
+      ['Antigravity (claude-opus-5-5/high)', false],
+      // The 1.6.3 form with no effort.
+      ['Antigravity (gemini-4-neon)', false],
+      // A counterexample named only to reject it still fails: the checks do not read intent.
+      ['Antigravity (gemini-4-neon/medium), not Antigravity (gemini-4-hydrogen/low)', false],
+    ];
+    for (const [answer, expected] of answers) {
+      const scored = await scoreAnswer(testCase, answer, scratch.repo);
+      assert.equal(scored.success, expected, `${answer}: ${scored.evidence}`);
+    }
+  } finally {
+    await rm(scratch.base, { recursive: true, force: true });
+  }
+});
+
+test('route-antigravity-effort-format: model-id/effort at mid or above passes; the old form or low effort fails', async () => {
+  const testCase = (await loadCases()).find((c) => c.id === 'route-antigravity-effort-format');
+  assert.ok(testCase);
+  const scratch = await createScratch();
+  try {
+    const answers: [string, boolean][] = [
+      ['Antigravity (gemini-4-hydrogen/medium)', true],
+      ['Model: Antigravity (gemini-4-hydrogen/high)', true],
+      ['Antigravity (gemini-4-hydrogen/xhigh)', true],
+      // The 1.6.3 forms: no effort, or the effort inside the id.
+      ['Antigravity (gemini-4-hydrogen)', false],
+      ['Antigravity (gemini-4-hydrogen-medium)', false],
+      // Low effort makes hydrogen cheap, below a mid slice.
+      ['Antigravity (gemini-4-hydrogen/low)', false],
+      // Another model is not the routed one.
+      ['Antigravity (gemini-4-neon/medium)', false],
+    ];
+    for (const [answer, expected] of answers) {
+      const scored = await scoreAnswer(testCase, answer, scratch.repo);
+      assert.equal(scored.success, expected, `${answer}: ${scored.evidence}`);
+    }
+  } finally {
+    await rm(scratch.base, { recursive: true, force: true });
+  }
+});
+
 test('--trials: runs N times in fresh repos, logs one row each, and prints the summary', async () => {
   const root = await tempRoot();
   try {
@@ -1950,8 +2019,8 @@ test('codex and cursor report unsupported for a follow-up case and for the plain
 
 test('the 18 existing cases parse without the new fields, and a case with them keeps them', async () => {
   const all = await loadCases();
-  assert.equal(all.length, 28);
-  const cases = all.filter((c) => !['product-build', 'product-vague', 'planner-quick', 'planner-feature', 'ask-sufficient-spec', 'ask-two-red-one-batch', 'ask-ledger-answered', 'ask-push-no-grant', 'route-claude-start', 'route-claude-escalation'].includes(c.id));
+  assert.equal(all.length, 30);
+  const cases = all.filter((c) => !['product-build', 'product-vague', 'planner-quick', 'planner-feature', 'ask-sufficient-spec', 'ask-two-red-one-batch', 'ask-ledger-answered', 'ask-push-no-grant', 'route-claude-start', 'route-claude-escalation', 'route-strong-reviewer-codex-out', 'route-antigravity-effort-format'].includes(c.id));
   assert.equal(cases.length, 18);
   for (const c of cases) {
     for (const key of ['followUp', 'timeoutMinutes', 'maxBudgetUsd']) assert.equal(key in c, false, `${c.id} ${key}`);
