@@ -561,3 +561,17 @@ test('Repeat fix 2: a request-log record that echoes an ask is not a new ask or 
   assert.equal(m.repeatsInSession, 0, 'the echo is not an in-session repeat');
   assert.equal(m.batches, 1);
 });
+
+test('Repeat fix 3: an empty message id never marks a turn as copied', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'asks-test-empty-id-'));
+  const proj = join(dir, 'project');
+  await mkdir(proj, { recursive: true });
+  const session = (sid: string, ts: string) => [
+    { uuid: `${sid}-a`, sessionId: sid, timestamp: ts, type: 'assistant', message: { id: '', role: 'assistant', content: [{ type: 'text', text: 'Which database should the service use?' }] } },
+    { uuid: `${sid}-u`, sessionId: sid, timestamp: ts, type: 'user', message: { role: 'user', content: 'Postgres.' } },
+  ];
+  await writeFile(join(proj, 'one.jsonl'), session('s1', '2026-11-01T10:00:00.000Z').map(l => JSON.stringify(l)).join('\n') + '\n');
+  await writeFile(join(proj, 'two.jsonl'), session('s2', '2026-11-02T10:00:00.000Z').map(l => JSON.stringify(l)).join('\n') + '\n');
+  const m = await computeAsksMetrics(dir);
+  assert.equal(m.repeatsAcrossSessions, 1);
+});

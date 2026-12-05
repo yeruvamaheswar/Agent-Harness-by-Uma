@@ -365,10 +365,10 @@ export async function computeAsksMetrics(dir: string, options: AsksOptions = {})
             edits: 0,
             proseQuestion: null,
             turnIndex: turns.length,
-            copied: typeof msgId === 'string' && earlierMessageIds.has(msgId),
+            copied: typeof msgId === 'string' && msgId !== '' && earlierMessageIds.has(msgId),
           };
         }
-        if (typeof msgId === 'string') sessionMessageIds.add(msgId);
+        if (typeof msgId === 'string' && msgId !== '') sessionMessageIds.add(msgId);
 
         const blocks = getContentBlocks(line);
         for (const b of blocks) {
