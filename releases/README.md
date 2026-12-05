@@ -10,6 +10,7 @@ Do not edit anything in this folder by hand. To change the policy, publish a new
 
 | Version | Created (UTC) | Source | Digest (SHA-256, first 12) |
 | --- | --- | --- | --- |
+| [1.6.5](1.6.5/) | 2026-12-05 | Local files (`--bootstrap`) | `9b771bfee44e` |
 | [1.6.4](1.6.4/) | 2026-12-05 | Local files (`--bootstrap`) | `609a0b9bb40b` |
 | [1.6.3](1.6.3/) | 2026-11-13 | Local files (`--bootstrap`) | `609a0b9bb40b` |
 | [1.6.2](1.6.2/) | 2026-11-13 | Local files (`--bootstrap`) | `ce5bd8d503fd` |
@@ -40,6 +41,13 @@ The full digest and provenance of each release are in its `release.json` and its
 
 ### What changed
 
+- **1.6.5**
+  - New skill `drift-check`. It checks for drift and hallucination after each verified slice and each finished wave.
+  - `drift-check` is the default for planned and multi-agent work. Run it also before a handoff or a report.
+  - The check takes times only from `date -u`. It never writes a time that it did not read from the clock.
+  - `md-view.sh` warns when an `## Execution state` line dated 2026-12-06 or later records a verified slice or a finished wave and no drift-check line follows it.
+  - The core policy has one new line for `drift-check`. One line changes "sign of drift" to "drift". `knowledge/core.md` is 6,986 of 7,000 bytes.
+  - D8: Codex climbs gpt-6.2-sol through low, medium, high, xhigh, and max. It uses gpt-6.2-astra only after Sol max fails, or when no other strong model is free.
 - **1.6.4**
   - The core policy and documents are the same as 1.6.3. The digest is the same. Only the release line changed.
   - The release marks the routing work in PRs #33 to #36. That work is in the skills and the engine, not in the core policy.
