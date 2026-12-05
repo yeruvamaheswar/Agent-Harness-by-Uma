@@ -52,8 +52,8 @@ Primary follows "Claude starting points" where Claude fits. Alternate is the che
 | Well-scoped code, bug fix | mid | `Claude (sonnet/medium)` | `Codex (gpt-6.2-sol/low)` | `Codex (gpt-6.2-sol/low)` or `Antigravity (gemini-4-neon/low)` | sonnet/high, then opus/medium |
 | Investigation, drafting, review | mid | `Claude (sonnet/medium)` | `Antigravity (gemini-4-hydrogen/medium)` | not needed for drafts | sonnet/high |
 | Everyday engineering, unsure | strong | `Claude (opus/medium)` | `Codex (gpt-6.2-sol/medium)` | `Codex (gpt-6.2-sol/medium)` or `Antigravity (gemini-4-neon/medium)` | opus/high, then fable/medium |
-| Security, auth, redaction, engine | strong | `Claude (opus/high)` | `Codex (gpt-6.2-astra/medium)` | `Codex (gpt-6.2-sol/high)` plus a second-family pass by `Antigravity (gemini-4-neon/medium)` | fable/medium |
-| Architecture, migration, lead, long unattended | strong (top) | `Claude (fable/medium)` | `Codex (gpt-6.2-astra/high)` | `Antigravity (gemini-4-neon/high)` or `Codex (gpt-6.2-astra/medium)` | fable/high, then Fallback |
+| Security, auth, redaction, engine | strong | `Claude (opus/high)` | `Codex (gpt-6.2-sol/high)` | `Codex (gpt-6.2-sol/high)` plus a second-family pass by `Antigravity (gemini-4-neon/medium)` | fable/medium; Codex: sol/xhigh, sol/max, then astra/medium (D8) |
+| Architecture, migration, lead, long unattended | strong (top) | `Claude (fable/medium)` | `Codex (gpt-6.2-sol/max)` | `Antigravity (gemini-4-neon/high)` or `Codex (gpt-6.2-sol/max)` | fable/high, then Fallback; Codex: astra/medium only after sol/max fails (D8) |
 | Batch evals and probes | any | lowest routable effort first | same | none | rerun only failures one level up |
 | Claude usage limit reached | as slice | `Antigravity (claude-opus-5-5/effort)` or `Antigravity (claude-sonnet-5-5/effort)`, same effort | Codex at the slice size | unchanged | unchanged |
 | Codex usage limit reached (reviewer) | as slice | `Antigravity (gemini-4-neon/medium)` | `Antigravity (gemini-4-carbon/low)` | n/a | never a mid reviewer on a strong slice |
@@ -139,10 +139,10 @@ Primary follows "Claude starting points" where Claude fits. Alternate is the che
 - Superseded: gpt-6.1-sol by gpt-6.2-sol, gpt-6-astra by gpt-6.2-astra. Route no new slice to the old models. Their rows stay as history. The gpt-5.6-luna and gpt-6-sol rows stay because discovery still lists them.
 - Antigravity also hosts claude-opus-5-5 and claude-sonnet-5-5 with `thought_level` low, medium, high. AA values match the Claude rows. They draw on a separate quota pool. They are the Claude family for review: a reviewer from this pool is not a different family from a Claude builder.
 - Fable 5.2 supersedes Fable 5.1 for routing. The 5.1 rows stay as history. Route no new slice to 5.1 when 5.2 is listed.
-- Escalation never reaches `max` (see "Fallback and escalation" in `routing.md`). Rows at `max` show the capability of the model, not a routing target.
+- Escalation reaches `max` only on the Codex ladder of D8: gpt-6.2-sol climbs to `max`, then gpt-6.2-astra climbs to `max` (see "Fallback and escalation" in `routing.md`). For every other model, rows at `max` show the capability of the model, not a routing target.
 - The probe set is a smoke test, not a ranking. Terra low (AA 29) failed probe P3. Sol low (AA 35) passed it. Luna low (AA 10) passed P1 and P2. A retired Gemini Flash low (AA 23) passed all three, which AA does not support. AA is the tier source.
 - The user approved these tiers on 2026-11-07 (DEC-9, tiers v2). A later failed slice check can lower a tier.
-- Tiers v3 (AA v5.0.2, 2026-12-05) are approved: decisions D1 to D7, option A each, 2026-12-05.
+- Tiers v3 (AA v5.0.2, 2026-12-05) are approved: decisions D1 to D7, option A each, 2026-12-05. D8 (2026-12-05) replaces D4: Codex climbs gpt-6.2-sol to `max` before any gpt-6.2-astra step.
 
 ## Probes
 Both probes are read-only. Run each at the lowest routable effort.

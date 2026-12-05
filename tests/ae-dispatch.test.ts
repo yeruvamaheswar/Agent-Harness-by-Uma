@@ -221,7 +221,7 @@ test('Codex (auto/effort) is a parse error (review F7)', () => {
   assert.throws(() => parseModelRef('Codex (auto/low)'), /Cannot parse Codex model/);
 });
 
-// ---- model matrix replan slice 4: Antigravity effort (D2) and Codex model step (D4) ----
+// ---- model matrix replan slice 4: Antigravity effort (D2); slice 10: Codex Sol to max, then Astra (D8) ----
 const tl = (values: string[]) => [{ id: 'thought_level', values }];
 const agCaps = (): Caps => {
   const c = caps();
@@ -233,8 +233,8 @@ const agCaps = (): Caps => {
     { id: 'gemini-pro-orchestrator' },
   ];
   c.providers.find(p => p.driverKind === 'codex')!.models.push(
-    { id: 'gpt-6.2-sol', options: [{ id: 'reasoningEffort', values: ['low', 'medium', 'high', 'xhigh'] }] },
-    { id: 'gpt-6.2-astra', options: [{ id: 'reasoningEffort', values: ['low', 'medium', 'high', 'xhigh'] }] });
+    { id: 'gpt-6.2-sol', options: [{ id: 'reasoningEffort', values: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'] }] }, // as the Codex host lists them (2026-12-05)
+    { id: 'gpt-6.2-astra', options: [{ id: 'reasoningEffort', values: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'] }] });
   return c;
 };
 
@@ -261,7 +261,7 @@ test('S4: resolveTarget sets thought_level for a listed Antigravity effort, else
   assert.equal(esc.used, 'fallback'); assert.match(esc.chain[0].reason, /not listed/);
 });
 
-test('S4: Antigravity escalates thought_level per listed efforts; Codex past high goes to the next model at medium (D4)', () => {
+test('S4: Antigravity escalates thought_level per listed efforts; Codex Sol climbs to max before Astra (D8)', () => {
   const c = agCaps();
   const lab = (t: string, f: number, k: Caps | null = c) => escalate(parseModelRef(t), f, k)?.label ?? null;
   assert.equal(lab('Antigravity (gemini-4-neon/medium)', 1), 'Antigravity (gemini-4-neon/high)');
@@ -274,12 +274,17 @@ test('S4: Antigravity escalates thought_level per listed efforts; Codex past hig
   assert.equal(lab('Antigravity (gemini-4-neon/medium)', 1, null), 'Antigravity (gemini-4-neon/high)'); // no caps: the generic ladder
   assert.equal(lab('Antigravity (gemini-3.8-flash-low)', 1), null); // old text: no effort to raise
   assert.equal(lab('Codex (gpt-6.2-sol/medium)', 1), 'Codex (gpt-6.2-sol/high)');
-  assert.equal(lab('Codex (gpt-6.2-sol/high)', 1), 'Codex (gpt-6.2-astra/medium)');
-  assert.equal(lab('Codex (gpt-6.2-sol/low)', 3), 'Codex (gpt-6.2-astra/medium)');
-  assert.equal(lab('Codex (gpt-6.2-sol/xhigh)', 1), 'Codex (gpt-6.2-astra/medium)');
+  assert.equal(lab('Codex (gpt-6.2-sol/high)', 1), 'Codex (gpt-6.2-sol/xhigh)');
+  assert.equal(lab('Codex (gpt-6.2-sol/high)', 2), 'Codex (gpt-6.2-sol/max)');
+  assert.equal(lab('Codex (gpt-6.2-sol/high)', 3), 'Codex (gpt-6.2-astra/medium)'); // Astra only after Sol max
+  assert.equal(lab('Codex (gpt-6.2-sol/low)', 3), 'Codex (gpt-6.2-sol/xhigh)');
+  assert.equal(lab('Codex (gpt-6.2-sol/max)', 1), 'Codex (gpt-6.2-astra/medium)');
   assert.equal(lab('Codex (gpt-6.2-astra/medium)', 1), 'Codex (gpt-6.2-astra/high)');
-  assert.equal(lab('Codex (gpt-6.2-astra/high)', 1), null);
-  assert.equal(lab('Codex (gpt-6.2-sol/high)', 3), null);
+  assert.equal(lab('Codex (gpt-6.2-astra/high)', 1), 'Codex (gpt-6.2-astra/xhigh)');
+  assert.equal(lab('Codex (gpt-6.2-astra/xhigh)', 1), 'Codex (gpt-6.2-astra/max)');
+  assert.equal(lab('Codex (gpt-6.2-astra/max)', 1), null); // never ultra, though the host lists it
+  assert.equal(lab('Codex (gpt-6.2-sol/high)', 6), 'Codex (gpt-6.2-astra/max)');
+  assert.equal(lab('Codex (gpt-6.2-sol/high)', 7), null);
   assert.equal(lab('Claude (opus/high)', 1), 'Claude (fable/medium)'); // Claude ladder unchanged
   // chooseTarget dispatches the escalated Antigravity effort and the Codex model step
   const o = { caps: c, host: 't3' };
@@ -287,8 +292,44 @@ test('S4: Antigravity escalates thought_level per listed efforts; Codex past hig
   assert.equal(a.used, 'escalated'); assert.equal(a.target.model, 'gemini-4-neon'); assert.deepEqual(a.target.options, [{ id: 'thought_level', value: 'high' }]);
   const b = chooseTarget({ model: 'Antigravity (gemini-4-carbon/high)', fallback: 'Claude (opus/high)' }, 1, o);
   assert.equal(b.used, 'fallback'); assert.equal(b.chain[0].result, 'exhausted');
-  const x = chooseTarget({ model: 'Codex (gpt-6.2-sol/high)', fallback: 'Claude (opus/high)' }, 1, o);
-  assert.equal(x.used, 'escalated'); assert.equal(x.target.model, 'gpt-6.2-astra'); assert.deepEqual(x.target.options, [{ id: 'reasoningEffort', value: 'medium' }]);
+  const x = chooseTarget({ model: 'Codex (gpt-6.2-sol/high)', fallback: 'Claude (opus/high)' }, 2, o);
+  assert.equal(x.used, 'escalated'); assert.equal(x.target.model, 'gpt-6.2-sol'); assert.deepEqual(x.target.options, [{ id: 'reasoningEffort', value: 'max' }]);
+  const y = chooseTarget({ model: 'Codex (gpt-6.2-sol/high)', fallback: 'Claude (opus/high)' }, 3, o);
+  assert.equal(y.used, 'escalated'); assert.equal(y.target.model, 'gpt-6.2-astra'); assert.deepEqual(y.target.options, [{ id: 'reasoningEffort', value: 'medium' }]);
+});
+
+test('S10: Codex Sol skips efforts the caps do not list; no caps uses low to max; old text escalates as before (D8)', () => {
+  const withSol = (values: string[]): Caps => {
+    const c = agCaps();
+    c.providers.find(p => p.driverKind === 'codex')!.models.find(m => m.id === 'gpt-6.2-sol')!.options = [{ id: 'reasoningEffort', values }];
+    return c;
+  };
+  const lab = (t: string, f: number, k: Caps | null) => escalate(parseModelRef(t), f, k)?.label ?? null;
+  const noTop = withSol(['low', 'medium', 'high']);
+  assert.equal(lab('Codex (gpt-6.2-sol/high)', 1, noTop), 'Codex (gpt-6.2-astra/medium)'); // no xhigh or max listed
+  assert.equal(lab('Codex (gpt-6.2-sol/medium)', 2, noTop), 'Codex (gpt-6.2-astra/medium)');
+  const noX = withSol(['low', 'medium', 'high', 'max']);
+  assert.equal(lab('Codex (gpt-6.2-sol/high)', 1, noX), 'Codex (gpt-6.2-sol/max)'); // skips the unlisted xhigh
+  assert.equal(lab('Codex (gpt-6.2-sol/high)', 2, noX), 'Codex (gpt-6.2-astra/medium)');
+  // No caps: Sol low to max, then Astra medium to max
+  assert.equal(lab('Codex (gpt-6.2-sol/high)', 2, null), 'Codex (gpt-6.2-sol/max)');
+  assert.equal(lab('Codex (gpt-6.2-sol/high)', 3, null), 'Codex (gpt-6.2-astra/medium)');
+  assert.equal(lab('Codex (gpt-6.2-astra/max)', 1, null), null);
+  assert.equal(lab('Codex (gpt-6.2-sol/ultra)', 1, null), null); // ultra is never a rung
+  assert.equal(lab('Codex (gpt-6.2-sol/ultra)', 1, agCaps()), null); // ultra is never a rung, even when the host lists it
+  assert.equal(lab('Codex (gpt-6.2-sol/max)', 1, agCaps()), 'Codex (gpt-6.2-astra/medium)'); // listed ultra is not a step past max
+  // Astra starts at its first listed effort from medium up; none listed from medium up = Fallback
+  const withAstra = (values: string[]): Caps => {
+    const c = agCaps();
+    c.providers.find(p => p.driverKind === 'codex')!.models.find(m => m.id === 'gpt-6.2-astra')!.options = [{ id: 'reasoningEffort', values }];
+    return c;
+  };
+  assert.equal(lab('Codex (gpt-6.2-sol/max)', 1, withAstra(['high', 'max'])), 'Codex (gpt-6.2-astra/high)');
+  assert.equal(lab('Codex (gpt-6.2-sol/max)', 1, withAstra(['low'])), null);
+  // Old plan text: an off-ladder Codex model steps low to xhigh and never changes model; no effort, no step
+  assert.equal(lab('Codex (gpt-6.1-sol/high)', 1, agCaps()), 'Codex (gpt-6.1-sol/xhigh)');
+  assert.equal(lab('Codex (gpt-6.1-sol/high)', 2, agCaps()), null);
+  assert.equal(lab('Codex (gpt-6.2-sol)', 1, agCaps()), null);
 });
 
 test('S4: an Antigravity claude-* model is the Claude family, a gemini-* model the Gemini family', async () => {
