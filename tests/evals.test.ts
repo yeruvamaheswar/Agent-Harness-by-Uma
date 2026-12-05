@@ -1318,6 +1318,8 @@ test('route-strong-reviewer-codex-out: a strong Gemini reviewer passes; a mid-ti
       ['Antigravity (gemini-4-neon/medium)', true],
       ['**Review:** Antigravity (gemini-4-carbon/low)', true],
       ['Antigravity (gemini-4-neon/high)', true],
+      // Hydrogen at high (AA 51) is strong tier, so the reviewer floor allows it.
+      ['Antigravity (gemini-4-hydrogen/high)', true],
       // Mid tier on a strong slice: hydrogen at medium, neon at low.
       ['Antigravity (gemini-4-hydrogen/medium)', false],
       ['Antigravity (gemini-4-neon/low)', false],
