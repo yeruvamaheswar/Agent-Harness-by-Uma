@@ -4,7 +4,7 @@ export type Target={path:string;status:Status};
 export type EvidenceState='configured'|'tested'|'behaviorally verified'|'unknown';
 export type PlatformRecord={
   id:string;
-  platform:'claude'|'codex'|'cursor'|'generic';
+  platform:'claude'|'codex'|'cursor'|'antigravity'|'generic';
   environment:'local'|'cloud';
   instructions:{user:Target[];repo:Target[]};   // paths relative to home or to the repo root; [] = none
   skillRoots:{user:Target[];repo:Target[]};
@@ -100,6 +100,16 @@ export const PLATFORM_RECORDS:readonly PlatformRecord[]=[
     versionCheck:CLOUD_CHECK,probe:'unknown',
     evidence:{state:'behaviorally verified',date:E,note:'loading only: one cloud agent on a pilot repo saw the release, AGENTS.md, CLAUDE.md, .cursor/rules/design-os.mdc, the design-os skills, and account User Rules that held a policy excerpt'},
     sources:['https://cursor.com/docs/background-agent']},
+  {id:'antigravity-local',platform:'antigravity',environment:'local',
+    instructions:{user:[t('.gemini/GEMINI.md','observed')],repo:[t('AGENTS.md','unknown')]},
+    skillRoots:{user:[U],repo:[U]},
+    scopedRules:'unknown',
+    mcp:{user:'unknown',repo:'unknown',note:'agy mcp manages servers; the installer does not register the harness MCP server.'},
+    hooks:'unknown',runtime:NODE,
+    manualSteps:['harness install antigravity'],
+    versionCheck:LOCAL_CHECK,probe:'agy -p "<prompt>"',
+    evidence:{state:'configured',date:'2026-12-05',note:'The installer writes a managed block in ~/.gemini/GEMINI.md and keeps the text outside the markers.'},
+    sources:['docs/platforms.md']},
   {id:'generic',platform:'generic',environment:'local',
     instructions:{user:[t('.config/agentic-harness/instructions.md','documented')],repo:[]},
     skillRoots:{user:[],repo:[]},

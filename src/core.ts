@@ -46,6 +46,7 @@ export function render(r: Release) {
   return {
     'codex/AGENTS.md':body,
     'claude/CLAUDE.md':body,
+    'antigravity/GEMINI.md':body,
     'cursor/user-rules.md':body,
     'cursor/agentic-harness.mdc':`---\ndescription: Shared global engineering policy export\nalwaysApply: true\n---\n\n${body}`,
     'grok-bot/bot-description.md':body,
@@ -65,7 +66,7 @@ export async function publish(root: string, v: string, approvedDigest: string, b
   const tmp = join(root,'.state','release-'+randomUUID());
   await saveJSON(join(tmp,'release.json'),r);
   for (const [name,content] of Object.entries(render(r))) await atomic(join(tmp,name),content);
-  for (const platform of ['codex','claude','cursor','grok-bot','generic']) await atomic(join(tmp,platform,'README.md'),`# ${platform} release ${v}\n\nGenerated from approved core policy. Do not edit this copy. Read docs/README.md and docs/platforms.md in the harness repository for global installation, verification, rollback, and limitations. Source digest: ${r.digest}.\n\n${platform==='cursor'?'Use user-rules.md in global User Rules. The .mdc file is an optional project-format export; it does not establish global coverage.':platform==='grok-bot'?'Install bot-description.md in each Bot description and the skill in its shared computer. Profile installation and fresh-task verification are still required.':'Install the complete instructions in the platform global configuration, not only a link.'}\n`);
+  for (const platform of ['codex','claude','antigravity','cursor','grok-bot','generic']) await atomic(join(tmp,platform,'README.md'),`# ${platform} release ${v}\n\nGenerated from approved core policy. Do not edit this copy. Read docs/README.md and docs/platforms.md in the harness repository for global installation, verification, rollback, and limitations. Source digest: ${r.digest}.\n\n${platform==='cursor'?'Use user-rules.md in global User Rules. The .mdc file is an optional project-format export; it does not establish global coverage.':platform==='grok-bot'?'Install bot-description.md in each Bot description and the skill in its shared computer. Profile installation and fresh-task verification are still required.':'Install the complete instructions in the platform global configuration, not only a link.'}\n`);
   await atomic(join(tmp,'README.md'),`# Harness ${v}\n\nImmutable reviewed release. Provenance: ${r.provenance}. Digest: ${r.digest}. Platform instructions are generated from the same core. See the root README for installation and source editing.\n`);
   await mkdir(dirname(dir),{recursive:true}); await rename(tmp,dir);
   await activate(root,v);

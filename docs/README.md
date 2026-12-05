@@ -26,6 +26,7 @@ HARNESS_ROOT=~/my-harness npm run harness -- preview
 | `activate 1.0.0` | Selects an existing verified release after cloning |
 | `install codex` | Backs up and installs global Codex rules and MCP configuration |
 | `install claude` | Backs up and installs global Claude Code rules in `~/.claude/CLAUDE.md`; MCP is registered with `claude mcp add` (see platforms) |
+| `install antigravity` | Backs up and installs the global Antigravity rules block in `~/.gemini/GEMINI.md`; keeps text outside the markers; no MCP registration (see platforms) |
 | `install cursor-files` | Registers the MCP server in `~/.cursor/mcp.json`. It writes no rule file, and it retires the rule file of an earlier install. The policy itself is a manual paste into Cursor User Rules; see [platforms](platforms.md#cursor) |
 | `confirm cursor-user-rules [--version VERSION]` | Records that you pasted the active release (or `VERSION`) into Cursor User Rules. It stores the version, digest, and time in `.state/manual-steps.json`. No tool can read User Rules, so this is your statement, not proof |
 | `skills catalog [--write\|--check]` | Checks `docs/skills.md` and the generated skill blocks in `README.md` and `docs/project-explainer.html` against `tools/agents/skills/`. `--write` regenerates the blocks. Without a flag it checks only. Exit code 1 and a message that names the file and skill on a difference |

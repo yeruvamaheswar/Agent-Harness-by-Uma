@@ -135,6 +135,7 @@ releases/
     release.json             Core policy, reference documents, provenance, digest, creation time.
     codex/AGENTS.md          Policy for Codex.
     claude/CLAUDE.md         Policy for Claude Code (1.2.0 and later).
+    antigravity/GEMINI.md    Policy for Antigravity (releases published after 1.6.5).
     cursor/user-rules.md     Policy text for Cursor global User Rules.
     cursor/*.mdc             Optional Cursor rule-file export.
     generic/instructions.md  Policy for any other agent.
@@ -165,6 +166,7 @@ Run all commands from the root of the harness repository.
    | --- | --- |
    | `codex/AGENTS.md` | `npm run harness -- install codex` |
    | `claude/CLAUDE.md` | `npm run harness -- install claude` |
+   | `antigravity/GEMINI.md` | `npm run harness -- install antigravity`. Works for any release: the installer builds the block from `release.json`, so releases 1.6.5 and earlier need no `antigravity/` folder. |
    | `cursor/user-rules.md` | Manual. Paste the full file into Cursor → Customize → Rules → User Rules, then run `npm run harness -- confirm cursor-user-rules`. |
    | `cursor/*.mdc` | None. It is an optional project-format export. `npm run harness -- install cursor-files` registers the reference search only. |
    | `generic/instructions.md` | `npm run harness -- install generic` |
