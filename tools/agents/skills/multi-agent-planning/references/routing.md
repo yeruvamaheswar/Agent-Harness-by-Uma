@@ -50,7 +50,7 @@ For Claude, take the start from "Claude starting points" in `model-tiers.md`. Th
 - Write `Cursor (auto)` in `Model:`, `Review:`, and `Fallback:`. Do not override the Cursor model. This is the user's decision.
 - In T3 Code, `auto` for Cursor means the model id `default` (Auto).
 - Codex names its model and effort: `Codex (model-id/effort)`, for example `Codex (gpt-6.1-terra/low)`. The lint warns on `Codex (auto)`. Old plans that say `Codex (auto)` still parse and dispatch with no model override.
-- Antigravity names its model: `Antigravity (model-id)`. The effort is part of the id.
+- Antigravity names its model and effort: `Antigravity (model-id/effort)`, for example `Antigravity (gemini-4-neon/medium)`. The effort is the T3 option `thought_level`.
 - Write discovery results, such as the T3 model id used, in Existing state and in the Worker tracking table.
 
 ## Scoring a slice
@@ -76,7 +76,8 @@ Rules:
 - The reviewer works in a different session from the builder.
 - For a critical slice, prefer a different model family.
 - `CI` may review a mechanical slice.
-- Codex reviews only mechanical slices.
+- The reviewer's tier is at or above the slice size. Prefer another model family.
+- When Codex is unavailable, the fallback reviewer for a strong slice is `Antigravity (gemini-4-neon/medium)`. Never use a mid-tier reviewer on a strong slice.
 - A Claude-built cross-layer tracer is reviewed by `Claude (opus/high, fresh session)`, not by Codex.
 - The reviewer reads the actual diff and runs `Verify:`. A summary is not a diff.
 - The reviewer never weakens a test or a requirement to make a slice pass.
@@ -92,8 +93,8 @@ Rules:
 
 | Builder | Escalation step | Typical `Fallback:` |
 |---|---|---|
-| Codex (model-id/effort) | The same model at the next effort, within the efforts the host advertises. With no step left, go to `Fallback:` | A model in another family at or above the slice size, or Claude at the rung the risk needs |
-| Antigravity (model-id) | None. The effort is in the id, so go straight to `Fallback:` | A model in another family at or above the slice size |
+| Codex (model-id/effort) | Raise effort one level, up to `high`, within the efforts the host advertises. Past `high`, go to the next stronger model of the same provider at `medium`: gpt-6.2-sol/high to gpt-6.2-astra/medium. Past gpt-6.2-astra/high, go to `Fallback:` | A model in another family at or above the slice size, or Claude at the rung the risk needs |
+| Antigravity (model-id/effort) | The same model at the next `thought_level` that the host lists. With no step left, go to `Fallback:` | A model in another family at or above the slice size |
 | Cursor (auto) | Cursor rerun with the failing output and the review findings | Codex (model-id/effort), or Claude at the rung the risk needs |
 | Claude (rung) | Raise effort one level, up to `high`. Past `high`, go to the next model up at `medium`: haiku/high to sonnet/medium, sonnet/high to opus/medium, opus/high to fable/medium. Past fable/high, go to `Fallback:` | A model at or above the slice size from another provider, or a new Claude session when the slice needs Claude judgment |
 
@@ -145,7 +146,7 @@ The lead takes the first option that applies. The numbers are the recovery optio
 | Claude Code | The model list of the Agent tool | observed |
 | Codex | In T3 Code, the `codex` provider in `orchestrator_capabilities`, with each model's effort options. Else `grep -E '^model *=' ~/.codex/config.toml`. Read no other key | observed, else `unknown` |
 | Cursor | `cursor-agent --list-models`, when the command exists | observed, else `unknown` |
-| Antigravity | The `antigravity` provider in `orchestrator_capabilities`. The effort is in the model id | observed, else `unknown` |
+| Antigravity | The `antigravity` provider in `orchestrator_capabilities`. The effort is the option `thought_level`. Use only the values listed for that model | observed, else `unknown` |
 | Any other host | None | the tier, `auto`, or `unverified` |
 
 - Discover again at every plan start. Do not reuse an old list.

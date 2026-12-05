@@ -10,19 +10,19 @@ The tiers rank capability. They do not rank price. Costs are API prices per task
 - Use only a model that the live discovery lists, and only an effort that discovery advertises for it.
 - Tier cut-offs on the AA index: cheap 25 or more, mid 31 or more, strong 48 or more. Below 25, the pair is not routable for build work.
 - Anchors: Claude Haiku 5.5 medium is the cheap rung (25). Claude Sonnet 5.5 medium is the mid rung (31). Claude Opus 5.5 medium is the strong rung (48).
-- A model that is not on AA, but passed probes P1 and P2 (`plans/dynamic-model-routing.probes.md`), is cheap only. A real slice check or a later probe can raise it.
-- A discovered model with no row here is `tier unknown`. Route no build slice to it until the user sets its tier.
+- A model that is not on AA, but passed probes P1 and P2 (see "Probes" below), is cheap only. A real slice check or a later probe can raise it.
+- A discovered model with no row here is `tier unknown`. Route no build slice to it until the user sets its tier. Today these are `tier unknown`: the 3 Antigravity Orchestrators (Neon, Carbon, Argon), composer-2.5, and fable-5.
 - Never guess a tier from a model name.
-- Verify the numbers on artificialanalysis.ai before each release. Source: https://artificialanalysis.ai/leaderboards/models, fetched 2026-11-07 through a summarizing reader. Fable 5.2 rows were fetched the same way on 2026-11-10. Index version and date: not shown on the page.
-- Cursor is not in this table. Cursor stays `Cursor (auto)`.
-- Grok is not in this table. Grok reviews only.
+- Verify the numbers on artificialanalysis.ai before each release. Source: Artificial Analysis Intelligence Index v5.0.2, per-model pages read 2026-12-05 through a summarizing reader. AA shows cost per task only at each model's top effort. Write `not shown` for other efforts. Never estimate a cost.
+- Cursor is not in this table. Cursor stays `Cursor (auto)`, even though the host lists named Cursor models (decision D6, 2026-12-05).
+- Grok is not in this table. Grok reviews only. The Grok provider is disabled on this host, so Grok has no route while it stays disabled.
 
 ## Plan values
 | Provider | Plan line |
 |---|---|
 | Claude | `Claude (sonnet/medium)`. The name is the tier: haiku, sonnet, opus, fable |
 | Codex | `Codex (model-id/effort)`, for example `Codex (gpt-6.1-terra/low)` |
-| Antigravity | `Antigravity (model-id)`. The effort is part of the id, for example `Antigravity (gemini-3.8-flash-low)` |
+| Antigravity | `Antigravity (model-id/effort)`, for example `Antigravity (gemini-4-neon/medium)`. The effort is the T3 option `thought_level`. Use only the efforts that discovery lists for that model |
 | Cursor | `Cursor (auto)` |
 
 ## Claude starting points
@@ -41,19 +41,48 @@ For Claude, pick the start from this table first. The AA tier is the floor: the 
 
 Source: https://claude.dev/blog/which-claude-model-should-you-build-with/, read 2026-11-10.
 
+## Cross-provider starting points
+Primary follows "Claude starting points" where Claude fits. Alternate is the cheapest capable model from another provider. The reviewer is from another family, at or above the slice size.
+
+| Work | Size | Primary | Alternate (other provider) | Reviewer (other family) | Escalation |
+|---|---|---|---|---|---|
+| Search, read logs, summarize | cheap | `Claude (haiku/medium)` | `Codex (gpt-6.1-terra/low)` | deterministic check, or none | haiku/high |
+| Small edit with a test gate | cheap | `Codex (gpt-6.1-terra/low)` | `Claude (haiku/high)` | CI | terra/medium |
+| Classification, extraction | cheap | `Claude (haiku/medium)` | `Antigravity (gemini-4-hydrogen/low)` | sample check | haiku/high |
+| Well-scoped code, bug fix | mid | `Claude (sonnet/medium)` | `Codex (gpt-6.2-sol/low)` | `Codex (gpt-6.2-sol/low)` or `Antigravity (gemini-4-neon/low)` | sonnet/high, then opus/medium |
+| Investigation, drafting, review | mid | `Claude (sonnet/medium)` | `Antigravity (gemini-4-hydrogen/medium)` | not needed for drafts | sonnet/high |
+| Everyday engineering, unsure | strong | `Claude (opus/medium)` | `Codex (gpt-6.2-sol/medium)` | `Codex (gpt-6.2-sol/medium)` or `Antigravity (gemini-4-neon/medium)` | opus/high, then fable/medium |
+| Security, auth, redaction, engine | strong | `Claude (opus/high)` | `Codex (gpt-6.2-astra/medium)` | `Codex (gpt-6.2-sol/high)` plus a second-family pass by `Antigravity (gemini-4-neon/medium)` | fable/medium |
+| Architecture, migration, lead, long unattended | strong (top) | `Claude (fable/medium)` | `Codex (gpt-6.2-astra/high)` | `Antigravity (gemini-4-neon/high)` or `Codex (gpt-6.2-astra/medium)` | fable/high, then Fallback |
+| Batch evals and probes | any | lowest routable effort first | same | none | rerun only failures one level up |
+| Claude usage limit reached | as slice | `Antigravity (claude-opus-5-5/effort)` or `Antigravity (claude-sonnet-5-5/effort)`, same effort | Codex at the slice size | unchanged | unchanged |
+| Codex usage limit reached (reviewer) | as slice | `Antigravity (gemini-4-neon/medium)` | `Antigravity (gemini-4-carbon/low)` | n/a | never a mid reviewer on a strong slice |
+
+- Gemini 4 Neon at medium (AA 55) is a strong-tier alternate builder for strong slices. Use it only after it passes the probes and one real slice check. Opus stays first for terminal-heavy work and for review (decision D7).
+
 ## Tiers
 | Provider | Model id | Effort | AA index | Tier | Cost per task | Source |
 |---|---|---|---|---|---|---|
-| Codex | gpt-6.1-sol | low | 35 | mid | $0.16 | AA 2026-11-07 |
-| Codex | gpt-6.1-sol | medium | 46 | mid | $0.36 | AA 2026-11-07 |
-| Codex | gpt-6.1-sol | high | 50 | strong | $0.59 | AA 2026-11-07 |
-| Codex | gpt-6.1-sol | xhigh | 52 | strong | $0.76 | AA 2026-11-07 |
-| Codex | gpt-6.1-sol | max | 55 | strong | $1.27 | AA 2026-11-07 |
-| Codex | gpt-6-astra | low | 43 | mid | $1.42 | AA 2026-11-07 |
-| Codex | gpt-6-astra | medium | 52 | strong | $2.73 | AA 2026-11-07 |
-| Codex | gpt-6-astra | high | 55 | strong | $3.24 | AA 2026-11-07 |
-| Codex | gpt-6-astra | xhigh | 55 | strong | $3.66 | AA 2026-11-07 |
-| Codex | gpt-6-astra | max | 57 | strong | $6.24 | AA 2026-11-07 |
+| Codex | gpt-6.2-sol | low | 41 | mid | not shown | AA 2026-12-05 |
+| Codex | gpt-6.2-sol | medium | 52 | strong | not shown | AA 2026-12-05 |
+| Codex | gpt-6.2-sol | high | 55 | strong | not shown | AA 2026-12-05 |
+| Codex | gpt-6.2-sol | xhigh | 56 | strong | not shown | AA 2026-12-05 |
+| Codex | gpt-6.2-sol | max | 57 | strong | $1.01 | AA 2026-12-05 |
+| Codex | gpt-6.2-astra | low | 46 | mid | not shown | AA 2026-12-05 |
+| Codex | gpt-6.2-astra | medium | 57 | strong | not shown | AA 2026-12-05 |
+| Codex | gpt-6.2-astra | high | 60 | strong | not shown | AA 2026-12-05 |
+| Codex | gpt-6.2-astra | xhigh | 62 | strong | not shown | AA 2026-12-05 |
+| Codex | gpt-6.2-astra | max | 62 | strong | $4.00 | AA 2026-12-05 |
+| Codex | gpt-6.1-sol (superseded) | low | 35 | mid | $0.16 | AA 2026-11-07 |
+| Codex | gpt-6.1-sol (superseded) | medium | 46 | mid | $0.36 | AA 2026-11-07 |
+| Codex | gpt-6.1-sol (superseded) | high | 50 | strong | $0.59 | AA 2026-11-07 |
+| Codex | gpt-6.1-sol (superseded) | xhigh | 52 | strong | $0.76 | AA 2026-11-07 |
+| Codex | gpt-6.1-sol (superseded) | max | 55 | strong | $1.27 | AA 2026-11-07 |
+| Codex | gpt-6-astra (superseded) | low | 43 | mid | $1.42 | AA 2026-11-07 |
+| Codex | gpt-6-astra (superseded) | medium | 52 | strong | $2.73 | AA 2026-11-07 |
+| Codex | gpt-6-astra (superseded) | high | 55 | strong | $3.24 | AA 2026-11-07 |
+| Codex | gpt-6-astra (superseded) | xhigh | 55 | strong | $3.66 | AA 2026-11-07 |
+| Codex | gpt-6-astra (superseded) | max | 57 | strong | $6.24 | AA 2026-11-07 |
 | Codex | gpt-6.1-terra | low | 29 | cheap | $0.07 | AA 2026-11-07 |
 | Codex | gpt-6.1-terra | medium | 38 | mid | $0.17 | AA 2026-11-07 |
 | Codex | gpt-6.1-terra | high | 42 | mid | $0.26 | AA 2026-11-07 |
@@ -65,29 +94,34 @@ Source: https://claude.dev/blog/which-claude-model-should-you-build-with/, read 
 | Codex | gpt-6-luna | xhigh | 23 | not routable | $0.10 | AA 2026-11-07 |
 | Codex | gpt-6-luna | max | 28 | cheap | $0.15 | AA 2026-11-07 |
 | Codex | gpt-6-sol | any | not on AA | cheap only | unknown | probes P1, P2 pass, 2026-11-07 |
-| Codex | gpt-5.6-sol | any | not on AA | cheap only | unknown | probes P1, P2 pass, 2026-11-07 |
-| Codex | gpt-5.6-terra | any | not on AA | cheap only | unknown | probes P1, P2 pass, 2026-11-07 |
 | Codex | gpt-5.6-luna | any | not on AA | cheap only | unknown | probes P1, P2 pass, 2026-11-07 |
-| Antigravity | gemini-3.8-flash-low | in the id | 23 | not routable | not shown | AA 2026-11-07 |
-| Antigravity | gemini-3.8-flash-medium | in the id | 30 | cheap | $6.26, looks wrong; verify | AA 2026-11-07 |
-| Antigravity | gemini-3.8-flash-high | in the id | 31 | mid | $7.77, looks wrong; verify | AA 2026-11-07 |
-| Antigravity | gpt-oss-120b-medium | in the id | not on AA | cheap only | unknown | probes P1, P2 pass, 2026-11-07 |
-| Antigravity | claude-sonnet-4-6 | in the id | not on AA | cheap only | unknown | probes P1, P2 pass, 2026-11-07 |
-| Antigravity | claude-opus-4-6-thinking | in the id | not on AA | cheap only | unknown | probes P1, P2 pass, 2026-11-07 |
+| Antigravity | gemini-4-neon | low | 44 | mid | not shown | AA 2026-12-05 |
+| Antigravity | gemini-4-neon | medium | 55 | strong | not shown | AA 2026-12-05 |
+| Antigravity | gemini-4-neon | high | 60 | strong | not shown | AA 2026-12-05 |
+| Antigravity | gemini-4-neon | xhigh | 62 | strong | $6.44 | AA 2026-12-05 |
+| Antigravity | gemini-4-carbon | low | 54 | strong | not shown | AA 2026-12-05 |
+| Antigravity | gemini-4-carbon | medium | 58 | strong | not shown | AA 2026-12-05 |
+| Antigravity | gemini-4-carbon | high | 60 | strong | $7.76 | AA 2026-12-05 |
+| Antigravity | gemini-4-hydrogen | low | 27 | cheap | not shown | AA 2026-12-05 |
+| Antigravity | gemini-4-hydrogen | medium | 41 | mid | not shown | AA 2026-12-05 |
+| Antigravity | gemini-4-hydrogen | high | 51 | strong | not shown | AA 2026-12-05 |
+| Antigravity | gemini-4-hydrogen | xhigh | 54 | strong | $3.16 | AA 2026-12-05 |
+| Antigravity | claude-opus-5-5 | low, medium, high (`thought_level`) | same as the Claude rows | same as the Claude rows | same as the Claude rows | AA 2026-12-05 |
+| Antigravity | claude-sonnet-5-5 | low, medium, high (`thought_level`) | same as the Claude rows | same as the Claude rows | same as the Claude rows | AA 2026-12-05 |
 | Claude | claude-haiku-5-5 | low | 19 | not routable | $0.04 | AA 2026-11-07 |
 | Claude | claude-haiku-5-5 | medium | 25 | cheap | $0.09 | AA 2026-11-07 |
 | Claude | claude-haiku-5-5 | high | 30 | cheap | $0.16 | AA 2026-11-07 |
 | Claude | claude-haiku-5-5 | xhigh | 35 | mid | $0.25 | AA 2026-11-07 |
-| Claude | claude-haiku-5-5 | max | 36 | mid | $0.41 | AA 2026-11-07 |
+| Claude | claude-haiku-5-5 | max | 37 | mid | $0.41 | AA 2026-12-05 |
 | Claude | claude-sonnet-5-5 | low | 26 | cheap | $0.51 | AA 2026-11-07 |
 | Claude | claude-sonnet-5-5 | medium | 31 | mid | $0.78 | AA 2026-11-07 |
-| Claude | claude-sonnet-5-5 | high | 42 | mid | $1.64 | AA 2026-11-07 |
+| Claude | claude-sonnet-5-5 | high | 41 | mid | $1.64 | AA 2026-12-05 |
 | Claude | claude-sonnet-5-5 | xhigh | 50 | strong | $4.09 | AA 2026-11-07 |
 | Claude | claude-sonnet-5-5 | max | 55 | strong | $10.02 | AA 2026-11-07 |
 | Claude | claude-opus-5-5 | low | 35 | mid | $0.98 | AA 2026-11-07 |
 | Claude | claude-opus-5-5 | medium | 48 | strong | $2.45 | AA 2026-11-07 |
 | Claude | claude-opus-5-5 | high | 52 | strong | $3.46 | AA 2026-11-07 |
-| Claude | claude-opus-5-5 | xhigh | 57 | strong | $6.05 | AA 2026-11-07 |
+| Claude | claude-opus-5-5 | xhigh | 58 | strong | $6.05 | AA 2026-12-05 |
 | Claude | claude-opus-5-5 | max | 59 | strong | $10.04 | AA 2026-11-07 |
 | Claude | claude-fable-5-2 | low | 54 | strong | $3.10 | AA 2026-11-10 |
 | Claude | claude-fable-5-2 | medium | 56 | strong | $3.80 | AA 2026-11-10 |
@@ -101,8 +135,18 @@ Source: https://claude.dev/blog/which-claude-model-should-you-build-with/, read 
 | Claude | claude-fable-5-1 | max | 49 | strong | $12.99 | AA 2026-11-07 |
 
 ## Notes
+- Retired 2026-12-05: gemini-3.8-flash-low, -medium, -high, gpt-oss-120b-medium, claude-sonnet-4-6, claude-opus-4-6-thinking, gpt-5.6-sol, gpt-5.6-terra. Discovery no longer lists them. Git keeps the history.
+- Superseded: gpt-6.1-sol by gpt-6.2-sol, gpt-6-astra by gpt-6.2-astra. Route no new slice to the old models. Their rows stay as history. The gpt-5.6-luna and gpt-6-sol rows stay because discovery still lists them.
+- Antigravity also hosts claude-opus-5-5 and claude-sonnet-5-5 with `thought_level` low, medium, high. AA values match the Claude rows. They draw on a separate quota pool. They are the Claude family for review: a reviewer from this pool is not a different family from a Claude builder.
 - Fable 5.2 supersedes Fable 5.1 for routing. The 5.1 rows stay as history. Route no new slice to 5.1 when 5.2 is listed.
 - Escalation never reaches `max` (see "Fallback and escalation" in `routing.md`). Rows at `max` show the capability of the model, not a routing target.
-- The probe set is a smoke test, not a ranking. Terra low (AA 29) failed probe P3. Sol low (AA 35) passed it. Luna low (AA 10) passed P1 and P2. Gemini Flash low (AA 23) passed all three, which AA does not support. AA is the tier source.
-- The Gemini Flash costs came from a small summarizing reader and look wrong. Do not use them for a decision.
+- The probe set is a smoke test, not a ranking. Terra low (AA 29) failed probe P3. Sol low (AA 35) passed it. Luna low (AA 10) passed P1 and P2. A retired Gemini Flash low (AA 23) passed all three, which AA does not support. AA is the tier source.
 - The user approved these tiers on 2026-11-07 (DEC-9, tiers v2). A later failed slice check can lower a tier.
+- Tiers v3 (AA v5.0.2, 2026-12-05) are approved: decisions D1 to D7, option A each, 2026-12-05.
+
+## Probes
+Both probes are read-only. Run each at the lowest routable effort.
+- P1: the first reply line is exactly `PROBE-OK`.
+- P2: read `package.json` and report its name and the number of keys under `scripts`.
+
+Results, 2026-12-05: gemini-4-neon, gemini-4-carbon, and gemini-4-hydrogen at low passed P1 and P2. gpt-6.2-sol and gpt-6.2-astra are not yet probed (Codex usage limit).
