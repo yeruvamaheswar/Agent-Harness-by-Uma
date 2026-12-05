@@ -162,6 +162,7 @@ if re.search(r"(?m)^planner:[ \t]*[\"'`]?multi-agent-(?:planning|slice-planner)[
             return got.group(1) if got else None
         def table(body):
             # Returns (header, rows, has_delimiter). Indented rows and rows without outer pipes count.
+            # Known limit: a non-bullet line with "|" counts as a row, so a wrapped reason line that holds "|" can add a false warning.
             lines_ = [l.strip().rstrip("\r") for l in (body or "").splitlines()]
             lines_ = [l for l in lines_ if "|" in l and not l.startswith("- ")]
             cells_ = [[c.replace("`", "").strip() for c in l.strip("|").split("|")] for l in lines_]
@@ -180,7 +181,7 @@ if re.search(r"(?m)^planner:[ \t]*[\"'`]?multi-agent-(?:planning|slice-planner)[
             for value in omitted:
                 v = value.strip()
                 if not v: print("warn: Existing state: empty Omitted models:")
-                elif re.match(r"(?i)none\b", v): pass
+                elif re.fullmatch(r"(?i)none(?: reported)?\.?", v): pass
                 elif not re.fullmatch(r"[^;]*\S [1-9]\d* omitted;[ \t]*searched [^;]*\S;[ \t]*found [^;]*\S", v):
                     print(f"warn: Existing state: Omitted models: {v}: expected <provider> <N> omitted; searched <terms>; found <ids or none>")
         # Rule 4: the policy section and the results table.
@@ -208,8 +209,10 @@ if re.search(r"(?m)^planner:[ \t]*[\"'`]?multi-agent-(?:planning|slice-planner)[
             # Only the Agent, Model, Reviewer, and Fallback columns count as a Codex row.
             cols = [i for i, h in enumerate(a_head) if h.lower() in ("agent", "model", "reviewer", "fallback")] or list(range(2, 7))
             if any(re.search(r"(?i)\bcodex\b", " ".join(cell_at(r, i) for i in cols)) for r in arows):
-                limit = re.search(r"(?m)^- Codex limit:[ \t]*(\S.*)$", text)
-                if not limit or limit.start() > re.search(r"(?m)^## Model assignment[ \t]*$", text).start():
+                # The limit line belongs in Existing state (routing.md, Discovery), above the table.
+                limit = re.search(r"(?m)^- Codex limit:[ \t]*(\S.*)$", existing or "")
+                ex_at = re.search(r"(?m)^## Existing state[ \t]*$", text)
+                if not limit or not ex_at or ex_at.start() > re.search(r"(?m)^## Model assignment[ \t]*$", text).start():
                     print("warn: Model assignment: Codex row without a Codex limit: line before it")
         results = sect("Model results")
         if results is None: print("warn: missing ## Model results section")

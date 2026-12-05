@@ -656,11 +656,18 @@ test("model rules: review fixes keep the checks on indented tables and without o
 });
 
 test("model rules: omitted models need a provider, a count, search terms, and a result", () => {
-  for (const bad of ["Claude 10 omitted; searched; found", "searched opus; found none", "Claude 10 omitted; searched opus; found"]) {
+  for (const bad of ["Claude 10 omitted; searched; found", "searched opus; found none", "Claude 10 omitted; searched opus; found", "none, actually Claude 10 omitted"]) {
     const b = build("o.md", modelPage({ existing: `- Omitted models: ${bad}\n- Codex limit: unknown\n` }));
     assert.equal(b.warns.length, 1, bad);
     assert.match(b.warns[0], /Omitted models: .*expected <provider> <N> omitted/);
   }
+});
+
+test("model rules: the Codex limit line must sit in Existing state, not in another section", () => {
+  const page = modelPage({ existing: "- Omitted models: none reported\n" })
+    .replace("## Model selection policy\n", "## Model selection policy\n- Codex limit: unknown\n");
+  const b = build("c9.md", page);
+  assert.deepEqual(b.warns, ["warn: Model assignment: Codex row without a Codex limit: line before it"]);
 });
 
 test("model rules: results map one to one onto assignment rows", () => {
