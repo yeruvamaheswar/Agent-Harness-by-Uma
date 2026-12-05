@@ -351,4 +351,6 @@ test('pool routing forms: Codex CLI is a lead handoff; a named Cursor model carr
   const r = resolveTarget(neon, { caps: withNeon, host: 't3' }) as Target;
   assert.equal(r.dispatch, 't3-delegate'); assert.equal(r.model, 'gemini-4-neon'); assert.deepEqual(r.options, [{ id: 'reasoning_effort', value: 'low' }]);
   assert.equal(parseModelRef('Cursor (auto)').mode, 'auto');
+  const up = escalate(parseModelRef('Codex CLI (gpt-6.1-sol/low)'), 1);
+  assert.ok(up); assert.equal(up!.cli, true); assert.match(up!.label, /^Codex CLI \(gpt-6\.1-sol\//);
 });

@@ -156,7 +156,7 @@ export function escalate(ref: ModelRef, failures: number, caps?: Caps | null): M
       if (!next) return null;
       effort = next;
     }
-    return { ...ref, modelId, effort, label: `${ref.agent} (${[`${modelId}/${effort}`, ...ref.extras, ...(ref.unverified ? ['unverified'] : [])].join(', ')})` };
+    return { ...ref, modelId, effort, label: `${ref.cli ? 'Codex CLI' : ref.agent} (${[`${modelId}/${effort}`, ...ref.extras, ...(ref.unverified ? ['unverified'] : [])].join(', ')})` };
   }
   if (ref.agent !== 'Claude' || ref.mode !== 'tier' || !ref.tier || !TIERS.includes(ref.tier)) return null;
   let tier = ref.tier;
