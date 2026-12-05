@@ -216,12 +216,13 @@ One table for every rule that stops a repeat. A handoff and an interruption are 
 - With a T3 capabilities file, the provider must exist, `canRunChildTask` must be true, and it must have no constraints.
 - Claude tiers resolve to the newest listed model id with `-<tier>-` (numeric sort: `claude-fable-5-2` before `claude-fable-5-1`). Effort is passed only when the model lists that value.
 - `Codex (auto)` gets no model. `Cursor (auto)` gets `default`. `Grok (default)` gets no model.
-- A named model (`Codex (model-id/effort)`, `Antigravity (model-id)`) must be in the host list, else it is unavailable and dispatch uses the Fallback. The agent `Antigravity` maps to the T3 driver `antigravity`.
-- `Codex (model-id/effort)` sets the effort option when the model advertises it under `effort`, `reasoningEffort`, or `reasoning_effort`. Otherwise `notes` says so and no option is set.
+- A named model (`Codex (model-id/effort)`, `Antigravity (model-id/effort)`) must be in the host list, else it is unavailable and dispatch uses the Fallback. The agent `Antigravity` maps to the T3 driver `antigravity`. An old line without `/`, such as `Antigravity (gemini-3.8-flash-low)`, keeps the whole text as the model id and has no effort.
+- A named model with an effort sets the effort option when the model advertises it under `effort`, `reasoningEffort`, `reasoning_effort`, or `thought_level` (Antigravity). Otherwise `notes` says so and no option is set.
 - With no capabilities on Claude Code, Claude is a `native-subagent`. Other agents are `handoff`.
 - With host `other`, every target is `handoff`.
 - Escalation: one level per failure. Claude raises effort low, medium, high; past `high` it goes to the next tier at `medium` (haiku, sonnet, opus, fable). Past `fable/high` it uses the Fallback. A Claude ref at `xhigh` counts as past `high`. Never `max`.
-- A named Codex model with an effort steps through the same efforts and then has no step left. It never changes model. `Antigravity (model-id)` has no step: its effort is in the id.
+- Codex `gpt-6.2-sol` and `gpt-6.2-astra` follow the Claude pattern (D4): effort low, medium, high; past `high` (or at `xhigh`), the next model at `medium` (`gpt-6.2-sol/high` to `gpt-6.2-astra/medium`). Past `gpt-6.2-astra/high` it uses the Fallback. Any other named Codex model with an effort steps through low, medium, high, xhigh, then has no step left; it never changes model.
+- `Antigravity (model-id/effort)` steps to the next `thought_level` that the capabilities list for that model. Without capabilities it steps through low, medium, high, xhigh, and dispatch refuses an effort the host does not list. With no level left, or no effort in the text, it uses the Fallback. It never changes model.
 - When `auto`, `default`, a named model without an effort, or the top rung cannot escalate, dispatch uses the Fallback. When nothing can run, it returns a handoff.
 - `intensity` is a relative estimate, not a measured quota.
 
@@ -267,11 +268,12 @@ Source: `plans/usage-continuity.md`. Code: `scripts/usage.ts`. The engine never 
 ### Policy (`--policy FILE`, optional)
 ```json
 {"thresholds": {"default": {"assess": 70, "prepare": 85, "transfer": 95}, "Codex": {"assess": 60, "prepare": 75, "transfer": 90}, "context": {"assess": 80, "prepare": 90, "transfer": 98}},
- "ranks": {"Claude haiku": 1, "Claude sonnet": 2, "Claude opus": 3, "Claude fable": 3, "Codex": 3, "Antigravity": 1, "Cursor": 2, "Grok": 0},
+ "ranks": {"Claude haiku": 1, "Claude sonnet": 2, "Claude opus": 3, "Claude fable": 3, "Codex": 3, "Antigravity": 1, "Cursor": 2, "Grok": 0,
+           "Antigravity gemini-4-neon/medium": 3, "Antigravity gemini-4-carbon": 3, "Antigravity claude-sonnet-5-5": 2},
  "pool": ["Cursor (auto)", "Codex (auto)", "Claude (sonnet/high)", "Claude (opus/high)"]}
 ```
 - Any key may be left out; the defaults above apply. Threshold lookup: `Agent.kind`, then `Agent`, then `kind`, then `default`. Each needs assess <= prepare <= transfer.
-- `ranks` is capability. A candidate needs a rank at least that of the slice's `Model:`. A slice `Model:` with no rank needs the highest rank. A candidate with no rank is excluded. The ranks are a judgment; change them in the policy file. `Antigravity` is 1 because the agent key cannot tell its models apart, so it gets the lowest build rank. It is not in the default pool.
+- `ranks` is capability. A candidate needs a rank at least that of the slice's `Model:`. A slice `Model:` with no rank needs the highest rank. A candidate with no rank is excluded. The ranks are a judgment; change them in the policy file. An Antigravity model is ranked by `Antigravity model-id/effort`, then `Antigravity model-id`, then `Antigravity`. The defaults rank the tiers v3 rows (cheap 1, mid 2, strong 3): gemini-4-neon low 2, medium to xhigh 3; gemini-4-carbon 3; gemini-4-hydrogen low 1, medium 2, high and xhigh 3; claude-opus-5-5 3; claude-sonnet-5-5 2. Any other Antigravity model, or one with no effort where the rank depends on it, gets `Antigravity`, 1, the lowest build rank. Antigravity is not in the default pool.
 - Grok never builds: it is excluded as a candidate, and `prepare` refuses it. The planner uses Grok for review only.
 
 ### Candidates
