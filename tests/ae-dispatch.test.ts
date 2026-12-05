@@ -316,6 +316,16 @@ test('S10: Codex Sol skips efforts the caps do not list; no caps uses low to max
   assert.equal(lab('Codex (gpt-6.2-sol/high)', 3, null), 'Codex (gpt-6.2-astra/medium)');
   assert.equal(lab('Codex (gpt-6.2-astra/max)', 1, null), null);
   assert.equal(lab('Codex (gpt-6.2-sol/ultra)', 1, null), null); // ultra is never a rung
+  assert.equal(lab('Codex (gpt-6.2-sol/ultra)', 1, agCaps()), null); // ultra is never a rung, even when the host lists it
+  assert.equal(lab('Codex (gpt-6.2-sol/max)', 1, agCaps()), 'Codex (gpt-6.2-astra/medium)'); // listed ultra is not a step past max
+  // Astra starts at its first listed effort from medium up; none listed from medium up = Fallback
+  const withAstra = (values: string[]): Caps => {
+    const c = agCaps();
+    c.providers.find(p => p.driverKind === 'codex')!.models.find(m => m.id === 'gpt-6.2-astra')!.options = [{ id: 'reasoningEffort', values }];
+    return c;
+  };
+  assert.equal(lab('Codex (gpt-6.2-sol/max)', 1, withAstra(['high', 'max'])), 'Codex (gpt-6.2-astra/high)');
+  assert.equal(lab('Codex (gpt-6.2-sol/max)', 1, withAstra(['low'])), null);
   // Old plan text: an off-ladder Codex model steps low to xhigh and never changes model; no effort, no step
   assert.equal(lab('Codex (gpt-6.1-sol/high)', 1, agCaps()), 'Codex (gpt-6.1-sol/xhigh)');
   assert.equal(lab('Codex (gpt-6.1-sol/high)', 2, agCaps()), null);
