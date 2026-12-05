@@ -790,3 +790,88 @@ test('S5 round 3: 200 KB of repeated header lines with quotes stays linear', () 
     assert.ok(elapsed < 1000, `took ${elapsed} ms`);
   }
 });
+
+// ---- redaction gaps: the accepted limits that a small linear change can close ----
+// `bs`, `dq`, `sq` build the shell text at run time. VA and VB are the dummy values from above; neither may survive.
+test('redaction gaps: the escaped-quote header case is masked (already handled on main)', async (t) => {
+  const bs = '\\', dq = '"';
+  await r2Check(t, [
+    ['escaped double quote, then a Digest header', `error ${dq}a${bs}${dq}b${dq} Authorization: Digest response=${dq}${VA}${dq}`, `error ${dq}a${bs}${dq}b${dq} Authorization: [REDACTED]`],
+  ]);
+});
+
+test('redaction gaps: command substitution, ANSI-C quoting, escaped spaces, and YAML shapes', async (t) => {
+  const bs = '\\', dq = '"', sq = "'";
+  await r2Check(t, [
+    // N1: inside $( ... ) the quote state starts fresh, as in the shell. The text after the closing quote leaves a quote
+    // open from the outside, so the value is masked to the end of the line: leak-safe, the tail is lost.
+    ['N1: header in a single-quoted argument inside $( ) inside double quotes',
+      `echo ${dq}$(curl -H ${sq}Authorization: Digest response=${dq}${VA}${dq}${sq} x)${dq}`,
+      `echo ${dq}$(curl -H ${sq}Authorization: [REDACTED]`],
+    ['N1: header in a double-quoted argument inside $( ) inside double quotes',
+      `echo ${dq}$(curl -H ${dq}Authorization: Digest response=${bs}${dq}${VA}${bs}${dq}${dq} x)${dq}`,
+      `echo ${dq}$(curl -H ${dq}Authorization: [REDACTED]`],
+    ['N1: the quote state after $( ) is the outer one again',
+      `echo ${dq}$(date)${dq} -H ${sq}Authorization: Basic ${VA}${sq} https://example.test`,
+      `echo ${dq}$(date)${dq} -H ${sq}Authorization: [REDACTED]${sq} https://example.test`],
+    ['N1: backquote substitution inside double quotes',
+      `echo ${dq}\`curl -H ${sq}Authorization: Digest response=${dq}${VA}${dq}${sq} x\`${dq}`,
+      `echo ${dq}\`curl -H ${sq}Authorization: [REDACTED]`],
+    ['N1: nested substitutions',
+      `echo ${dq}$(a ${dq}$(curl -H ${sq}Authorization: Digest response=${dq}${VA}${dq}${sq})${dq})${dq}`,
+      `echo ${dq}$(a ${dq}$(curl -H ${sq}Authorization: [REDACTED]${sq})${dq})${dq}`],
+    // N2: $'...' is an ANSI-C string; a backslash escapes the next character, so \' does not close it.
+    ['N2: ANSI-C string with an escaped apostrophe before a single-quoted header',
+      `curl -A $${sq}it${bs}${sq}s app${sq} -H ${sq}Authorization: Basic ${VA}${sq} https://example.test`,
+      `curl -A $${sq}it${bs}${sq}s app${sq} -H ${sq}Authorization: [REDACTED]${sq} https://example.test`],
+    ['N2: an escaped dollar is plain text, so the quote after it is a plain single quote',
+      `echo ${bs}$${sq}a${sq} -H ${sq}Authorization: Basic ${VA}${sq} https://example.test`,
+      `echo ${bs}$${sq}a${sq} -H ${sq}Authorization: [REDACTED]${sq} https://example.test`],
+    // L6: a backslash-escaped space is part of a shell word.
+    ['L6: escaped space in an upper-case environment value', `API_KEY=${VA}${bs} ${VB} curl https://example.test`, 'API_KEY=[REDACTED] curl https://example.test'],
+    ['L6: escaped space in a lower-case key value', `api_key=${VA}${bs} ${VB} curl https://example.test`, 'api_key=[REDACTED] curl https://example.test'],
+    ['L6: escaped space in a named secret', `MY_TOKEN=${VA}${bs} ${VB} next`, 'MY_TOKEN=[REDACTED] next'],
+    // L1: in a | or > block scalar, a deeper line that starts with # is content, not a comment.
+    ['L1: # line in a literal block scalar', `password: |\n  #${VA}\n  ${VB}\nnext: ordinary`, 'password: [REDACTED]\n  [REDACTED]\n  [REDACTED]\nnext: ordinary'],
+    ['L1: # line in a folded block scalar', `token: >-\n  #${VA}\nnext: ordinary`, 'token: [REDACTED]\n  [REDACTED]\nnext: ordinary'],
+    // L2: a ] inside a YAML comment does not close a flow value.
+    ['L2: ] in a comment inside a multi-line flow value', `token: [${VA}, # ]\n ${VB}]\nnext: ordinary`, 'token: [REDACTED]\nnext: ordinary'],
+    // L3: an anchor or a tag may stand before a flow value; it is masked with the value.
+    ['L3: anchor before a multi-line flow value', `token: &a [${VA},\n ${VB}]\nnext: ordinary`, 'token: [REDACTED]\nnext: ordinary'],
+    ['L3: tag before a multi-line flow map', `secrets: !!map {a: ${VA},\n b: ${VB}}\nnext: ordinary`, 'secrets: [REDACTED]\nnext: ordinary'],
+    // L4: a quoted value that does not close on its line is masked to the line of its closing quote.
+    ['L4: double-quoted value over two lines', `password: ${dq}${VA}\n ${VB}${dq}\nnext: ordinary`, `password: ${dq}[REDACTED]${dq}\nnext: ordinary`],
+    ['L4: single-quoted value over two lines', `token = ${sq}${VA}\n ${VB}${sq}\nnext: ordinary`, `token = ${sq}[REDACTED]${sq}\nnext: ordinary`],
+    ['L4: a quoted value that never closes is masked to the end of the input', `password: ${dq}${VA}\n ${VB}`, `password: ${dq}[REDACTED]${dq}`],
+  ]);
+  // Ordinary text keeps its shape.
+  for (const plain of ['echo "$(date)" done', "printf $'a\\tb' x", 'notes: |\n  # heading\n  text', 'names: [a, # ]\n b]', 'PATH=/a\\ b:/c ls'])
+    assert.equal(redact(plain), plain, plain);
+  // A quoted value that closes on its line stops there; the next line keeps its own multi-line quote.
+  assert.equal(redact('password: "ok"\nnext: "x\n y"'), 'password: "[REDACTED]"\nnext: "x\n y"');
+});
+
+test('redaction gaps: a header value that already begins with [REDACTED] stays skipped (L5, documented)', () => {
+  // The output of a masked quoted value, as in X-Api-Key: "v" next, has the same text. Masking more would change it on the next pass.
+  assert.equal(redact('X-Api-Key: "v" next'), 'X-Api-Key: [REDACTED] next');
+  assert.equal(redact('X-Api-Key: [REDACTED] next'), 'X-Api-Key: [REDACTED] next');
+});
+
+test('redaction gaps: 200 KB hostile inputs for the new shapes stay linear', async (t) => {
+  const N = 200 * 1024;
+  const fill = (s: string) => s.repeat(Math.ceil(N / s.length)).slice(0, N);
+  const hostile: [string, string][] = [
+    ['open substitutions', fill('"$(')], ['substitutions with quotes', fill(`"$('x' `) + "' Authorization: v'"],
+    ['close parens', fill(')')], ['backquotes', fill('"`')], ['ANSI-C openers', fill("$'")], ['ANSI-C escapes', "$'" + fill("\\'")],
+    ['escaped spaces in a value', 'API_KEY=' + fill('\\ ')], ['backslashes in a value', 'api_key=' + fill('\\')],
+    ['open quoted values', fill('password: "\n')], ['quoted value never closes', 'password: "' + fill('a\n')],
+    ['flow comments', 'token: [' + fill('# ]\n')], ['anchors before flow', fill('token: &a [\n')], ['tags', 'token: ' + fill('!a ') + '['],
+    ['block scalar comments', 'password: |\n' + fill('  #x\n')],
+  ];
+  for (const [label, input] of hostile) await t.test(label, () => {
+    const start = performance.now();
+    redact(input);
+    const elapsed = performance.now() - start;
+    assert.ok(elapsed < 2000, `redact took ${elapsed.toFixed(0)} ms`);
+  });
+});

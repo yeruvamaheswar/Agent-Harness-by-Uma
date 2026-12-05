@@ -626,3 +626,24 @@ test('S4: Antigravity ranks by model and effort; a strong slice can fail over to
   const lowered = rankCandidates({ model: 'Claude (opus/medium)', fallback: 'Antigravity (gemini-4-neon/medium)' }, 'Claude (opus/medium)', false, snap({}), p, NO_HOST);
   assert.match(lowered.excluded.find(e => e.label === 'Antigravity (gemini-4-neon/medium)')!.reason, /rank 2 is below the slice's need 3/);
 });
+
+// ---- hostile input: a clear refusal, never a raw crash ----
+test('hostile snapshot: a free-text field that is not text or a number is refused with a usage error', () => {
+  const bad = { toString: 1 };
+  for (const agents of [
+    { Codex: { limits: [{ kind: 'quota', usedPct: 5, resetAt: bad }] } },
+    { Codex: { limits: [{ kind: 'quota', usedPct: 5, source: bad }] } },
+    { Codex: { observedAt: bad } },
+  ]) assert.throws(() => parseSnapshot({ agents }), /^Error: usage: .* must be text/);
+  // Text and numbers still work.
+  const s = parseSnapshot({ agents: { Codex: { limits: [{ kind: 'quota', usedPct: 5, resetAt: 1700000000, source: 'panel' }], observedAt: '2026-01-01' } } });
+  assert.equal(s.agents.Codex.limits![0].resetAt, '1700000000');
+});
+
+test('hostile policy: a pool entry that is not text is refused; many ranks do not overflow the stack', () => {
+  assert.throws(() => parsePolicy({ pool: [{ toString: 1 }] }), /^Error: usage: .* must be text/);
+  const ranks: Record<string, number> = {};
+  for (let i = 0; i < 300_000; i++) ranks[`r${i}`] = 1;
+  const r = rankCandidates({ model: 'Claude (unranked/high)' }, 'Codex (auto)', false, snap({}), parsePolicy({ ranks }), NO_HOST);
+  assert.equal(r.need, 3);
+});

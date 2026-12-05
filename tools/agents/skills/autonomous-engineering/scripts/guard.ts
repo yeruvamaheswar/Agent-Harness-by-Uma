@@ -462,7 +462,8 @@ export function checkPath(path: string, root: string, opts: { allow?: string[] }
 }
 
 // ---- redaction ----
-const NAMED = /\b((?:export\s+)?)([A-Za-z_][A-Za-z0-9_]*)=("[^"]*"|'[^']*'|[^\s"']+)/g;
+// An unquoted value may hold backslash escapes, as in V_A\ V_B: the escaped space is part of the word.
+const NAMED = /\b((?:export\s+)?)([A-Za-z_][A-Za-z0-9_]*)=("[^"]*"|'[^']*'|(?:\\.?|[^\s"'\\])+)/g;
 // A field name is secret when one of its words is: API_TOKEN, client_secret, apiKey, X-APIToken, X-Api-Key. `keywords` and `tokens` are not.
 const SECRET_WORDS = new Set(['secret', 'token', 'password', 'passwd', 'key', 'apikey', 'authorization', 'credential', 'credentials']);
 // The name is also read without the camel-case split, so letter case alone hides nothing: aUtHoRiZaTiOn, x-aPi-KeY.
@@ -479,11 +480,13 @@ const JSON_FIELD = /((["'])([A-Za-z0-9_.-]+)\2\s*:\s*)("(?:[^"\\\n]|\\.)*"|'(?:[
 const COMPOSITE = /((["'])([A-Za-z0-9_.-]+)\2\s*:\s*)[[{]/g;
 // The end of the object or array that opens at `from`: just after its matching bracket. Brackets in strings do not count.
 // When the brackets do not balance (one never closes), the end of the input: the rest may all be the secret.
-function compositeEnd(s: string, from: number): number {
+// With `yaml`, a # after a space or a line start opens a comment to the end of the line, so a bracket in it does not count.
+function compositeEnd(s: string, from: number, yaml = false): number {
   const want: string[] = [];
   for (let i = from; i < s.length; i++) {
     const c = s[i];
     if (c === '"' || c === "'") { for (i++; i < s.length && s[i] !== c; i++) if (s[i] === '\\') i++; continue; }
+    if (yaml && c === '#' && /[ \t\r\n]/.test(s[i - 1])) { i = lineEnd(s, i) - 1; continue; }
     if (c === '{' || c === '[') want.push(c === '{' ? '}' : ']');
     else if (c === '}' || c === ']') { if (want.pop() !== c) break; if (!want.length) return i + 1; }
   }
@@ -505,10 +508,18 @@ function maskComposites(text: string): string {
 const PART_GAP = '(?:[_.-]|[ \\t]+)';
 const KEY_HEAD = new RegExp(`(^|[\\s{,;(.])(["']?)(token|secret|password|passwd|api${PART_GAP}?key|access${PART_GAP}key|private${PART_GAP}key|client${PART_GAP}secret)\\2(\\s*[:=]\\s*)`, 'gim');
 // key=value with no spaces is a shell assignment: its value is one word, and the command after it stays.
-const SHELL_WORD = /"[^"\n]*"|'[^'\n]*'|[^\s,;}"']+/y;
+// A backslash escape, such as an escaped space, is part of the word.
+const SHELL_WORD = /"[^"\n]*"|'[^'\n]*'|(?:\\.?|[^\s,;}"'\\])+/y;
 // A JSON or Python field: a quoted key, one whole quoted string, then , } ] or the end of the line. Its structure stays.
 const QUOTED_FIELD = /(?:"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')(?=[ \t]*(?:[,}\]]|\r?\n|$))/y;
 const lineEnd = (s: string, from: number) => { const nl = /\r?\n/g; nl.lastIndex = from; return nl.exec(s)?.index ?? s.length; };
+// Just after the quote that closes the quote at `from`, over line ends; the end of the input when it never closes.
+// In double quotes a backslash escapes the next character.
+function quoteEnd(s: string, from: number): number {
+  const q = s[from];
+  for (let i = from + 1; i < s.length; i++) { if (s[i] === q) return i + 1; if (q === '"' && s[i] === '\\') i++; }
+  return s.length;
+}
 // Any other value after `:` or a spaced `=` is masked to the end of the line: quoted chunks, brackets, and [REDACTED] parts too.
 // A value that opens [ or { is masked to its matching bracket's line, or to the end of the input when it never closes.
 function maskKeyLines(text: string): string {
@@ -522,6 +533,8 @@ function maskKeyLines(text: string): string {
     if (m[4] === '=' && !one) continue;
     let end = one ? start + one.length : lineEnd(text, start);
     if (!one && (text[start] === '[' || text[start] === '{')) end = Math.max(end, lineEnd(text, compositeEnd(text, start)));
+    // A quoted value that does not close on its line is masked to the line of its closing quote, or to the end of the input.
+    if (!one && (text[start] === '"' || text[start] === "'")) end = Math.max(end, lineEnd(text, quoteEnd(text, start)));
     // keep the value's quote, else the key's quote, so a second pass changes nothing
     const c = /["']/.test(text[start]) ? text[start] : one ? '' : q;
     out += text.slice(last, start) + (c ? `${c}[REDACTED]${c}` : '[REDACTED]');
@@ -539,17 +552,29 @@ function maskHeaders(text: string): string {
   // In double quotes a backslash escapes the next character and a single quote is plain text. In single quotes all text
   // is plain up to the next single quote. Outside quotes a backslash escapes the next character. A line end resets the state.
   // The scan moves forward only, so all the calls together read the text once.
-  let seen = 0, state = '', escaped = false;
+  // `$'...'` is an ANSI-C string (state '$'): a backslash escapes the next character, and the next unescaped `'` closes it.
+  // `$(` or a backquote outside single quotes starts a command substitution: the state before it is saved on a stack with
+  // its closer, and the scan starts outside quotes. A `(` inside it pushes too. Outside quotes, the closer on top of the
+  // stack (`)` or a backquote) pops it. A line end clears the stack.
+  let seen = 0, state = '', escaped = false, dollar = false;
+  const outer: { state: string; close: string }[] = [];
   const quoteState = (at: number) => {
     for (; seen < at; seen++) {
-      const c = text[seen];
-      if (c === '\n' || c === '\r') { state = ''; escaped = false; }
+      const c = text[seen], afterDollar = dollar;
+      dollar = false;
+      if (c === '\n' || c === '\r') { state = ''; escaped = false; outer.length = 0; }
       else if (escaped) escaped = false;
       else if (c === '\\' && state !== "'") escaped = true;
-      else if (state) { if (c === state) state = ''; }
-      else if (c === '"' || c === "'") state = c;
+      else if (state === "'" || state === '$') { if (c === "'") state = ''; }
+      else if (c === '(' && (afterDollar || (outer.length && !state))) { outer.push({ state, close: ')' }); state = ''; }
+      else if (c === '`' && !(state === '' && outer.at(-1)?.close === '`')) { outer.push({ state, close: '`' }); state = ''; }
+      else if (state) { if (c === state) state = ''; else dollar = c === '$'; }
+      else if ((c === ')' || c === '`') && outer.at(-1)?.close === c) state = outer.pop()!.state;
+      else if (c === "'") state = afterDollar ? '$' : "'";
+      else if (c === '"') state = c;
+      else dollar = c === '$';
     }
-    return state;
+    return state === '$' ? "'" : state;
   };
   // True when the same scan, started outside quotes at `from`, ends its line inside an open quote. Then the argument's
   // closing quote is unsure. One backward pass per line gives the answer for every start, so the work stays linear.
@@ -620,9 +645,10 @@ function maskHeaders(text: string): string {
 // The key may be dotted or spaced: api.key:, api key:.
 const YAML_KEY = '[A-Za-z_][A-Za-z0-9_.-]*(?:[ \\t]+[A-Za-z0-9_.-]+)*';
 const YAML_HEAD = new RegExp(`^((?:-[ \\t]+)*)(["']?)(${YAML_KEY})\\2([ \\t]*:)((?:[ \\t]+(?:[&!]\\S*|[|>][-+0-9]*))*)([ \\t]+#.*|[ \\t]*)$`);
-// A YAML flow value under an unquoted secret key: secrets: [a, b] or tokens: {a: b}. Groups: head up to the bracket, key.
-// A quoted key is left to the JSON rules, so pretty-printed JSON "tokens": [1, 2] stays. A [REDACTED] from an earlier pass is not a flow value.
-const YAML_FLOW = new RegExp(`^((?:-[ \\t]+)*(${YAML_KEY})[ \\t]*:[ \\t]*)(?:\\{|\\[(?!REDACTED\\]))`);
+// A YAML flow value under an unquoted secret key: secrets: [a, b] or tokens: {a: b}. An anchor or a tag may come first:
+// token: &a [a, b]. Groups: head up to the value, key, anchors and tags. A quoted key is left to the JSON rules, so
+// pretty-printed JSON "tokens": [1, 2] stays. A [REDACTED] from an earlier pass is not a flow value.
+const YAML_FLOW = new RegExp(`^((?:-[ \\t]+)*(${YAML_KEY})[ \\t]*:[ \\t]*)((?:[&!]\\S*[ \\t]+)*)(?:\\{|\\[(?!REDACTED\\]))`);
 // A YAML line ends at \r\n or \n. Text that ends at a lone \r is not a YAML line: no YAML rule reads it, and the key rules still do.
 const YAML_EOL = /\r\n|[\r\n]/g;
 // True when the key at `key` starts its line (after indentation and list dashes) and that line is a YAML block head or opens a flow value.
@@ -639,7 +665,7 @@ function headsYaml(text: string, key: number, value: number): boolean {
 // Keep YAML list structure; retain the existing key-line handling outside lists and in comments.
 function maskYamlLists(text: string): string {
   const out: string[] = [];
-  let last = 0, blockIndent: number | undefined;
+  let last = 0, blockIndent: number | undefined, scalar = false;
   // The lines are found one by one from the last line end, so the scan is linear in the input.
   for (let next = 0; next < text.length;) {
     YAML_EOL.lastIndex = next;
@@ -651,7 +677,8 @@ function maskYamlLists(text: string): string {
     const line = m[1], whitespace = /^[ \t]*/.exec(line)?.[0] ?? '';
     const body = line.slice(whitespace.length);
     if (blockIndent !== undefined) {
-      if (!body || body.startsWith('#')) {
+      // In a | or > block scalar, a deeper line that starts with # is content, not a comment.
+      if (!body || (body.startsWith('#') && !(scalar && whitespace.length > blockIndent))) {
         out.push(maskKeyLines(m[0]));
         last = m.index + m[0].length;
         continue;
@@ -666,9 +693,10 @@ function maskYamlLists(text: string): string {
     const flow = YAML_FLOW.exec(body);
     if (flow && yamlSecret(flow[2])) {
       // Masked to the line of the closing bracket, or to the end of the input when it never closes, as in maskKeyLines.
+      // An anchor or a tag before the bracket is masked with the value. A ] in a YAML comment does not close it.
       const open = m.index + whitespace.length + flow[1].length;
       out.push(maskKeyLines(text.slice(last, m.index)), text.slice(m.index, open), '[REDACTED]');
-      last = lineEnd(text, compositeEnd(text, open));
+      last = lineEnd(text, compositeEnd(text, open + flow[3].length, true));
       continue;
     }
     const head = YAML_HEAD.exec(body);
@@ -679,6 +707,7 @@ function maskYamlLists(text: string): string {
     last = m.index + m[0].length;
     // The block's items sit at the key's column or deeper; for "- key:" that column is after the dash.
     blockIndent = whitespace.length + head[1].length;
+    scalar = /[|>]/.test(head[5]);
   }
   out.push(maskKeyLines(text.slice(last)));
   return out.join('');
