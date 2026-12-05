@@ -255,9 +255,10 @@ test('S4: resolveTarget sets thought_level for a listed Antigravity effort, else
   assert.equal(t.dispatch, 't3-delegate'); assert.equal(t.model, 'gemini-4-neon'); assert.deepEqual(t.options, [{ id: 'thought_level', value: 'medium' }]); assert.deepEqual(t.notes, []);
   const un = resolveTarget(parseModelRef('Antigravity (gemini-4-carbon/xhigh)'), o) as Target; // carbon lists low, medium, high
   assert.equal(un.model, 'gemini-4-carbon'); assert.equal(un.options, undefined); assert.match(un.notes[0], /effort "xhigh" is not advertised by gemini-4-carbon/);
-  // an escalation to an unlisted effort goes to Fallback, as for Codex
+  // A model the host does not list goes to Fallback. (A listed model never escalates to an unlisted effort:
+  // escalate() reads the listed efforts, so it runs out instead; the next test covers that "exhausted" path.)
   const esc = chooseTarget({ model: 'Antigravity (gemini-4-carbon/high)', fallback: 'Claude (sonnet/high)' }, 1, { caps: caps(), host: 't3' });
-  assert.equal(esc.used, 'fallback');
+  assert.equal(esc.used, 'fallback'); assert.match(esc.chain[0].reason, /not listed/);
 });
 
 test('S4: Antigravity escalates thought_level per listed efforts; Codex past high goes to the next model at medium (D4)', () => {
