@@ -602,3 +602,27 @@ test('S5 review 9 L1: every limit code in the engine.md table sets its own kind;
     assert.deepEqual(s.ignored, [code], code);
   }
 });
+
+// ---- model matrix replan slice 4: Antigravity rank from the model and effort ----
+test('S4: Antigravity ranks by model and effort; a strong slice can fail over to gemini-4-neon/medium', () => {
+  const rank = (t: string) => rankCandidates({ model: 'Claude (haiku/low)', fallback: t }, 'Claude (haiku/low)', false, snap({}), P, NO_HOST).candidates.find(c => c.source === 'fallback')?.rank;
+  assert.equal(rank('Antigravity (gemini-4-neon/medium)'), 3);
+  assert.equal(rank('Antigravity (gemini-4-neon/xhigh)'), 3);
+  assert.equal(rank('Antigravity (gemini-4-neon/low)'), 2); // AA 44: mid
+  assert.equal(rank('Antigravity (gemini-4-carbon/low)'), 3);
+  assert.equal(rank('Antigravity (gemini-4-hydrogen/low)'), 1);
+  assert.equal(rank('Antigravity (gemini-4-hydrogen/medium)'), 2);
+  assert.equal(rank('Antigravity (gemini-4-hydrogen/high)'), 3);
+  assert.equal(rank('Antigravity (gemini-4-hydrogen/xhigh)'), 3);
+  assert.equal(rank('Antigravity (claude-opus-5-5/medium)'), 3);
+  assert.equal(rank('Antigravity (claude-sonnet-5-5/high)'), 2);
+  assert.equal(rank('Antigravity (gemini-3.8-flash-low)'), 1); // unknown model keeps the agent rank
+  assert.equal(rank('Antigravity (gemini-4-hydrogen)'), 1); // no effort: unknown, the agent rank
+  const strong = rankCandidates({ model: 'Claude (opus/medium)', fallback: 'Antigravity (gemini-4-neon/medium)' }, 'Claude (opus/medium)', false, snap({}), P, NO_HOST);
+  assert.equal(strong.need, 3);
+  assert.equal(strong.candidates[0].label, 'Antigravity (gemini-4-neon/medium)'); assert.equal(strong.candidates[0].source, 'fallback');
+  // the policy file can still override a model rank
+  const p = parsePolicy({ ranks: { 'Antigravity gemini-4-neon/medium': 2 } });
+  const lowered = rankCandidates({ model: 'Claude (opus/medium)', fallback: 'Antigravity (gemini-4-neon/medium)' }, 'Claude (opus/medium)', false, snap({}), p, NO_HOST);
+  assert.match(lowered.excluded.find(e => e.label === 'Antigravity (gemini-4-neon/medium)')!.reason, /rank 2 is below the slice's need 3/);
+});

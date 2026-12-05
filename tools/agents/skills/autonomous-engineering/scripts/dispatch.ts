@@ -18,9 +18,11 @@ export type Step = { ref: string; result: 'ok' | 'unavailable' | 'exhausted'; re
 
 // Agent name -> T3 driverKind. Observed in T3 orchestrator_capabilities on 2026-10-25; not a model id.
 const DRIVER: Record<string, string> = { Claude: 'claudeAgent', Codex: 'codex', Antigravity: 'antigravity', Cursor: 'cursor', Grok: 'grok' };
-const EFFORT_OPTION_IDS = ['effort', 'reasoningEffort', 'reasoning_effort'];
+const EFFORT_OPTION_IDS = ['effort', 'reasoningEffort', 'reasoning_effort', 'thought_level']; // thought_level: Antigravity (2026-12-05)
 const TIERS = ['haiku', 'sonnet', 'opus', 'fable'];
 const EFFORTS = ['low', 'medium', 'high', 'xhigh']; // escalation never reaches max
+// Codex models in order of strength (D4, tiers v3). Past high, a model on this list goes to the next one at medium.
+const CODEX_LADDER = ['gpt-6.2-sol', 'gpt-6.2-astra'];
 const TIER_WEIGHT: Record<string, number> = { haiku: 1, sonnet: 3, opus: 8, fable: 12 }; // fable: AA cost per task at medium is about 1.5x opus (2026-11-10)
 const EFFORT_WEIGHT: Record<string, number> = { low: 0.5, medium: 1, high: 1.5, xhigh: 2 };
 
@@ -29,7 +31,7 @@ export function parseModelRef(text: string): ModelRef {
   if (/^user$/i.test(t)) return { agent: 'user', mode: 'none', extras: [], label: 'user' };
   if (/^ci$/i.test(t)) return { agent: 'CI', mode: 'none', extras: [], label: 'CI' };
   const m = /^(Claude|Codex|Antigravity|Cursor|Grok)\s*\(([^()]*)\)$/i.exec(t);
-  if (!m) throw new Error(`Cannot parse model text "${t}". Expected "Claude (opus/high)", "Codex (gpt-6.1-terra/low)", "Antigravity (gemini-3.8-flash-low)", "Cursor (auto)", "Grok (default)", "user", or "CI".`);
+  if (!m) throw new Error(`Cannot parse model text "${t}". Expected "Claude (opus/high)", "Codex (gpt-6.2-sol/low)", "Antigravity (gemini-4-neon/medium)", "Cursor (auto)", "Grok (default)", "user", or "CI".`);
   const agent = (m[1][0].toUpperCase() + m[1].slice(1).toLowerCase()) as ModelRef['agent'];
   const parts = m[2].split(',').map((s) => s.trim()).filter(Boolean);
   if (!parts.length) throw new Error(`Cannot parse model text "${t}": empty parentheses.`);
@@ -46,10 +48,12 @@ export function parseModelRef(text: string): ModelRef {
   const lower = first.toLowerCase();
   if (lower === 'auto' && (agent === 'Codex' || agent === 'Cursor')) return { ...base, mode: 'auto' };
   if (lower === 'default' && agent === 'Grok') return { ...base, mode: 'default' };
-  // A named Codex model may carry an effort: "gpt-6.1-terra/low". A value without "/" keeps the whole text as the model id.
-  if (agent === 'Codex') {
+  // A named Codex or Antigravity model may carry an effort: "gpt-6.2-sol/low", "gemini-4-neon/medium". A value without
+  // "/" keeps the whole text as the model id, so old lines such as "Antigravity (gemini-3.8-flash-low)" parse as before.
+  if (agent === 'Codex' || agent === 'Antigravity') {
     const [modelId, effort, ...rest] = first.split('/').map((x) => x.trim());
-    if (!modelId || rest.length || effort === '' || (effort && modelId.toLowerCase() === 'auto')) throw new Error(`Cannot parse Codex model "${first}". Expected model-id/effort, for example "gpt-6.1-terra/low".`);
+    const example = agent === 'Codex' ? 'gpt-6.2-sol/low' : 'gemini-4-neon/medium';
+    if (!modelId || rest.length || effort === '' || (effort && modelId.toLowerCase() === 'auto')) throw new Error(`Cannot parse ${agent} model "${first}". Expected model-id/effort, for example "${example}".`);
     return { ...base, mode: 'model', modelId, ...(effort ? { effort: effort.toLowerCase() } : {}) };
   }
   return { ...base, mode: 'model', modelId: first };
@@ -109,17 +113,38 @@ export function resolveTarget(ref: ModelRef, { caps, host }: Opts): Target | Una
   return ok({ model: ref.modelId, ...(options ? { options } : {}) }, notes);
 }
 
+// The efforts the host lists for an Antigravity model, in EFFORTS order; null when the caps do not list the model.
+function listedEfforts(ref: ModelRef, caps: Caps | null | undefined): string[] | null {
+  const model = caps?.providers.find((p) => p.driverKind === DRIVER[ref.agent])?.models.find((m) => m.id === ref.modelId);
+  if (!model) return null;
+  const opt = model.options?.find((o) => EFFORT_OPTION_IDS.includes(o.id));
+  return EFFORTS.filter((e) => opt?.values.includes(e));
+}
+
 // One level per failure. Claude: effort low, medium, high; past high, the next tier at medium (haiku, sonnet, opus, fable).
-// An xhigh Claude ref counts as past high. Past fable/high, null = go to Fallback. Named non-Claude models step through EFFORTS.
-export function escalate(ref: ModelRef, failures: number): ModelRef | null {
+// An xhigh Claude ref counts as past high. Past fable/high, null = go to Fallback.
+// Codex on CODEX_LADDER: the same ladder over its models (D4). Other named Codex models step through EFFORTS.
+// Antigravity: the next effort the caps list for that model, or EFFORTS without caps. Escalation never reaches max.
+export function escalate(ref: ModelRef, failures: number, caps?: Caps | null): ModelRef | null {
   if (failures <= 0) return ref;
-  // A named model with an effort steps through the efforts only. A model change goes through Fallback (DEC-7).
   if (ref.mode === 'model' && ref.agent !== 'Claude') {
     if (!ref.effort || !EFFORTS.includes(ref.effort)) return null;
-    const e = EFFORTS.indexOf(ref.effort) + failures;
-    if (e >= EFFORTS.length) return null;
-    const effort = EFFORTS[e];
-    return { ...ref, effort, label: `${ref.agent} (${[`${ref.modelId}/${effort}`, ...ref.extras, ...(ref.unverified ? ['unverified'] : [])].join(', ')})` };
+    const rung = ref.agent === 'Codex' ? CODEX_LADDER.indexOf((ref.modelId ?? '').toLowerCase()) : -1;
+    let modelId = ref.modelId!, effort = ref.effort;
+    for (let i = 0; i < failures; i++) {
+      if (rung >= 0) { // Codex on the ladder: low, medium, high, then the next model at medium
+        const e = ['low', 'medium'].indexOf(effort);
+        if (e >= 0) effort = ['medium', 'high'][e];
+        else { const next = CODEX_LADDER[CODEX_LADDER.indexOf(modelId.toLowerCase()) + 1]; if (!next) return null; modelId = next; effort = 'medium'; }
+        continue;
+      }
+      // A model change goes through Fallback (DEC-7): the next listed effort above this one, or none.
+      const ladder = (ref.agent === 'Antigravity' ? listedEfforts(ref, caps) : null) ?? EFFORTS;
+      const next = ladder.find((x) => EFFORTS.indexOf(x) > EFFORTS.indexOf(effort));
+      if (!next) return null;
+      effort = next;
+    }
+    return { ...ref, modelId, effort, label: `${ref.agent} (${[`${modelId}/${effort}`, ...ref.extras, ...(ref.unverified ? ['unverified'] : [])].join(', ')})` };
   }
   if (ref.agent !== 'Claude' || ref.mode !== 'tier' || !ref.tier || !TIERS.includes(ref.tier)) return null;
   let tier = ref.tier;
@@ -152,7 +177,7 @@ export function chooseTarget(slice: { model: string; fallback?: string }, failur
     return { target: r, used };
   };
   const model = parseModelRef(slice.model);
-  const esc = escalate(model, failures);
+  const esc = escalate(model, failures, opts.caps);
   if (failures > 0 && !esc) chain.push({ ref: model.label, result: 'exhausted', reason: `Model: no escalation left after ${failures} failure(s)` });
   const hit = attempt(esc, failures > 0 ? 'Model (escalated)' : 'Model', failures > 0 ? 'escalated' : 'model')
     ?? (slice.fallback ? attempt(parseModelRef(slice.fallback), 'Fallback', 'fallback') : null);
@@ -201,7 +226,7 @@ export function familyOf(ref: ModelRef): Family | 'human' | undefined {
   if (ref.agent === 'Grok') return 'Grok';
   return ref.mode === 'model' ? familyOfModelId(ref.modelId) : undefined;
 }
-// Model text ("Codex (gpt-6.1-sol/medium)") or a bare model id ("opus", "gemini-3.8-flash"), or undefined.
+// Model text ("Codex (gpt-6.2-sol/medium)") or a bare model id ("opus", "gemini-4-neon"), or undefined.
 export function familyOfText(text: string | undefined): Family | 'human' | undefined {
   if (!text?.trim()) return undefined;
   try { return familyOf(parseModelRef(text)); } catch { return familyOfModelId(text); }

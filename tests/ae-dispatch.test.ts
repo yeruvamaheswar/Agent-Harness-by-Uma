@@ -220,3 +220,78 @@ test('EVAL-5: a named model missing from the host list is unavailable, and choos
 test('Codex (auto/effort) is a parse error (review F7)', () => {
   assert.throws(() => parseModelRef('Codex (auto/low)'), /Cannot parse Codex model/);
 });
+
+// ---- model matrix replan slice 4: Antigravity effort (D2) and Codex model step (D4) ----
+const tl = (values: string[]) => [{ id: 'thought_level', values }];
+const agCaps = (): Caps => {
+  const c = caps();
+  c.providers.find(p => p.driverKind === 'antigravity')!.models = [
+    { id: 'gemini-4-neon', options: tl(['low', 'medium', 'high', 'xhigh']) },
+    { id: 'gemini-4-carbon', options: tl(['low', 'medium', 'high']) },
+    { id: 'gemini-4-hydrogen', options: tl(['low', 'medium', 'high', 'xhigh']) },
+    { id: 'claude-opus-5-5', options: tl(['low', 'medium', 'high']) },
+    { id: 'gemini-pro-orchestrator' },
+  ];
+  c.providers.find(p => p.driverKind === 'codex')!.models.push(
+    { id: 'gpt-6.2-sol', options: [{ id: 'reasoningEffort', values: ['low', 'medium', 'high', 'xhigh'] }] },
+    { id: 'gpt-6.2-astra', options: [{ id: 'reasoningEffort', values: ['low', 'medium', 'high', 'xhigh'] }] });
+  return c;
+};
+
+test('S4: Antigravity (model-id/effort) splits into model and effort; old Antigravity (id) text keeps the whole id', () => {
+  const r = parseModelRef('Antigravity (gemini-4-neon/medium)');
+  assert.equal(r.agent, 'Antigravity'); assert.equal(r.mode, 'model'); assert.equal(r.modelId, 'gemini-4-neon'); assert.equal(r.effort, 'medium');
+  assert.equal(r.label, 'Antigravity (gemini-4-neon/medium)');
+  const old = parseModelRef('Antigravity (gemini-3.8-flash-low)');
+  assert.equal(old.modelId, 'gemini-3.8-flash-low'); assert.equal(old.effort, undefined);
+  assert.throws(() => parseModelRef('Antigravity (gemini-4-neon/)'), /Cannot parse Antigravity model/);
+  assert.throws(() => parseModelRef('Antigravity (a/b/c)'), /Cannot parse Antigravity model/);
+  assert.throws(() => parseModelRef('nonsense'), /Antigravity \(gemini-4-neon\/medium\)/); // the example names a current model
+});
+
+test('S4: resolveTarget sets thought_level for a listed Antigravity effort, else notes it like Codex', () => {
+  const o = { caps: agCaps(), host: 't3' };
+  const t = resolveTarget(parseModelRef('Antigravity (gemini-4-neon/medium)'), o) as Target;
+  assert.equal(t.dispatch, 't3-delegate'); assert.equal(t.model, 'gemini-4-neon'); assert.deepEqual(t.options, [{ id: 'thought_level', value: 'medium' }]); assert.deepEqual(t.notes, []);
+  const un = resolveTarget(parseModelRef('Antigravity (gemini-4-carbon/xhigh)'), o) as Target; // carbon lists low, medium, high
+  assert.equal(un.model, 'gemini-4-carbon'); assert.equal(un.options, undefined); assert.match(un.notes[0], /effort "xhigh" is not advertised by gemini-4-carbon/);
+  // an escalation to an unlisted effort goes to Fallback, as for Codex
+  const esc = chooseTarget({ model: 'Antigravity (gemini-4-carbon/high)', fallback: 'Claude (sonnet/high)' }, 1, { caps: caps(), host: 't3' });
+  assert.equal(esc.used, 'fallback');
+});
+
+test('S4: Antigravity escalates thought_level per listed efforts; Codex past high goes to the next model at medium (D4)', () => {
+  const c = agCaps();
+  const lab = (t: string, f: number, k: Caps | null = c) => escalate(parseModelRef(t), f, k)?.label ?? null;
+  assert.equal(lab('Antigravity (gemini-4-neon/medium)', 1), 'Antigravity (gemini-4-neon/high)');
+  assert.equal(lab('Antigravity (gemini-4-neon/medium)', 2), 'Antigravity (gemini-4-neon/xhigh)');
+  assert.equal(lab('Antigravity (gemini-4-neon/medium)', 3), null);
+  assert.equal(lab('Antigravity (gemini-4-carbon/high)', 1), null); // carbon lists no xhigh
+  assert.equal(lab('Antigravity (claude-opus-5-5/high)', 1), null);
+  assert.equal(lab('Antigravity (gemini-pro-orchestrator/medium)', 1), null); // lists no effort option
+  assert.equal(lab('Antigravity (gemini-4-neon/medium, unverified)', 1), 'Antigravity (gemini-4-neon/high, unverified)');
+  assert.equal(lab('Antigravity (gemini-4-neon/medium)', 1, null), 'Antigravity (gemini-4-neon/high)'); // no caps: the generic ladder
+  assert.equal(lab('Antigravity (gemini-3.8-flash-low)', 1), null); // old text: no effort to raise
+  assert.equal(lab('Codex (gpt-6.2-sol/medium)', 1), 'Codex (gpt-6.2-sol/high)');
+  assert.equal(lab('Codex (gpt-6.2-sol/high)', 1), 'Codex (gpt-6.2-astra/medium)');
+  assert.equal(lab('Codex (gpt-6.2-sol/low)', 3), 'Codex (gpt-6.2-astra/medium)');
+  assert.equal(lab('Codex (gpt-6.2-sol/xhigh)', 1), 'Codex (gpt-6.2-astra/medium)');
+  assert.equal(lab('Codex (gpt-6.2-astra/medium)', 1), 'Codex (gpt-6.2-astra/high)');
+  assert.equal(lab('Codex (gpt-6.2-astra/high)', 1), null);
+  assert.equal(lab('Codex (gpt-6.2-sol/high)', 3), null);
+  assert.equal(lab('Claude (opus/high)', 1), 'Claude (fable/medium)'); // Claude ladder unchanged
+  // chooseTarget dispatches the escalated Antigravity effort and the Codex model step
+  const o = { caps: c, host: 't3' };
+  const a = chooseTarget({ model: 'Antigravity (gemini-4-neon/medium)', fallback: 'Claude (opus/high)' }, 1, o);
+  assert.equal(a.used, 'escalated'); assert.equal(a.target.model, 'gemini-4-neon'); assert.deepEqual(a.target.options, [{ id: 'thought_level', value: 'high' }]);
+  const b = chooseTarget({ model: 'Antigravity (gemini-4-carbon/high)', fallback: 'Claude (opus/high)' }, 1, o);
+  assert.equal(b.used, 'fallback'); assert.equal(b.chain[0].result, 'exhausted');
+  const x = chooseTarget({ model: 'Codex (gpt-6.2-sol/high)', fallback: 'Claude (opus/high)' }, 1, o);
+  assert.equal(x.used, 'escalated'); assert.equal(x.target.model, 'gpt-6.2-astra'); assert.deepEqual(x.target.options, [{ id: 'reasoningEffort', value: 'medium' }]);
+});
+
+test('S4: an Antigravity claude-* model is the Claude family, a gemini-* model the Gemini family', async () => {
+  const { familyOf } = await import('../tools/agents/skills/autonomous-engineering/scripts/dispatch.ts');
+  assert.equal(familyOf(parseModelRef('Antigravity (claude-opus-5-5/high)')), 'Claude');
+  assert.equal(familyOf(parseModelRef('Antigravity (gemini-4-neon/medium)')), 'Gemini');
+});
