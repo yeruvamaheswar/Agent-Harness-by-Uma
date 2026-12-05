@@ -46,7 +46,7 @@ test('install antigravity works for a release folder that has no antigravity exp
   assert.match(await readFile(gemini,'utf8'),/Harness release 1\.0\.0\./);
 });
 
-test('reinstall replaces the block in place and uninstall restores the original byte for byte',async()=>{
+test('reinstall replaces the block in place and uninstall returns the copy from before the last install',async()=>{
   const {root,home,gemini}=await fixture();
   await mkdir(join(home,'.gemini'));await writeFile(gemini,OWN);
   await install(root,'antigravity',home);
@@ -73,4 +73,12 @@ test('install antigravity creates GEMINI.md when it is missing and uninstall rem
   assert.match(await readFile(gemini,'utf8'),new RegExp(`^\\n${BEGIN}\\nHarness release 1\\.0\\.0\\.\\n`));
   await uninstall(root,'antigravity');
   await assert.rejects(readFile(gemini,'utf8'),/ENOENT/);
+});
+
+test('a user edit outside the block keeps antigravity verified',async()=>{
+  const {root,home,gemini}=await fixture();
+  await mkdir(join(home,'.gemini'));await writeFile(gemini,OWN);
+  await install(root,'antigravity',home);
+  await writeFile(gemini,(await readFile(gemini,'utf8'))+'\nA line the user added later.\n');
+  assert.ok((await verifyInstall(root,'antigravity')).configurationVerified,'only the managed block is owned');
 });
