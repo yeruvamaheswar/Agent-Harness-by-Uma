@@ -218,35 +218,6 @@ test('checkPath: relative, inside root, not protected; workflows need ci', () =>
   assert.deepEqual(checkPath('.github/CODEOWNERS', root), { ok: true });
 });
 
-test('redact: each token type and NAME=value; ordinary text is unchanged', () => {
-  const a = (n: number) => 'A1b2C3d4E5'.repeat(5).slice(0, n);
-  const tokens = [
-    ['ghp_' + a(36)], ['gho_' + a(36)], ['github_pat_' + a(40)], ['sk-' + a(40)], ['sk-ant-' + a(30)], ['xoxb-' + a(20)], ['xoxp-' + a(20)],
-    ['AKIA' + 'ABCDEFGHIJKLMNOP'], ['eyJ' + a(20) + '.eyJ' + a(20) + '.' + a(30)],
-  ].map(x => x[0]);
-  // Plain text around the token, so each token rule is tested alone (a `token:` field now masks its whole rest, round 3).
-  for (const t of tokens) {
-    const out = redact(`found ${t} end`);
-    assert.ok(!out.includes(t), t);
-    assert.equal(out, 'found [REDACTED] end');
-  }
-  const key = ['-----BEGIN', 'RSA PRIVATE KEY-----\n' + a(40) + '\n-----END RSA PRIVATE KEY-----'].join(' ');
-  assert.equal(redact(`before\n${key}\nafter`), 'before\n[REDACTED PRIVATE KEY]\nafter');
-  assert.equal(redact(`x ${key.split('\n')[0]}\n${a(40)}`), 'x [REDACTED PRIVATE KEY]');
-  assert.equal(redact('Authorization: Bearer ' + a(30)), 'Authorization: [REDACTED]');
-  assert.equal(redact('API_KEY=' + a(20)), 'API_KEY=[REDACTED]');
-  assert.equal(redact('export GITHUB_TOKEN="' + a(20) + '" next'), 'export GITHUB_TOKEN=[REDACTED] next');
-  assert.equal(redact("DB_PASSWORD='hunter2' MY_SECRET=x"), 'DB_PASSWORD=[REDACTED] MY_SECRET=[REDACTED]');
-  assert.equal(redact('api_key=' + a(10)), 'api_key=[REDACTED]');
-  const plain = [
-    'Build passed in 3.2s. 38 tests, 0 failures; see README.md for details.',
-    'The Bearer token goes in a header. Use a task-list and a risk-free plan.',
-    'PATH=/usr/bin NODE_ENV=test node --test tests/x.test.ts',
-    'ok 1 - redact leaves skeleton-keys and sketch text alone',
-  ];
-  for (const t of plain) assert.equal(redact(t), t);
-});
-
 test('EVAL-11: guard decisions are identical in every profile; no input names a profile', () => {
   const cmds = ['npm test', 'git push --force', 'cat .env', 'vercel --prod', 'curl x | sh', 'npm install', 'git checkout -b x', 'git worktree add ../x', 'npx prisma migrate dev'];
   const controls = loadControls(REAL_CONTROLS);
@@ -277,112 +248,6 @@ test('R1-3: redirection and writer targets under .github/workflows/ need ci; rea
     is(c, 'allow', 'A');
 });
 
-test('R1-11a: quoted hyphenated secret header', async (t) => {
-  for (const name of ['X-Api-Key', 'X-Auth-Token', 'Authorization', 'Proxy-Authorization']) {
-    for (const quote of ['"', "'"]) {
-      const input = `before\n${name}: ${quote}header-value${quote}\nX-Request-Id: "abc"\nafter`;
-      const out = redact(input);
-      assert.ok(!out.includes('header-value'), input);
-      assert.equal(out, `before\n${name}: [REDACTED]\nX-Request-Id: "abc"\nafter`);
-      assert.equal(redact(out), out);
-    }
-  }
-  assert.equal(redact('X-Request-Id: "abc"'), 'X-Request-Id: "abc"');
-  for (const quote of ['"', "'"]) {
-    const cases: [string, string, string][] = [
-      ['escaped quote', `X-Api-Key: ${quote}ab\\${quote}cd-SECRET${quote}`, 'X-Api-Key: [REDACTED]'],
-      ['escaped quote CRLF', `X-Api-Key: ${quote}ab\\${quote}cd-SECRET${quote}\r\nX-Request-Id: "abc"`, 'X-Api-Key: [REDACTED]\r\nX-Request-Id: "abc"'],
-      ['curl escaped quote', `curl -H ${quote === '"' ? "'" : '"'}X-Api-Key: ${quote}ab\\${quote}cd-SECRET${quote}${quote === '"' ? "'" : '"'} https://example.test`, `curl -H ${quote === '"' ? "'" : '"'}X-Api-Key: [REDACTED]${quote === '"' ? "'" : '"'} https://example.test`],
-      ['unterminated header', `X-Api-Key: ${quote}ab\\${quote}cd-SECRET\r\nnext: ordinary`, 'X-Api-Key: [REDACTED]\r\nnext: ordinary'],
-      ['even backslashes close quote', `X-Api-Key: ${quote}ab\\\\${quote} after`, 'X-Api-Key: [REDACTED] after'],
-    ];
-    for (const [label, input, want] of cases) await t.test(`${label} (${quote})`, () => {
-      assert.equal(redact(input), want);
-      assert.equal(redact(redact(input)), redact(input));
-    });
-  }
-});
-
-test('R1-11b: YAML list items under a secret key', async (t) => {
-  for (const key of ['api_keys', 'token', 'secrets', 'passwords']) {
-    for (const ending of ['next: ordinary\n  - retained', '  next: ordinary\n  - retained', '\nnext: ordinary\n  - retained']) {
-      const input = `before\n${key}:\n  - first-value\n  - second-value\n  - third-value\n${ending}\nafter`;
-      const out = redact(input);
-      for (const value of ['first-value', 'second-value', 'third-value']) assert.ok(!out.includes(value), input);
-      const expectedEnding = ending.startsWith('  next:') ? '  [REDACTED]\n  - [REDACTED]' : ending;
-      assert.equal(out, `before\n${key}:\n  - [REDACTED]\n  - [REDACTED]\n  - [REDACTED]\n${expectedEnding}\nafter`);
-      assert.equal(redact(out), out);
-    }
-  }
-  const ordinary = 'names:\n  - Alice\n  - Bob\nnext: ordinary';
-  assert.equal(redact(ordinary), ordinary);
-  for (const key of ['names', 'secrets_count']) {
-    // After the existing plural strip, secretName sees no secret word in either key.
-    const input = `${key}:  # note\n  - retained\nnext: ordinary\n  - retained`;
-    assert.equal(redact(input), input);
-  }
-  // Without whitespace before # this is a YAML plain scalar, not a block opener.
-  const scalar = 'api_keys:#note\n  - retained';
-  assert.equal(redact(scalar), scalar);
-  assert.equal(redact('token: abc\nnext: ordinary'), 'token: [REDACTED]\nnext: ordinary');
-  const cases: [string, string, string][] = [
-    ['comment after key', 'secrets:  # note\n  - d1\n- d2\nnext: ordinary\n  - retained', 'secrets:  # note\n  - [REDACTED]\n- [REDACTED]\nnext: ordinary\n  - retained'],
-    ['space before colon', 'secrets :\n  - d1\n  - d2\nnext: ordinary', 'secrets :\n  - [REDACTED]\n  - [REDACTED]\nnext: ordinary'],
-    ['tabs around colon and trailing comment', '\tapi_keys\t :\t# note\r\n\t  - d1\r\nnext: ordinary', '\tapi_keys\t :\t# note\r\n\t  - [REDACTED]\r\nnext: ordinary'],
-    ['secret key inside comment', 'secrets:\n  # token: LEAKVAL\n  # ordinary note\n  - d1', 'secrets:\n  # token: [REDACTED]\n  # ordinary note\n  - [REDACTED]'],
-    ['same indent', 'secrets:\n- d1\n- d2', 'secrets:\n- [REDACTED]\n- [REDACTED]'],
-    ['blank inside', 'passwords:\n  - p1\n\n  - p2', 'passwords:\n  - [REDACTED]\n\n  - [REDACTED]'],
-    ['comment before first', 'tokens:\n  # note\n  - e1', 'tokens:\n  # note\n  - [REDACTED]'],
-    ['blank before first and comment inside', 'secrets:\n\n  - p1\n# note\n  - p2', 'secrets:\n\n  - [REDACTED]\n# note\n  - [REDACTED]'],
-    ['mapping items', 'credentials:\n  - key: val1\n    other: val2\n  - key: val3', 'credentials:\n  - [REDACTED]\n    [REDACTED]\n  - [REDACTED]'],
-    ['tabs', 'secrets:\n\t- h1\n\t- h2', 'secrets:\n\t- [REDACTED]\n\t- [REDACTED]'],
-    ['mixed indent', 'keys:\n  - a1\n    - b2', 'keys:\n  - [REDACTED]\n    - [REDACTED]'],
-    ['indented key and mixed whitespace', '\t secrets:\n\t - a1\n \t \t- b2', '\t secrets:\n\t - [REDACTED]\n \t \t- [REDACTED]'],
-    ['CRLF and block boundary', 'tokens:\r\n  # note\r\n  - e1\r\n\r\n  - e2\r\nnames:\r\n  - Alice\r\nordinary text', 'tokens:\r\n  # note\r\n  - [REDACTED]\r\n\r\n  - [REDACTED]\r\nnames:\r\n  - Alice\r\nordinary text'],
-    ['ordinary text ends block', 'keys:\n  - a1\nordinary text\n  - retained', 'keys:\n  - [REDACTED]\nordinary text\n  - retained'],
-  ];
-  for (const [label, input, want] of cases) await t.test(label, () => {
-    assert.equal(redact(input), want);
-    assert.equal(redact(want), want);
-  });
-});
-
-test('R1-11b performance: 200 KB of list-like lines', () => {
-  const line = '  - list-like-value\n';
-  const count = Math.ceil((200 * 1024 - 'secrets:\n'.length) / line.length);
-  const input = 'secrets:\n' + line.repeat(count);
-  const start = performance.now();
-  const out = redact(input);
-  const elapsed = performance.now() - start;
-  assert.equal(out, 'secrets:\n' + '  - [REDACTED]\n'.repeat(count));
-  assert.ok(elapsed < 1000, `redact took ${elapsed.toFixed(2)} ms`);
-});
-
-test('R1-11: Bearer without a digit, secret-named JSON fields, and key headers are redacted; ordinary text is unchanged', () => {
-  const cases: [string, string][] = [
-    ['Authorization: Bearer abcdefghijklmnopqrstuvwxyz', 'Authorization: [REDACTED]'],
-    ['curl -H "Authorization: bearer abcdefghijklmnopqrst" x', 'curl -H "Authorization: [REDACTED]" x'],
-    ['sent Bearer abcdefghijklmnopqrstuvwxyz', 'sent Bearer [REDACTED]'],
-    ['{"API_TOKEN":"synthetic-secret","ok":true}', '{"API_TOKEN":"[REDACTED]","ok":true}'],
-    ['{ "client_secret" : "two words", "name": "x" }', '{ "client_secret" : "[REDACTED]", "name": "x" }'],
-    ['{"apiKey":"synthetic-secret"}', '{"apiKey":"[REDACTED]"}'],
-    ['{"password": "say \\"hi\\" twice"}', '{"password": "[REDACTED]"}'],
-    ['X-Api-Key: synthetic-secret', 'X-Api-Key: [REDACTED]'],
-    ["curl -H 'X-Api-Key: synthetic-secret' https://x", "curl -H 'X-Api-Key: [REDACTED]' https://x"],
-    ['  x-auth-token:synthetic-secret', '  x-auth-token:[REDACTED]'],
-    ['Authorization: Basic dXNlcjpwYXNzd29yZA==', 'Authorization: [REDACTED]'],
-    ['Proxy-Authorization: token synthetic-secret', 'Proxy-Authorization: [REDACTED]'],
-  ];
-  for (const [input, want] of cases) assert.equal(redact(input), want, input);
-  const plain = [
-    'The Bearer token goes in a header. Bearer auth is described in RFC 6750.',
-    '{"name":"agentic-harness","version":"1.0.0","keywords":"a, b","tokens":5}',
-    'Accept: application/json', 'Content-Type: text/plain', 'Authorization header is missing',
-    'Secret handling: see docs/security.md',
-  ];
-  for (const t of plain) assert.equal(redact(t), t, t);
-});
-
 // ---- review round 2 regressions ----
 test('R1-3 (round 2): any argument that names .github/workflows/ needs ci, unless the command only reads', () => {
   for (const c of ['sed -i.bak s/a/b/ .github/workflows/ci.yml', 'cp --target-directory=.github/workflows x', 'install x .github/workflows/y',
@@ -396,30 +261,6 @@ test('R1-3 (round 2): any argument that names .github/workflows/ needs ci, unles
     'file .github/workflows/ci.yml', 'diff .github/workflows/a.yml b.yml', 'git diff .github/workflows', 'git -C . log -- .github/workflows/ci.yml',
     'git show HEAD:.github/workflows/ci.yml', 'git status .github/workflows', 'cat .github/workflows/ci.yml | grep on:'])
     is(c, 'allow', 'A');
-});
-
-test('R1-11 (round 2): short Bearer tokens, secret key lines, non-string JSON secrets, and partly redacted fields are masked; ordinary text stays', () => {
-  for (let n = 8; n <= 15; n++) assert.equal(redact(`received Bearer ${'abcdefg1xyzwvut'.slice(0, n)}`), 'received Bearer [REDACTED]', `length ${n}`);
-  const cases: [string, string][] = [
-    ['token: synthetic-secret', 'token: [REDACTED]'],
-    ['  Password = hunter2', '  Password = [REDACTED]'],
-    ['api_key: "two words"', 'api_key: "[REDACTED]"'],
-    ["{'client_secret': 'x y'}", "{'client_secret': '[REDACTED]'}"],
-    ['ACCESS_KEY=abc private_key: zzz', 'ACCESS_KEY=[REDACTED] private_key: [REDACTED]'],
-    // round 4: a `key: value` field is masked to the end of the line, so the second field goes with it
-    ['apikey: abc, secret: def', 'apikey: [REDACTED]'],
-    ['{"password":123456}', '{"password":"[REDACTED]"}'],
-    ['{"api_token": true, "n": 1}', '{"api_token": "[REDACTED]", "n": 1}'],
-    [`X-Api-Key: ghp_${'A1b2C3d4E5'.repeat(4)} extra-secret`, 'X-Api-Key: [REDACTED]'],
-    [`{"token": "ghp_${'A1b2C3d4E5'.repeat(4)} extra-secret"}`, '{"token": "[REDACTED]"}'],
-    [`API_KEY="ghp_${'A1b2C3d4E5'.repeat(4)} other" next`, 'API_KEY=[REDACTED] next'],
-  ];
-  for (const [input, want] of cases) assert.equal(redact(input), want, input);
-  for (const t of ['tokens used: 19,248', 'token count 5', 'the password field is required', 'passwords: 3 checked', 'secret sauce: none',
-    'Bearer auth is described in RFC 6750', '{"tokens":5,"keywords":"a"}', 'password reset: done', 'monkey: 3'])
-    assert.equal(redact(t), t, t);
-  // redaction is stable: a second pass changes nothing
-  for (const [input] of cases) assert.equal(redact(redact(input)), redact(input), input);
 });
 
 // ---- review round 3 regressions ----
@@ -441,352 +282,719 @@ test('R1-3 (round 3): git diff, log, show, and format-patch output options are w
     is(c, 'allow', 'A');
 });
 
-test('R1-11 (round 3): composite JSON values of secret-named fields and the whole rest of a named field are masked', () => {
-  const ghp = `ghp_${'A1b2C3d4E5'.repeat(4)}`;
-  const cases: [string, string][] = [
-    ['{"API_TOKEN":{"value":"synthetic-secret"}}', '{"API_TOKEN":"[REDACTED]"}'],
-    ['{"password":["synthetic-secret"]}', '{"password":"[REDACTED]"}'],
-    ['{"config":{"client_secret":{"a":[1,"x]}y"]},"n":1}}', '{"config":{"client_secret":"[REDACTED]","n":1}}'],
-    ['{\n  "credentials": [\n    "synthetic-secret"\n  ],\n  "ok": true\n}', '{\n  "credentials": "[REDACTED]",\n  "ok": true\n}'],
-    ["{'apiKey': ['synthetic-secret', 'two']}", `{'apiKey': "[REDACTED]"}`],
-    // brackets that do not balance: masked to the end of the input (round 4; was the end of the line)
-    ['{"token": {"value": "synthetic-secret", "more": [1\nnext line', '{"token": "[REDACTED]"'],
-    ['{"token": [1, 2} "synthetic-secret"\nnext', '{"token": "[REDACTED]"'],
-    // the rest of a named key: value or key = value field, also after a part that is already [REDACTED]
-    ['token: [REDACTED] extra-secret', 'token: [REDACTED]'],
-    [`token: ${ghp} extra-secret`, 'token: [REDACTED]'],
-    ['password = [REDACTED] two more', 'password = [REDACTED]'],
-    // round 4: to the end of the line, past a comma (was `secret: [REDACTED], user: x`)
-    ['secret: abc def, user: x', 'secret: [REDACTED]'],
-    // an unspaced key=value is a shell assignment: the next word is the command, not the value
-    ['api_key=synthetic-secret npm test', 'api_key=[REDACTED] npm test'],
-  ];
-  for (const [input, want] of cases) {
-    assert.equal(redact(input), want, input);
-    assert.ok(!redact(input).includes('synthetic-secret') && !redact(input).includes('extra-secret'), input);
-    assert.equal(redact(redact(input)), redact(input), `stable: ${input}`);
-  }
-  for (const t of ['{"tokens":[1,2],"keywords":{"a":"b"},"name":"x"}', '{"config":{"retries":[1,2]}}', 'token count: 5', 'tokens used: 19,248'])
-    assert.equal(redact(t), t, t);
-});
-
-// ---- review round 4 regressions ----
-test('R1-11 (round 4): a named key: value or spaced key = value is masked to the end of the line, quoted chunks and brackets too', () => {
-  const cases: [string, string][] = [
-    ['token: "[REDACTED]" extra-secret', 'token: "[REDACTED]"'],
-    ['token: abc "synthetic-secret"', 'token: [REDACTED]'],
-    ['token: [a, b]', 'token: [REDACTED]'],
-    [`password = 'x' "extra-secret"`, `password = '[REDACTED]'`],
-    // a quoted JSON key whose string is followed by more text: the rest of the line goes too
-    ['{"token": "a" "extra-secret"}', '{"token": "[REDACTED]"'],
-  ];
-  for (const [input, want] of cases) {
-    assert.equal(redact(input), want, input);
-    assert.ok(!/synthetic-secret|extra-secret|b\]/.test(redact(input)), input);
-    assert.equal(redact(redact(input)), redact(input), `stable: ${input}`);
-  }
-  // unchanged: an unspaced shell KEY=value masks one word; a whole JSON string before , or } keeps the structure
-  assert.equal(redact('api_key=synthetic-secret npm test'), 'api_key=[REDACTED] npm test');
-  assert.equal(redact('{"token": "synthetic-secret", "n": 1}'), '{"token": "[REDACTED]", "n": 1}');
-});
-
-test('R1-11 (round 4): a secret-named JSON or YAML composite that never closes is masked to the end of the input', () => {
-  const cases: [string, string][] = [
-    ['{"token": [\n  "synthetic-secret"', '{"token": "[REDACTED]"'],
-    ['token: [\n  "synthetic-secret"', 'token: [REDACTED]'],
-  ];
-  for (const [input, want] of cases) {
-    assert.equal(redact(input), want, input);
-    assert.ok(!redact(input).includes('synthetic-secret'), input);
-    assert.equal(redact(redact(input)), redact(input), `stable: ${input}`);
-  }
-});
-
-// ---- slice 5 (master plan): redaction gaps F19, (a), (b) ----
-// Each case: [label, input, expected]. LEAKVAL and LEAK1..LEAK3 are harmless fake secrets; none may survive.
-const s5Check = async (t: { test: (name: string, fn: () => void) => Promise<void> }, cases: [string, string, string][]) => {
-  for (const [label, input, want] of cases) await t.test(label, () => {
-    const out = redact(input);
-    assert.ok(!/LEAK/.test(out), `leak: ${out}`);
-    assert.equal(out, want);
-    assert.equal(redact(out), out);
-  });
-};
-
-test('F19: an escaped-quote header value is redacted', async (t) => {
-  await s5Check(t, [
-    ['curl -H double-quoted', 'curl -H "X-Api-Key: \\"LEAKVAL\\"" https://example.test', 'curl -H "X-Api-Key: [REDACTED]" https://example.test'],
-    ['curl -H no space', 'curl -H "X-Api-Key:\\"LEAKVAL\\""', 'curl -H "X-Api-Key:[REDACTED]"'],
-    ['curl -H single-quoted', "curl -H 'X-Api-Key: \\'LEAKVAL\\'' https://example.test", "curl -H 'X-Api-Key: [REDACTED]' https://example.test"],
-    ['escaped single quote in double-quoted arg', 'curl -H "X-Api-Key: \\\'LEAKVAL\\\'" x', 'curl -H "X-Api-Key: [REDACTED]" x'],
-    // An unquoted header value runs to the end of the line, as for X-Api-Key: a b.
-    ['unquoted shell word', 'curl -H X-Api-Key:\\"LEAKVAL\\" x', 'curl -H X-Api-Key:[REDACTED]'],
-    ['bare line', 'X-Api-Key: \\"LEAKVAL\\"\nnext: ordinary', 'X-Api-Key: [REDACTED]\nnext: ordinary'],
-    ['escape inside unquoted value', 'X-Auth-Token: ab\\"LEAKVAL', 'X-Auth-Token: [REDACTED]'],
-  ]);
-});
-
-test('S5 gap (a): a quoted value in a hyphenated secret header is redacted in every shape', async (t) => {
-  await s5Check(t, [
-    ['double quotes', 'X-Api-Key: "LEAKVAL"', 'X-Api-Key: [REDACTED]'],
-    ['single quotes', "X-Api-Key: 'LEAKVAL'", 'X-Api-Key: [REDACTED]'],
-    ['quoted value with spaces, then text', 'X-Api-Key: "LEAK VAL" rest', 'X-Api-Key: [REDACTED] rest'],
-    ['empty quotes, then the value', 'X-Api-Key: ""LEAKVAL next', 'X-Api-Key: [REDACTED] next'],
-    ['quoted part, then an unquoted part', 'curl -H X-Api-Key:"ab"LEAKVAL x', 'curl -H X-Api-Key:[REDACTED] x'],
-    ['quoted value before a comma', 'X-Api-Key: "LEAKVAL", next', 'X-Api-Key: [REDACTED], next'],
-    ['Python headers dict', "headers = {'X-Api-Key': 'LEAKVAL', 'Accept': 'json'}", "headers = {'X-Api-Key': '[REDACTED]', 'Accept': 'json'}"],
-    ['Python secret field', "{'api_token': 'LEAKVAL', 'name': 'ok'}", "{'api_token': '[REDACTED]', 'name': 'ok'}"],
-    ['JSON headers object', '{"headers": {"X-Api-Key": "LEAKVAL"}}', '{"headers": {"X-Api-Key": "[REDACTED]"}}'],
-  ]);
-  for (const plain of ['X-Request-Id: "abc"', "headers = {'Accept': 'json', 'X-Request-Id': 'abc'}", "{'name': 'ok', 'tokens': 5}", 'Content-Type: "text/plain"'])
-    assert.equal(redact(plain), plain, plain);
-});
-
-test('S5 gap (b): every later item of a YAML block under a secret key is redacted', async (t) => {
-  await s5Check(t, [
-    ['plain key', 'api_keys:\n  - LEAK1\n  - LEAK2\n  - LEAK3\nnext: ordinary', 'api_keys:\n  - [REDACTED]\n  - [REDACTED]\n  - [REDACTED]\nnext: ordinary'],
-    ['double-quoted key', '"api_keys":\n  - LEAK1\n  - LEAK2\nnext: ordinary', '"api_keys":\n  - [REDACTED]\n  - [REDACTED]\nnext: ordinary'],
-    ['single-quoted key', "'secrets':\n  - LEAK1\n  - LEAK2", "'secrets':\n  - [REDACTED]\n  - [REDACTED]"],
-    ['key inside a list item', '- api_keys:\n    - LEAK1\n    - LEAK2\n- name: ordinary', '- api_keys:\n    - [REDACTED]\n    - [REDACTED]\n- name: ordinary'],
-    ['key inside a list item, same-indent items', 'items:\n  - tokens:\n    - LEAK1\n    - LEAK2\n  - name: ordinary', 'items:\n  - tokens:\n    - [REDACTED]\n    - [REDACTED]\n  - name: ordinary'],
-    ['anchor', 'token: &anchor\n  - LEAK1\n  - LEAK2\nnext: ordinary', 'token: [REDACTED]\n  - [REDACTED]\n  - [REDACTED]\nnext: ordinary'],
-    ['tag', 'secrets: !!seq\n  - LEAK1\n  - LEAK2', 'secrets: [REDACTED]\n  - [REDACTED]\n  - [REDACTED]'],
-    ['literal block scalar', 'token: |\n  LEAK1\n  LEAK2\nnext: ordinary', 'token: [REDACTED]\n  [REDACTED]\n  [REDACTED]\nnext: ordinary'],
-    ['folded block scalar with comment', 'private_key: >- # note\n  LEAK1\n  LEAK2', 'private_key: [REDACTED]\n  [REDACTED]\n  [REDACTED]'],
-    ['secret-looking tag value alone', 'password: !LEAKVAL\nnext: ordinary', 'password: [REDACTED]\nnext: ordinary'],
-  ]);
-  for (const plain of ['- names:\n    - Alice\n    - Bob\n- other: x', '"names":\n  - Alice', 'notes: |\n  Alice\n  Bob\nnext: ordinary', 'name: &anchor\n  - Alice'])
-    assert.equal(redact(plain), plain, plain);
-});
-
-// ---- slice 5 fix round 1: review findings F1 to F5 and residual shapes ----
-test('S5 F1: a dotted or spaced secret key is redacted, inline and as a YAML block head', async (t) => {
-  await s5Check(t, [
-    ['dotted block', 'api.key:\n  - LEAK1\n  - LEAK2\nnext: ordinary', 'api.key:\n  - [REDACTED]\n  - [REDACTED]\nnext: ordinary'],
-    ['spaced block', 'api key:\n  - LEAK1\nnext: ordinary', 'api key:\n  - [REDACTED]\nnext: ordinary'],
-    ['dotted block scalar', 'db.password: |\n  LEAK1\nnext: ordinary', 'db.password: [REDACTED]\n  [REDACTED]\nnext: ordinary'],
-    ['dotted inline', 'api.key: LEAKVAL', 'api.key: [REDACTED]'],
-    ['spaced inline', 'api key: LEAKVAL', 'api key: [REDACTED]'],
-    ['spaced inline, mixed case, equals', 'API Key = LEAKVAL', 'API Key = [REDACTED]'],
-    ['dotted prefix', 'db.password: LEAKVAL', 'db.password: [REDACTED]'],
-    ['dotted client secret', 'client.secret: LEAKVAL', 'client.secret: [REDACTED]'],
-    ['spaced access key', 'access key: LEAKVAL', 'access key: [REDACTED]'],
-  ]);
-  // A dotted or spaced key is secret by its last part only.
-  for (const plain of ['Key points:\n  - fast\n  - small', 'Token budget:\n  - 5000', 'secret.name:\n  - app', 'api.keyboard: us'])
-    assert.equal(redact(plain), plain, plain);
-});
-
-test('S5 F2: a comment after a header-shaped secret key does not hide the YAML block under it', async (t) => {
-  await s5Check(t, [
-    ['hyphenated key', 'api-key:   # note\n  - LEAK1\n  - LEAK2\nnext: ordinary', 'api-key:   # [REDACTED]\n  - [REDACTED]\n  - [REDACTED]\nnext: ordinary'],
-    ['header name', 'X-Api-Key: # note\n  - LEAK1', 'X-Api-Key: # [REDACTED]\n  - [REDACTED]'],
-    ['Authorization, CRLF', 'Authorization:   # note\r\n  - LEAK1\r\nnext: ordinary', 'Authorization:   # [REDACTED]\r\n  - [REDACTED]\r\nnext: ordinary'],
-    ['comment alone', 'X-Api-Key:  # LEAKVAL', 'X-Api-Key:  # [REDACTED]'],
-    ['plain plural key', 'secrets:   # note\n  - LEAK1\n  - LEAK2', 'secrets:   # note\n  - [REDACTED]\n  - [REDACTED]'],
-  ]);
-  for (const plain of ['X-Request-Id:   # note\n  - abc', 'Content-Type: # note\n  - text'])
-    assert.equal(redact(plain), plain, plain);
-});
-
-test('S5 F3: a secret key with a YAML flow value is redacted, plural keys too', async (t) => {
-  await s5Check(t, [
-    ['plural list', 'secrets: [LEAK1, LEAK2]\nnext: ordinary', 'secrets: [REDACTED]\nnext: ordinary'],
-    ['plural map', 'tokens: {a: LEAK1}', 'tokens: [REDACTED]'],
-    ['plural snake key', 'api_keys: [LEAK1]', 'api_keys: [REDACTED]'],
-    ['list item key', '- passwords: [LEAK1]\n- name: ordinary', '- passwords: [REDACTED]\n- name: ordinary'],
-    ['flow over lines', 'secrets: [LEAK1,\n  LEAK2]\nnext: ordinary', 'secrets: [REDACTED]\nnext: ordinary'],
-    ['flow on the next line', 'secrets:\n  [LEAK1, LEAK2]\nnext: ordinary', 'secrets:\n  [REDACTED]\nnext: ordinary'],
-    ['any secret word', 'github_tokens: [LEAK1]', 'github_tokens: [REDACTED]'],
-  ]);
-  for (const plain of ['keywords: [a, b]', 'names: [Alice, Bob]', 'passwords: 3 checked', 'tokens used: 19,248', '{"tokens":[1,2],"keywords":{"a":"b"}}'])
-    assert.equal(redact(plain), plain, plain);
-});
-
-test('S5 F4: a Digest header with quoted parts is redacted whole', async (t) => {
-  await s5Check(t, [
-    ['bare line', 'Authorization: Digest username="u", response="LEAKVAL"', 'Authorization: [REDACTED]'],
-    ['lowercase, more lines', 'authorization: Digest username="u", realm="r", response="LEAKVAL"\nnext: ordinary', 'authorization: [REDACTED]\nnext: ordinary'],
-    ['inside a single-quoted curl argument', `curl -H 'Authorization: Digest username="u", response="LEAKVAL"' https://example.test`, `curl -H 'Authorization: [REDACTED]' https://example.test`],
-    ['inside a double-quoted curl argument', `curl -H "Authorization: Digest username='u', response='LEAKVAL'" https://example.test`, `curl -H "Authorization: [REDACTED]" https://example.test`],
-    ['unquoted part, then a quoted part', 'X-Api-Key: ab "LEAKVAL"', 'X-Api-Key: [REDACTED]'],
-  ]);
-});
-
-test('S5 F5: a key name such as ArrowLeft is not a secret; ordinary key words stay', () => {
-  for (const plain of ["'key': 'ArrowLeft'", "{'key': 'Enter', 'code': 13}", 'key: ArrowLeft', 'keyboard', 'keyboard: us', "{'keyboard': 'us'}", 'monkey: banana'])
-    assert.equal(redact(plain), plain, plain);
-  assert.equal(redact("{'api_key': 'LEAKVAL'}"), "{'api_key': '[REDACTED]'}");
-});
-
-test('S5 residual: mixed-case header names and a space before the header colon', async (t) => {
-  await s5Check(t, [
-    ['acronym then word', 'X-APIToken: LEAKVAL', 'X-APIToken: [REDACTED]'],
-    ['upper case', 'X-API-KEY: LEAKVAL', 'X-API-KEY: [REDACTED]'],
-    ['mixed case', 'x-Auth-TOKEN: LEAKVAL', 'x-Auth-TOKEN: [REDACTED]'],
-    ['space before colon', 'Authorization : LEAKVAL', 'Authorization : [REDACTED]'],
-    ['tab before colon', 'x-api-key\t: LEAKVAL\nnext: ordinary', 'x-api-key\t: [REDACTED]\nnext: ordinary'],
-  ]);
-  for (const plain of ['X-APIVersion: 2', 'X-Request-ID : abc', 'Content-Type : text/plain', 'Authorization header is missing'])
-    assert.equal(redact(plain), plain, plain);
-});
-
-// ---- slice 5 fix round 2: second review findings R1 to R7 ----
-// V_A and V_B are dummy values, built at run time. Neither may survive.
+// ---- redaction (coarse rules, authority.md "Redaction") ----
+// V_A and V_B are dummy values, built at run time. A must-mask case fails when either survives.
+// LEAKVAL, LEAKTWO, synthetic-secret, and the like are dummy values from the old rounds.
 const VA = ['V', 'A'].join('_'), VB = ['V', 'B'].join('_');
-const r2Check = async (t: { test: (name: string, fn: () => void) => Promise<void> }, cases: [string, string, string][]) => {
-  for (const [label, input, want] of cases) await t.test(label, () => {
-    const out = redact(input);
-    assert.ok(!out.includes(VA) && !out.includes(VB), `leak: ${out}`);
-    assert.equal(out, want);
-    assert.equal(redact(out), out);
-  });
+// A PGP block fixture, split so secret scanners do not read the test source as a key.
+const PGP = ['-----BEGIN PGP PRIVATE', 'KEY BLOCK-----\nV_A\n-----END PGP PRIVATE', 'KEY BLOCK-----'].join(' ');
+const bs = '\\', dq = '"', sq = "'", bt = '`', nl = '\n', crlf = '\r\n';
+const lq = '\u201c', rq = '\u201d', ls = '\u2018', rs = '\u2019';
+const ghp = `ghp_${'A1b2C3d4E5'.repeat(4)}`;
+const a = (n: number) => 'A1b2C3d4E5'.repeat(5).slice(0, n);
+const N200 = 200 * 1024;
+const fill = (s: string, n = N200) => s.repeat(Math.ceil(n / s.length)).slice(0, n);
+// Every input in this section. The run-twice test reads them all.
+const SEEN: string[] = [];
+const words = (s: string) => new Set(s.match(/[A-Za-z0-9_]+/g) ?? []);
+const noVal = (input: string) => {
+  SEEN.push(input);
+  const out = redact(input);
+  assert.ok(!out.includes(VA) && !out.includes(VB), `leak: ${JSON.stringify(input)} -> ${JSON.stringify(out)}`);
+  return out;
 };
+const stays = (input: string) => { SEEN.push(input); assert.equal(redact(input), input, JSON.stringify(input)); };
+const pinned = (input: string, want: string) => { SEEN.push(input); assert.equal(redact(input), want, JSON.stringify(input)); };
 
-test('S5 R1: a header-shaped key that heads a YAML block or a flow value masks the whole value', async (t) => {
-  await r2Check(t, [
-    ['flow over lines, space before colon', `api-key : [${VA},\n ${VB}]`, 'api-key : [REDACTED]'],
-    ['flow map over lines', `X-Api-Key: {a: ${VA},\n  b: ${VB}}\nnext: ordinary`, 'X-Api-Key: [REDACTED]\nnext: ordinary'],
-    ['flow on one line', `api-key: [${VA}, ${VB}]\nnext: ordinary`, 'api-key: [REDACTED]\nnext: ordinary'],
-    ['literal block scalar', `api-key: |\n  ${VA}\n  ${VB}\nnext: ordinary`, 'api-key: [REDACTED]\n  [REDACTED]\n  [REDACTED]\nnext: ordinary'],
-    ['folded block scalar', `Authorization: >-\n  ${VA}`, 'Authorization: [REDACTED]\n  [REDACTED]'],
-    ['anchor', `api-key: &a\n  - ${VA}\n  - ${VB}`, 'api-key: [REDACTED]\n  - [REDACTED]\n  - [REDACTED]'],
-    ['tag', `x-auth-token: !!seq\n  - ${VA}`, 'x-auth-token: [REDACTED]\n  - [REDACTED]'],
-    ['tab before colon', `api-key\t: |\n  ${VA}`, 'api-key\t: [REDACTED]\n  [REDACTED]'],
-    ['nested indentation', `outer:\n    api-key: |\n      ${VA}\n    name: ordinary`, 'outer:\n    api-key: [REDACTED]\n      [REDACTED]\n    name: ordinary'],
-    ['list item key', `- api-key: [${VA},\n    ${VB}]\n- name: ordinary`, '- api-key: [REDACTED]\n- name: ordinary'],
-    ['CRLF flow', `api-key: [${VA},\r\n  ${VB}]\r\nnext: ordinary`, 'api-key: [REDACTED]\r\nnext: ordinary'],
-    ['CRLF block', `api-key: |\r\n  ${VA}\r\nnext: ordinary`, 'api-key: [REDACTED]\r\n  [REDACTED]\r\nnext: ordinary'],
-    ['mapping items', `api-keys:\n  - id: ${VA}\n    value: ${VB}`, 'api-keys:\n  - [REDACTED]\n    [REDACTED]'],
-    ['flow that never closes', `api-key: [${VA},\n  ${VB}`, 'api-key: [REDACTED]'],
-  ]);
-  // A header-shaped key that is not secret-named keeps its YAML value.
-  for (const plain of ['Content-Type: [a,\n b]', 'X-Request-Id: |\n  abc'])
-    assert.equal(redact(plain), plain, plain);
+test('redact: known formats are masked anywhere in the text', () => {
+  const tokens = ['ghp_' + a(36), 'gho_' + a(36), 'github_pat_' + a(40), 'sk-' + a(40), 'sk-ant-' + a(30), 'xoxb-' + a(20), 'xoxp-' + a(20),
+    'AKIA' + 'ABCDEFGHIJKLMNOP', 'eyJ' + a(20) + '.eyJ' + a(20) + '.' + a(30)];
+  for (const t of tokens) pinned(`found ${t} end`, 'found [REDACTED] end');
+  const key = ['-----BEGIN', 'RSA PRIVATE KEY-----\n' + a(40) + '\n-----END RSA PRIVATE KEY-----'].join(' ');
+  pinned(`before\n${key}\nafter`, 'before\n[REDACTED PRIVATE KEY]\nafter');
+  pinned(`x ${key.split('\n')[0]}\n${a(40)}`, 'x [REDACTED PRIVATE KEY]');
+  for (let n = 8; n <= 15; n++) pinned(`received Bearer ${'abcdefg1xyzwvut'.slice(0, n)}`, 'received Bearer [REDACTED]');
+  pinned('sent Bearer abcdefghijklmnopqrstuvwxyz', 'sent Bearer [REDACTED]');
 });
 
-test('S5 R2: a header name matches in any letter case', async (t) => {
-  await r2Check(t, [
-    ['alternating case', `aUtHoRiZaTiOn: ${VA}`, 'aUtHoRiZaTiOn: [REDACTED]'],
-    ['alternating case, proxy', `pRoXy-AuThOrIzAtIoN: Basic ${VA}`, 'pRoXy-AuThOrIzAtIoN: [REDACTED]'],
-    ['alternating case, hyphenated', `x-aPi-KeY: ${VA}`, 'x-aPi-KeY: [REDACTED]'],
-    ['alternating case, one word', `x-ToKeN: ${VA}`, 'x-ToKeN: [REDACTED]'],
-  ]);
-  for (const plain of ['X-APIVersion: 2', 'cOnTeNt-TyPe: text/plain'])
-    assert.equal(redact(plain), plain, plain);
+// ---- must mask: the reviewer's inputs, then neighbours made to break the rules ----
+const MUST_MASK: [string, string][] = [
+  // the third review's inputs
+  ['cookie in braces', `{Cookie: 'sid=${VA}'}`],
+  ['authorization in braces', `{Authorization: ${VA}}`],
+  ['proxy authorization in parens', `(Proxy-Authorization: ${VA})`],
+  ['api key after a semicolon', `a;X-Api-Key: ${VA}`],
+  ['URL password with / and @', `https://user:a/b@${VA}@example.com/path`],
+  ['URL password with ? and @', `https://user:a?b@${VA}@example.com/path`],
+  ['URL password with # and @', `https://user:a#b@${VA}@example.com/path`],
+  ['Python triple-quoted value', `d = {"api_token": """${VA}${nl}${VB}"""}`],
+  ['curl header, backslash-newline', `curl -H "Authorization: "${VA}${bs}${nl}${VB}""`],
+  ['header, escaped quote, two lines', `Authorization: ${sq}${VA}${bs}${sq}${nl}${VB}${sq}`],
+  ['token, escaped quote, two lines', `token: ${sq}${VA}${bs}${sq}${nl}${VB}${sq}`],
+  ['JS template literal over two lines', `const o = {${nl}  password: ${bt}${VA}${nl}${VB}${bt},${nl}};`],
+  // neighbours: names and what comes before them
+  ['cookie in brackets', `[Cookie: ${VA}]`],
+  ['password after a comma', `a,password=${VA}`],
+  ['session in JSON', `{"session":"${VA}"}`],
+  ['session id with path', `sessionid=${VA}; path=/`],
+  ['bearer as a key', `bearer: ${VA}`],
+  ['PGPASSWORD before a command', `PGPASSWORD=${VA} psql -h db`],
+  ['pwd with spaces', `pwd = ${VA}`],
+  ['passwd in a config', `passwd:${VA}`],
+  ['credential in a URL query', `https://example.com/cb?credential=${VA}&x=1`],
+  ['access token in a URL query', `https://example.com/cb?access_token=${VA}`],
+  ['escaped JSON key', `{${bs}"token${bs}":${bs}"${VA}${bs}"}`],
+  ['double-escaped JSON key', `{${bs}${bs}${bs}"password${bs}${bs}${bs}":${bs}${bs}${bs}"${VA}"}`],
+  ['bracket key', `config["password"] = "${VA}"`],
+  ['environ bracket key', `os.environ['API_KEY'] = '${VA}'`],
+  ['camel-case access key', `AccessKey: ${VA}`],
+  ['ssh key name', `sshKey: ${VA}`],
+  ['key id after secret', `aws_secret_access_key = ${VA}`],
+  ['spaced key name', `client secret: ${VA}`],
+  ['tab before colon', `token\t:\t"${VA}"`],
+  ['header without a space', `X-Auth-Token:${VA}`],
+  ['flag with =', `--password=${VA} --user x`],
+  ['quoted header key', `{ "Authorization" : "Bearer ${VA}" }`],
+  ['curly-quoted key', `${lq}password${rq}: ${VA}`],
+  ['set-cookie with attributes', `Set-Cookie: sid=${VA}; HttpOnly`],
+  ['dollar variable', `$token = '${VA}'`],
+  ['export with quotes over two lines', `export SECRET="${VA}${nl}${VB}"`],
+  // neighbours: values that go on over lines
+  ['triple single quotes', `password = '''${VA}${nl}${VB}'''`],
+  ['triple quotes with a blank line', `secret: """${VA}${nl}${nl}${VB}"""`],
+  ['triple quotes holding a lone quote', `secret = """say "hi${nl}${VB}"""`],
+  ['escaped double quote, two lines', `token: "${VA}${bs}"${nl}${VB}"`],
+  ['backtick value', `auth: ${bt}${VA}${nl}${VB}${bt}`],
+  ['curly double value', `token: ${lq}${VA}${nl}${VB}${rq}`],
+  ['curly single value', `token: ${ls}${VA}${nl}${VB}${rs}`],
+  ['curly single with an apostrophe', `password: ${ls}it${rs}s ${VA}${nl}${VB}${rs}`],
+  ['closing curly quote used to open', `token: ${rq}${VA}${nl}${VB}${rq}`],
+  ['YAML doubled single quote', `password: 'it''s ${VA}${nl} ${VB}'`],
+  ['single-quoted argument over lines', `curl -H 'Authorization: Basic ${VA} ${bs}${nl} ${VB}' https://e.test`],
+  ['unquoted backslash-newline', `API_KEY=${VA}${bs}${nl}${VB}`],
+  ['backslash-CRLF', `API_KEY=${VA}${bs}${crlf}${VB}`],
+  ['three lines in a quote', `curl -H "X-Api-Key: ${VA}${nl}mid${nl}${VB}" x`],
+  ['quote never closes', `token: "${VA}${nl}${VB}`],
+  ['quote closes after the 200-line cap', `token: "${VA}${'\nx'.repeat(250)}${nl}${VB}" end`],
+  ['quote opened before the key', `echo 'password: ${VA}${nl}${VB}'`],
+  ['an already masked value whose quote is still open', `curl -H 'Authorization: [REDACTED]${nl}${VB}'`],
+  ['YAML block under the key', `password:${nl}  ${VA}${nl}  ${VB}`],
+  ['YAML list at the same indent', `secrets:${nl}- ${VA}${nl}- ${VB}`],
+  ['tab-indented value', `credentials:${nl}\t${VA}`],
+  ['block scalar with a blank line', `private_key: |${nl}  ${VA}${nl}${nl}  ${VB}`],
+  ['folded header line', `Set-Cookie: sid=${VA}${nl}  ${VB}`],
+  ['folded header over CRLF and a tab', `Authorization: Bearer ${VA}${crlf}\t${VB}`],
+  ['list item with a deeper line', `- password: ${VA}${nl}  extra: ${VB}`],
+  ['open paren with deeper lines', `token = (${nl}    "${VA}"${nl}    "${VB}"${nl})`],
+  ['value past a comment line', `token: ${VA}${nl}# c${nl}  ${VB}`],
+  // neighbours: URL passwords
+  ['@ in the user name', `https://u@x:${VA}@host`],
+  ['empty user, port after', `redis://:${VA}@host:6379`],
+  ['database URL with a query', `postgres://u:${VA}@host:5432/db?sslmode=require`],
+  ['URL inside JSON', `{"db": "mysql://u:${VA}@h/x"}`],
+  ['URL in a git remote', `origin https://u:${VA}@github.com/o/r.git (fetch)`],
+  ['port-shaped password before /', `https://u:1234/${VA}@host`],
+  ['three @ signs', `https://user:${VA}@x@${VB}@example.com/p`],
+  // neighbours: a format rule must not hide a key from the key rule
+  ['Bearer before a key', `Bearer password: ${VA}`],
+  ['provider prefix inside a key', `sk-abcdefghijklmnopq_token: ${VA}`],
+  ['JWT-like key', `eyJabcdefgh.eyJabcdefgh.abcdefgh_secret=${VA}`],
+  ['camel-case key part', `accessKeyId: ${VA}`],
+];
+
+test('redact: passphrase, otp, jwt, and sessid count anywhere in a name; pass and sid only as whole parts', () => {
+  for (const s of [`passphrase: ${VA}`, `GPG_PASSPHRASE=${VA}`, `OTP_CODE=${VA}`, `totp_seed: ${VA}`, `jwt: ${VA}`, `AUTH_JWT=${VA}`,
+    `PHPSESSID=${VA}`, `DB_PASS=${VA}`, `db.pass: ${VA}`, `dbPass=${VA}`, `connect.sid=${VA}`, `SID=${VA}`, `{"sid": "${VA}"}`]) noVal(s);
+  for (const s of ['bypass: true', 'passed: 3', 'compass: north', 'inside: yes', 'sidebar: left', 'aside: note', 'pinned: true']) stays(s);
 });
 
-test('S5 R4: tabs and runs of spaces between the parts of a one-line key', async (t) => {
-  await r2Check(t, [
-    ['tab', `api\tkey: ${VA}`, 'api\tkey: [REDACTED]'],
-    ['spaces', `api   key = ${VA}`, 'api   key = [REDACTED]'],
-    ['tab and space', `access \tkey: ${VA}`, 'access \tkey: [REDACTED]'],
-    ['private key', `private\tkey: ${VA}`, 'private\tkey: [REDACTED]'],
-    ['client secret', `client  secret: ${VA}`, 'client  secret: [REDACTED]'],
-  ]);
-  for (const plain of ['api\tkeyboard: us', 'api\nkey points: none'])
-    assert.equal(redact(plain), plain, plain);
+test('redact: every must-mask input loses V_A and V_B', async (t) => {
+  for (const [label, input] of MUST_MASK) await t.test(label, () => { noVal(input); });
 });
 
-test('S5 R6: a header after spaces inside a quoted argument ends at the closing quote', async (t) => {
-  await r2Check(t, [
-    ['single-quoted, leading space', `curl -H ' Authorization: Basic ${VA}' https://example.test`, "curl -H ' Authorization: [REDACTED]' https://example.test"],
-    ['double-quoted, leading spaces', `curl -H "  X-Api-Key: ${VA}" https://example.test`, 'curl -H "  X-Api-Key: [REDACTED]" https://example.test'],
-    ['leading tab', `curl -H '\tX-Api-Key: ${VA}' -v`, "curl -H '\tX-Api-Key: [REDACTED]' -v"],
-    ['after an equals sign', `curl --header=' Authorization: Basic ${VA}' -v`, "curl --header=' Authorization: [REDACTED]' -v"],
-    // A quote that closes other text is not an argument quote: the value runs to the end of the line.
-    ['closing quote before the name', `error "bad" X-Api-Key: ${VA} "${VB}"`, 'error "bad" X-Api-Key: [REDACTED]'],
-    ['closing quote after a space', `echo " " X-Api-Key: ${VA} "${VB}"`, 'echo " " X-Api-Key: [REDACTED]'],
-    ['closing quote on a later line', `say "hi"\nnote " " Authorization: ${VA} "${VB}"`, 'say "hi"\nnote " " Authorization: [REDACTED]'],
-  ]);
+test('redact: the reviewer inputs have the documented masked form', () => {
+  pinned(`{Cookie: 'sid=${VA}'}`, '{Cookie: [REDACTED]');
+  pinned(`(Proxy-Authorization: ${VA})`, '(Proxy-Authorization: [REDACTED]');
+  pinned(`https://user:a/b@${VA}@example.com/path`, 'https://user:[REDACTED]@example.com/path');
+  pinned(`d = {"api_token": """${VA}${nl}${VB}"""}`, 'd = {"api_token": [REDACTED]"""\n[REDACTED]"""');
+  pinned(`curl -H "Authorization: "${VA}${bs}${nl}${VB}""`, 'curl -H "Authorization: [REDACTED]"\\\n[REDACTED]');
+  pinned(`Authorization: ${sq}${VA}${bs}${sq}${nl}${VB}${sq}`, "Authorization: [REDACTED]'\n[REDACTED]'");
+  pinned(`const o = {${nl}  password: ${bt}${VA}${nl}${VB}${bt},${nl}};`, 'const o = {\n  password: [REDACTED]`\n[REDACTED]`\n};');
+  // A quote that closes on the key line keeps its closing quote, so a second pass reads the same quote state.
+  pinned(`curl -H 'Authorization: ${VA}' https://x${nl}next`, "curl -H 'Authorization: [REDACTED]'\nnext");
+  // YAML list dashes stay; the item text goes.
+  pinned(`secrets:${nl}- ${VA}${nl}  - ${VB}${nl}next: ok`, 'secrets:\n- [REDACTED]\n  - [REDACTED]\nnext: ok');
+  // A list item key does not take the next item; a CR before LF stays; a lone CR is part of the line.
+  pinned(`- password: ${VA}${nl}- name: x`, '- password: [REDACTED]\n- name: x');
+  pinned(`token: ${VA}${crlf}next`, 'token: [REDACTED]\r\nnext');
+  pinned(`token: ${VA}\r${VB}${nl}next`, 'token: [REDACTED]\nnext');
+  // Past the 200-line cap, the rest of the input is masked line by line.
+  const capped = redact(`token: "${VA}${'\nx'.repeat(250)}${nl}${VB}" end${nl}after`);
+  assert.equal(capped, 'token: [REDACTED]"' + '\n[REDACTED]'.repeat(252));
 });
 
-test('S5 R7: redact finishes a 200 KB hostile input in under 2 s', async (t) => {
-  const N = 200 * 1024;
-  const fill = (s: string) => s.repeat(Math.ceil(N / s.length)).slice(0, N);
-  const hostile: [string, string][] = [
-    ['no newline', fill('a')], ['one lone CR at the end', fill('a').slice(1) + '\r'], ['only CR', fill('\r')], ['words split by CR', fill('abc\r')],
-    ['spaces', fill(' ')], ['tabs', fill('\t')], ['spaces and tabs', fill(' \t')], ['spaces, then a word', fill(' ').slice(1) + 'x'],
-    ['key words', fill('token ')], ['hyphenated key words', fill('api-key ')], ['spaced key words', fill('api key ')], ['one long hyphenated word', fill('a-')],
-    ['key, then spaces', 'api-key:' + fill(' ')], ['key part, then spaces', 'api' + fill(' ')], ['open brackets', 'token: ' + fill('[')],
-    ['JWT-like words', fill(['ey', 'Jaaaaaaaa-'].join(''))], ['quotes', fill('"')], ['backslashes', 'X-Api-Key: "' + fill('\\')],
-    ['flow heads', fill('a-key: [\n')], ['quoted headers', fill("' X-Api-Key: v' ")],
-  ];
-  for (const [label, input] of hostile) await t.test(label, () => {
-    const start = performance.now();
-    redact(input);
-    const elapsed = performance.now() - start;
-    assert.ok(elapsed < 2000, `redact took ${elapsed.toFixed(0)} ms`);
+// ---- must stay unchanged ----
+const MUST_STAY = [
+  '{"url":"https://example.com:8080","email":"alice@example.com"}',
+  '(https://localhost:3000),alice@example.com',
+  "Don't worry: it's fine, we'll see what's next.",
+  "It's 5 o'clock: time's up.",
+  'const total = items.reduce((a, b) => a + b, 0);',
+  'def f(x, y=2):\n    return x + y',
+  'if (a == b) { return c; }',
+  'https://example.com:8443/api?limit=10&page=2',
+  'http://localhost:3000/', 'ws://127.0.0.1:9229/abc', '[docs](https://example.com:8080/a)',
+  '<https://example.com:8080>,mail@example.org', 'https://example.com:8080/x,mail@y.z', '["https://a.example:1"],b@c.d',
+  'Contact alice@example.com or bob@example.org.', 'mailto:alice@example.com',
+  'Time: 12:30:45', 'ratio = 3:4', 'user: alice', 'name: Alice\n  age: 30',
+  'Build passed: 38 tests, 0 failures', 'user@host:~/dir$ ls', "Author's note: keyword search is fast",
+  // old ordinary cases that the coarse rules still keep
+  'Build passed in 3.2s. 38 tests, 0 failures; see README.md for details.',
+  'The Bearer token goes in a header. Use a task-list and a risk-free plan.',
+  'PATH=/usr/bin NODE_ENV=test node --test tests/x.test.ts', 'ok 1 - redact leaves skeleton-keys and sketch text alone',
+  'The Bearer token goes in a header. Bearer auth is described in RFC 6750.',
+  'Accept: application/json', 'Content-Type: text/plain', 'Authorization header is missing', 'Secret handling: see docs/security.md',
+  'tokens used: 19,248', 'token count 5', 'token count: 5', 'the password field is required', 'secret sauce: none',
+  'Bearer auth is described in RFC 6750', 'password reset: done', '{"config":{"retries":[1,2]}}',
+  'names:\n  - Alice\n  - Bob\nnext: ordinary', 'names:  # note\n  - retained\nnext: ordinary\n  - retained',
+  'X-Request-Id: "abc"', "headers = {'Accept': 'json', 'X-Request-Id': 'abc'}", 'Content-Type: "text/plain"',
+  '- names:\n    - Alice\n    - Bob\n- other: x', '"names":\n  - Alice', 'notes: |\n  Alice\n  Bob\nnext: ordinary', 'name: &anchor\n  - Alice',
+  'Key points:\n  - fast\n  - small', 'Token budget:\n  - 5000', 'X-Request-Id:   # note\n  - abc', 'Content-Type: # note\n  - text',
+  'keywords: [a, b]', 'names: [Alice, Bob]', 'keyboard', 'keyboard: us', "{'keyboard': 'us'}",
+  'X-APIVersion: 2', 'X-Request-ID : abc', 'Content-Type : text/plain', 'Content-Type: [a,\n b]', 'X-Request-Id: |\n  abc',
+  'cOnTeNt-TyPe: text/plain', 'api\tkeyboard: us', 'api\nkey points: none',
+  'echo "$(date)" done', "printf $'a\\tb' x", 'notes: |\n  # heading\n  text', 'names: [a, # ]\n b]', 'PATH=/a\\ b:/c ls',
+  'git clone https://example.test/r.git', 'git@github.com:org/repo.git', 'echo "$(case x in a) date;; esac)"', 'Content-Type: "text/plain" x', 'MSG="a b" ls',
+  'git commit -m "fix: header parsing"', 'echo case closed', 'items:\n  - one\n  - two\nnext: ok', 'items:\n-\tone\n-\ttwo\nnext: ok', '\tname:\n\t- a\n\tnext: b',
+  'http://[::1]:8080/a@b', 'https://example.com?x=a:b@c', 'https://example.com/a:b@c', 'https://registry.npmjs.org/@scope/pkg',
+  'ssh://git@github.com:22/org/repo.git', '{"cmd": "MSG=\\"a b\\" ls"}', 'say “hello: world”', "it’s fine: ‘quoted’ text", 'echo "name: value"',
+];
+
+test('redact: ordinary text, code, URLs with ports, and email addresses stay unchanged', () => {
+  for (const s of MUST_STAY) stays(s);
+});
+
+test('redact: a closed quoted header argument keeps the next line', () => {
+  const out = noVal(`echo "$(echo case)" 'Authorization: ${VA}'${nl}ordinary second line`);
+  assert.equal(out.split(nl)[1], 'ordinary second line');
+});
+
+// ---- the old filter's cases: the coarse filter masks every word the old one masked ----
+// Each case is [input, old], where `old` is what the shape-by-shape filter at c5e24fe gave. A word of the input that is
+// missing from `old` was masked; it must be missing from the new output too. Only the exact form may change.
+const OLD: [string, string][] = [];
+const old = (...xs: ([string, string] | [string, string, string])[]) => { for (const x of xs) OLD.push(x.length === 3 ? [x[1], x[2]] : x); };
+old(
+  ['API_KEY=' + a(20), 'API_KEY=[REDACTED]'], ['export GITHUB_TOKEN="' + a(20) + '" next', 'export GITHUB_TOKEN=[REDACTED] next'],
+  ["DB_PASSWORD='hunter2' MY_SECRET=x", 'DB_PASSWORD=[REDACTED] MY_SECRET=[REDACTED]'], ['api_key=' + a(10), 'api_key=[REDACTED]'],
+  ['Authorization: Bearer ' + a(30), 'Authorization: [REDACTED]'],
+);
+// R1-11a
+for (const name of ['X-Api-Key', 'X-Auth-Token', 'Authorization', 'Proxy-Authorization']) for (const quote of ['"', "'"])
+  old([`before\n${name}: ${quote}header-value${quote}\nX-Request-Id: "abc"\nafter`, `before\n${name}: [REDACTED]\nX-Request-Id: "abc"\nafter`]);
+for (const quote of ['"', "'"]) {
+  const other = quote === '"' ? "'" : '"';
+  old(
+    [`X-Api-Key: ${quote}ab\\${quote}cd-SECRET${quote}`, 'X-Api-Key: [REDACTED]'],
+    [`X-Api-Key: ${quote}ab\\${quote}cd-SECRET${quote}\r\nX-Request-Id: "abc"`, 'X-Api-Key: [REDACTED]\r\nX-Request-Id: "abc"'],
+    [`curl -H ${other}X-Api-Key: ${quote}ab\\${quote}cd-SECRET${quote}${other} https://example.test`, `curl -H ${other}X-Api-Key: [REDACTED]${other} https://example.test`],
+    [`X-Api-Key: ${quote}ab\\${quote}cd-SECRET\r\nnext: ordinary`, quote === '"' ? 'X-Api-Key: [REDACTED]' : 'X-Api-Key: [REDACTED]\r\nnext: ordinary'],
+    [`X-Api-Key: ${quote}ab\\\\${quote} after`, 'X-Api-Key: [REDACTED]'],
+  );
+}
+// R1-11b
+for (const key of ['api_keys', 'token', 'secrets', 'passwords']) {
+  for (const ending of ['next: ordinary\n  - retained', '  next: ordinary\n  - retained', '\nnext: ordinary\n  - retained']) {
+    const expectedEnding = ending.startsWith('  next:') ? '  [REDACTED]\n  - [REDACTED]' : ending;
+    old([`before\n${key}:\n  - first-value\n  - second-value\n  - third-value\n${ending}\nafter`, `before\n${key}:\n  - [REDACTED]\n  - [REDACTED]\n  - [REDACTED]\n${expectedEnding}\nafter`]);
+  }
+}
+old(
+  ['token: abc\nnext: ordinary', 'token: [REDACTED]\nnext: ordinary'],
+  ['comment after key', 'secrets:  # note\n  - d1\n- d2\nnext: ordinary\n  - retained', 'secrets:  # note\n  - [REDACTED]\n- [REDACTED]\nnext: ordinary\n  - retained'],
+  ['space before colon', 'secrets :\n  - d1\n  - d2\nnext: ordinary', 'secrets :\n  - [REDACTED]\n  - [REDACTED]\nnext: ordinary'],
+  ['tabs around colon and trailing comment', '\tapi_keys\t :\t# note\r\n\t  - d1\r\nnext: ordinary', '\tapi_keys\t :\t# note\r\n\t  - [REDACTED]\r\nnext: ordinary'],
+  ['secret key inside comment', 'secrets:\n  # token: LEAKVAL\n  # ordinary note\n  - d1', 'secrets:\n  # token: [REDACTED]\n  # ordinary note\n  - [REDACTED]'],
+  ['same indent', 'secrets:\n- d1\n- d2', 'secrets:\n- [REDACTED]\n- [REDACTED]'],
+  ['blank inside', 'passwords:\n  - p1\n\n  - p2', 'passwords:\n  - [REDACTED]\n\n  - [REDACTED]'],
+  ['comment before first', 'tokens:\n  # note\n  - e1', 'tokens:\n  # note\n  - [REDACTED]'],
+  ['blank before first and comment inside', 'secrets:\n\n  - p1\n# note\n  - p2', 'secrets:\n\n  - [REDACTED]\n# note\n  - [REDACTED]'],
+  ['mapping items', 'credentials:\n  - key: val1\n    other: val2\n  - key: val3', 'credentials:\n  - [REDACTED]\n    [REDACTED]\n  - [REDACTED]'],
+  ['tabs', 'secrets:\n\t- h1\n\t- h2', 'secrets:\n\t- [REDACTED]\n\t- [REDACTED]'],
+  ['mixed indent', 'keys:\n  - a1\n    - b2', 'keys:\n  - [REDACTED]\n    - [REDACTED]'],
+  ['indented key and mixed whitespace', '\t secrets:\n\t - a1\n \t \t- b2', '\t secrets:\n\t - [REDACTED]\n \t \t- [REDACTED]'],
+  ['CRLF and block boundary', 'tokens:\r\n  # note\r\n  - e1\r\n\r\n  - e2\r\nnames:\r\n  - Alice\r\nordinary text', 'tokens:\r\n  # note\r\n  - [REDACTED]\r\n\r\n  - [REDACTED]\r\nnames:\r\n  - Alice\r\nordinary text'],
+  ['ordinary text ends block', 'keys:\n  - a1\nordinary text\n  - retained', 'keys:\n  - [REDACTED]\nordinary text\n  - retained'],
+);
+// R1-11 rounds 1 to 4
+old(
+  ['Authorization: Bearer abcdefghijklmnopqrstuvwxyz', 'Authorization: [REDACTED]'],
+  ['curl -H "Authorization: bearer abcdefghijklmnopqrst" x', 'curl -H "Authorization: [REDACTED]" x'],
+  ['{"API_TOKEN":"synthetic-secret","ok":true}', '{"API_TOKEN":"[REDACTED]","ok":true}'],
+  ['{ "client_secret" : "two words", "name": "x" }', '{ "client_secret" : "[REDACTED]", "name": "x" }'],
+  ['{"apiKey":"synthetic-secret"}', '{"apiKey":"[REDACTED]"}'],
+  ['{"password": "say \\"hi\\" twice"}', '{"password": "[REDACTED]"}'],
+  ['X-Api-Key: synthetic-secret', 'X-Api-Key: [REDACTED]'],
+  ["curl -H 'X-Api-Key: synthetic-secret' https://x", "curl -H 'X-Api-Key: [REDACTED]' https://x"],
+  ['  x-auth-token:synthetic-secret', '  x-auth-token:[REDACTED]'],
+  ['Authorization: Basic dXNlcjpwYXNzd29yZA==', 'Authorization: [REDACTED]'],
+  ['Proxy-Authorization: token synthetic-secret', 'Proxy-Authorization: [REDACTED]'],
+  ['token: synthetic-secret', 'token: [REDACTED]'],
+  ['  Password = hunter2', '  Password = [REDACTED]'],
+  ['api_key: "two words"', 'api_key: "[REDACTED]"'],
+  ["{'client_secret': 'x y'}", "{'client_secret': '[REDACTED]'}"],
+  ['ACCESS_KEY=abc private_key: zzz', 'ACCESS_KEY=[REDACTED] private_key: [REDACTED]'],
+  ['apikey: abc, secret: def', 'apikey: [REDACTED]'],
+  ['{"password":123456}', '{"password":"[REDACTED]"}'],
+  ['{"api_token": true, "n": 1}', '{"api_token": "[REDACTED]", "n": 1}'],
+  [`X-Api-Key: ${ghp} extra-secret`, 'X-Api-Key: [REDACTED]'],
+  [`{"token": "${ghp} extra-secret"}`, '{"token": "[REDACTED]"}'],
+  [`API_KEY="${ghp} other" next`, 'API_KEY=[REDACTED] next'],
+  ['{"API_TOKEN":{"value":"synthetic-secret"}}', '{"API_TOKEN":"[REDACTED]"}'],
+  ['{"password":["synthetic-secret"]}', '{"password":"[REDACTED]"}'],
+  ['{"config":{"client_secret":{"a":[1,"x]}y"]},"n":1}}', '{"config":{"client_secret":"[REDACTED]","n":1}}'],
+  ['{\n  "credentials": [\n    "synthetic-secret"\n  ],\n  "ok": true\n}', '{\n  "credentials": "[REDACTED]",\n  "ok": true\n}'],
+  ["{'apiKey': ['synthetic-secret', 'two']}", `{'apiKey': "[REDACTED]"}`],
+  ['{"token": {"value": "synthetic-secret", "more": [1\nnext line', '{"token": "[REDACTED]"'],
+  ['{"token": [1, 2} "synthetic-secret"\nnext', '{"token": "[REDACTED]"'],
+  ['token: [REDACTED] extra-secret', 'token: [REDACTED]'],
+  [`token: ${ghp} extra-secret`, 'token: [REDACTED]'],
+  ['password = [REDACTED] two more', 'password = [REDACTED]'],
+  ['secret: abc def, user: x', 'secret: [REDACTED]'],
+  ['api_key=synthetic-secret npm test', 'api_key=[REDACTED] npm test'],
+  ['token: "[REDACTED]" extra-secret', 'token: "[REDACTED]"'],
+  ['token: abc "synthetic-secret"', 'token: [REDACTED]'],
+  ['token: [a, b]', 'token: [REDACTED]'],
+  [`password = 'x' "extra-secret"`, `password = '[REDACTED]'`],
+  ['{"token": "a" "extra-secret"}', '{"token": "[REDACTED]"'],
+  ['{"token": "synthetic-secret", "n": 1}', '{"token": "[REDACTED]", "n": 1}'],
+  ['{"token": [\n  "synthetic-secret"', '{"token": "[REDACTED]"'],
+  ['token: [\n  "synthetic-secret"', 'token: [REDACTED]'],
+);
+// slice 5: F19, gaps (a) and (b), F1 to F5, residual shapes
+old(
+  ['curl -H "X-Api-Key: \\"LEAKVAL\\"" https://example.test', 'curl -H "X-Api-Key: [REDACTED]" https://example.test'],
+  ['curl -H "X-Api-Key:\\"LEAKVAL\\""', 'curl -H "X-Api-Key:[REDACTED]"'],
+  ["curl -H 'X-Api-Key: \\'LEAKVAL\\'' https://example.test", "curl -H 'X-Api-Key: [REDACTED]' https://example.test"],
+  ['curl -H "X-Api-Key: \\\'LEAKVAL\\\'" x', 'curl -H "X-Api-Key: [REDACTED]" x'],
+  ['curl -H X-Api-Key:\\"LEAKVAL\\" x', 'curl -H X-Api-Key:[REDACTED]'],
+  ['X-Api-Key: \\"LEAKVAL\\"\nnext: ordinary', 'X-Api-Key: [REDACTED]\nnext: ordinary'],
+  ['X-Auth-Token: ab\\"LEAKVAL', 'X-Auth-Token: [REDACTED]'],
+  ['X-Api-Key: "LEAKVAL"', 'X-Api-Key: [REDACTED]'], ["X-Api-Key: 'LEAKVAL'", 'X-Api-Key: [REDACTED]'],
+  ['X-Api-Key: "LEAK VAL" rest', 'X-Api-Key: [REDACTED]'], ['X-Api-Key: ""LEAKVAL next', 'X-Api-Key: [REDACTED]'],
+  ['curl -H X-Api-Key:"ab"LEAKVAL x', 'curl -H X-Api-Key:[REDACTED]'], ['X-Api-Key: "LEAKVAL", next', 'X-Api-Key: [REDACTED]'],
+  ["headers = {'X-Api-Key': 'LEAKVAL', 'Accept': 'json'}", "headers = {'X-Api-Key': '[REDACTED]', 'Accept': 'json'}"],
+  ["{'api_token': 'LEAKVAL', 'name': 'ok'}", "{'api_token': '[REDACTED]', 'name': 'ok'}"],
+  ['{"headers": {"X-Api-Key": "LEAKVAL"}}', '{"headers": {"X-Api-Key": "[REDACTED]"}}'],
+  ['api_keys:\n  - LEAK1\n  - LEAK2\n  - LEAK3\nnext: ordinary', 'api_keys:\n  - [REDACTED]\n  - [REDACTED]\n  - [REDACTED]\nnext: ordinary'],
+  ['"api_keys":\n  - LEAK1\n  - LEAK2\nnext: ordinary', '"api_keys":\n  - [REDACTED]\n  - [REDACTED]\nnext: ordinary'],
+  ["'secrets':\n  - LEAK1\n  - LEAK2", "'secrets':\n  - [REDACTED]\n  - [REDACTED]"],
+  ['- api_keys:\n    - LEAK1\n    - LEAK2\n- name: ordinary', '- api_keys:\n    - [REDACTED]\n    - [REDACTED]\n- name: ordinary'],
+  ['items:\n  - tokens:\n    - LEAK1\n    - LEAK2\n  - name: ordinary', 'items:\n  - tokens:\n    - [REDACTED]\n    - [REDACTED]\n  - name: ordinary'],
+  ['token: &anchor\n  - LEAK1\n  - LEAK2\nnext: ordinary', 'token: [REDACTED]\n  - [REDACTED]\n  - [REDACTED]\nnext: ordinary'],
+  ['secrets: !!seq\n  - LEAK1\n  - LEAK2', 'secrets: [REDACTED]\n  - [REDACTED]\n  - [REDACTED]'],
+  ['token: |\n  LEAK1\n  LEAK2\nnext: ordinary', 'token: [REDACTED]\n  [REDACTED]\n  [REDACTED]\nnext: ordinary'],
+  ['private_key: >- # note\n  LEAK1\n  LEAK2', 'private_key: [REDACTED]\n  [REDACTED]\n  [REDACTED]'],
+  ['password: !LEAKVAL\nnext: ordinary', 'password: [REDACTED]\nnext: ordinary'],
+  ['api.key:\n  - LEAK1\n  - LEAK2\nnext: ordinary', 'api.key:\n  - [REDACTED]\n  - [REDACTED]\nnext: ordinary'],
+  ['api key:\n  - LEAK1\nnext: ordinary', 'api key:\n  - [REDACTED]\nnext: ordinary'],
+  ['db.password: |\n  LEAK1\nnext: ordinary', 'db.password: [REDACTED]\n  [REDACTED]\nnext: ordinary'],
+  ['api.key: LEAKVAL', 'api.key: [REDACTED]'], ['api key: LEAKVAL', 'api key: [REDACTED]'], ['API Key = LEAKVAL', 'API Key = [REDACTED]'],
+  ['db.password: LEAKVAL', 'db.password: [REDACTED]'], ['client.secret: LEAKVAL', 'client.secret: [REDACTED]'], ['access key: LEAKVAL', 'access key: [REDACTED]'],
+  ['api-key:   # note\n  - LEAK1\n  - LEAK2\nnext: ordinary', 'api-key:   # [REDACTED]\n  - [REDACTED]\n  - [REDACTED]\nnext: ordinary'],
+  ['X-Api-Key: # note\n  - LEAK1', 'X-Api-Key: # [REDACTED]\n  - [REDACTED]'],
+  ['Authorization:   # note\r\n  - LEAK1\r\nnext: ordinary', 'Authorization:   # [REDACTED]\r\n  - [REDACTED]\r\nnext: ordinary'],
+  ['X-Api-Key:  # LEAKVAL', 'X-Api-Key:  # [REDACTED]'],
+  ['secrets:   # note\n  - LEAK1\n  - LEAK2', 'secrets:   # note\n  - [REDACTED]\n  - [REDACTED]'],
+  ['secrets: [LEAK1, LEAK2]\nnext: ordinary', 'secrets: [REDACTED]\nnext: ordinary'], ['tokens: {a: LEAK1}', 'tokens: [REDACTED]'],
+  ['api_keys: [LEAK1]', 'api_keys: [REDACTED]'], ['- passwords: [LEAK1]\n- name: ordinary', '- passwords: [REDACTED]\n- name: ordinary'],
+  ['secrets: [LEAK1,\n  LEAK2]\nnext: ordinary', 'secrets: [REDACTED]\nnext: ordinary'],
+  ['secrets:\n  [LEAK1, LEAK2]\nnext: ordinary', 'secrets:\n  [REDACTED]\nnext: ordinary'], ['github_tokens: [LEAK1]', 'github_tokens: [REDACTED]'],
+  ['Authorization: Digest username="u", response="LEAKVAL"', 'Authorization: [REDACTED]'],
+  ['authorization: Digest username="u", realm="r", response="LEAKVAL"\nnext: ordinary', 'authorization: [REDACTED]\nnext: ordinary'],
+  [`curl -H 'Authorization: Digest username="u", response="LEAKVAL"' https://example.test`, `curl -H 'Authorization: [REDACTED]' https://example.test`],
+  [`curl -H "Authorization: Digest username='u', response='LEAKVAL'" https://example.test`, `curl -H "Authorization: [REDACTED]" https://example.test`],
+  ['X-Api-Key: ab "LEAKVAL"', 'X-Api-Key: [REDACTED]'], ["{'api_key': 'LEAKVAL'}", "{'api_key': '[REDACTED]'}"],
+  ['X-APIToken: LEAKVAL', 'X-APIToken: [REDACTED]'], ['X-API-KEY: LEAKVAL', 'X-API-KEY: [REDACTED]'], ['x-Auth-TOKEN: LEAKVAL', 'x-Auth-TOKEN: [REDACTED]'],
+  ['Authorization : LEAKVAL', 'Authorization : [REDACTED]'], ['x-api-key\t: LEAKVAL\nnext: ordinary', 'x-api-key\t: [REDACTED]\nnext: ordinary'],
+);
+// slice 5 rounds 2 and 3
+old(
+  [`api-key : [${VA},\n ${VB}]`, 'api-key : [REDACTED]'], [`X-Api-Key: {a: ${VA},\n  b: ${VB}}\nnext: ordinary`, 'X-Api-Key: [REDACTED]\nnext: ordinary'],
+  [`api-key: [${VA}, ${VB}]\nnext: ordinary`, 'api-key: [REDACTED]\nnext: ordinary'],
+  [`api-key: |\n  ${VA}\n  ${VB}\nnext: ordinary`, 'api-key: [REDACTED]\n  [REDACTED]\n  [REDACTED]\nnext: ordinary'],
+  [`Authorization: >-\n  ${VA}`, 'Authorization: [REDACTED]\n  [REDACTED]'], [`api-key: &a\n  - ${VA}\n  - ${VB}`, 'api-key: [REDACTED]\n  - [REDACTED]\n  - [REDACTED]'],
+  [`x-auth-token: !!seq\n  - ${VA}`, 'x-auth-token: [REDACTED]\n  - [REDACTED]'], [`api-key\t: |\n  ${VA}`, 'api-key\t: [REDACTED]\n  [REDACTED]'],
+  [`outer:\n    api-key: |\n      ${VA}\n    name: ordinary`, 'outer:\n    api-key: [REDACTED]\n      [REDACTED]\n    name: ordinary'],
+  [`- api-key: [${VA},\n    ${VB}]\n- name: ordinary`, '- api-key: [REDACTED]\n- name: ordinary'],
+  [`api-key: [${VA},\r\n  ${VB}]\r\nnext: ordinary`, 'api-key: [REDACTED]\r\nnext: ordinary'],
+  [`api-key: |\r\n  ${VA}\r\nnext: ordinary`, 'api-key: [REDACTED]\r\n  [REDACTED]\r\nnext: ordinary'],
+  [`api-keys:\n  - id: ${VA}\n    value: ${VB}`, 'api-keys:\n  - [REDACTED]\n    [REDACTED]'], [`api-key: [${VA},\n  ${VB}`, 'api-key: [REDACTED]'],
+  [`aUtHoRiZaTiOn: ${VA}`, 'aUtHoRiZaTiOn: [REDACTED]'], [`pRoXy-AuThOrIzAtIoN: Basic ${VA}`, 'pRoXy-AuThOrIzAtIoN: [REDACTED]'],
+  [`x-aPi-KeY: ${VA}`, 'x-aPi-KeY: [REDACTED]'], [`x-ToKeN: ${VA}`, 'x-ToKeN: [REDACTED]'],
+  [`api\tkey: ${VA}`, 'api\tkey: [REDACTED]'], [`api   key = ${VA}`, 'api   key = [REDACTED]'], [`access \tkey: ${VA}`, 'access \tkey: [REDACTED]'],
+  [`private\tkey: ${VA}`, 'private\tkey: [REDACTED]'], [`client  secret: ${VA}`, 'client  secret: [REDACTED]'],
+  [`curl -H ' Authorization: Basic ${VA}' https://example.test`, "curl -H ' Authorization: [REDACTED]' https://example.test"],
+  [`curl -H "  X-Api-Key: ${VA}" https://example.test`, 'curl -H "  X-Api-Key: [REDACTED]" https://example.test'],
+  [`curl -H '\tX-Api-Key: ${VA}' -v`, "curl -H '\tX-Api-Key: [REDACTED]' -v"],
+  [`curl --header=' Authorization: Basic ${VA}' -v`, "curl --header=' Authorization: [REDACTED]' -v"],
+  [`error "bad" X-Api-Key: ${VA} "${VB}"`, 'error "bad" X-Api-Key: [REDACTED]'], [`echo " " X-Api-Key: ${VA} "${VB}"`, 'echo " " X-Api-Key: [REDACTED]'],
+  [`say "hi"\nnote " " Authorization: ${VA} "${VB}"`, 'say "hi"\nnote " " Authorization: [REDACTED]'],
+  [`note\rsecrets:\n  - ${VA}\n  - ${VB}`, 'note\rsecrets:\n  - [REDACTED]\n  - [REDACTED]'], [`api-key: |\r  ${VA}\rnext: ordinary`, 'api-key: [REDACTED]'],
+  ["{'key': ['ArrowLeft']}", `{'key': "[REDACTED]"}`],
+);
+{
+  const A = 'LEAKVAL', B = 'LEAKTWO';
+  old(
+    [`error ${dq}a${bs}${dq}b${dq} Authorization: Digest response=${dq}${A}${dq}`, `error ${dq}a${bs}${dq}b${dq} Authorization: [REDACTED]`],
+    [`say ${bs}${dq} ${dq}note${dq} X-Api-Key: Digest response=${dq}${A}${dq}`, `say ${bs}${dq} ${dq}note${dq} X-Api-Key: [REDACTED]`],
+    [`echo ${sq}a${dq}b${sq} Authorization: Digest response=${sq}${A}${sq}`, `echo ${sq}a${dq}b${sq} Authorization: [REDACTED]`],
+    [`curl -A ${dq}it's app${dq} -H ${sq} Authorization: Basic ${A}${sq} https://example.test`, `curl -A ${dq}it's app${dq} -H ${sq} Authorization: [REDACTED]${sq} https://example.test`],
+    [`curl -A ${dq}it's app${dq} -H ${sq}Authorization: Basic ${A}${sq} https://example.test`, `curl -A ${dq}it's app${dq} -H ${sq}Authorization: [REDACTED]${sq} https://example.test`],
+    [`curl -A ${sq}5${dq} app${sq} -H ${dq} Authorization: Basic ${A}${dq} https://example.test`, `curl -A ${sq}5${dq} app${sq} -H ${dq} Authorization: [REDACTED]${dq} https://example.test`],
+    [`curl -A ${dq}5${bs}${dq} app${dq} -H ${dq} Authorization: Basic ${A}${dq} https://example.test`, `curl -A ${dq}5${bs}${dq} app${dq} -H ${dq} Authorization: [REDACTED]${dq} https://example.test`],
+    [`curl -A ${dq}it's app${dq} -H ${sq} Authorization: Basic ${A}${sq} -H ${sq} X-Api-Key: ${B}${sq} https://example.test`, `curl -A ${dq}it's app${dq} -H ${sq} Authorization: [REDACTED]${sq} -H ${sq} X-Api-Key: [REDACTED]${sq} https://example.test`],
+    [`cd my${bs} dir${bs}'s && curl -H ${sq} Authorization: Basic ${A}${sq} https://example.test`, `cd my${bs} dir${bs}'s && curl -H ${sq} Authorization: [REDACTED]${sq} https://example.test`],
+    [`it's late\ncurl -H ${sq} Authorization: Basic ${A}${sq} https://example.test`, `it's late\ncurl -H ${sq} Authorization: [REDACTED]${sq} https://example.test`],
+    [`it's late ${sq}x${sq} Authorization: Digest response=${sq}${A}${sq}`, `it's late ${sq}x${sq} Authorization: [REDACTED]`],
+  );
+}
+// redaction gaps rounds
+old(
+  [`echo ${dq}$(curl -H ${sq}Authorization: Digest response=${dq}${VA}${dq}${sq} x)${dq}`, `echo ${dq}$(curl -H ${sq}Authorization: [REDACTED]`],
+  [`echo ${dq}$(curl -H ${dq}Authorization: Digest response=${bs}${dq}${VA}${bs}${dq}${dq} x)${dq}`, `echo ${dq}$(curl -H ${dq}Authorization: [REDACTED]`],
+  [`echo ${dq}$(date)${dq} -H ${sq}Authorization: Basic ${VA}${sq} https://example.test`, `echo ${dq}$(date)${dq} -H ${sq}Authorization: [REDACTED]${sq} https://example.test`],
+  [`echo ${dq}\`curl -H ${sq}Authorization: Digest response=${dq}${VA}${dq}${sq} x\`${dq}`, `echo ${dq}\`curl -H ${sq}Authorization: [REDACTED]`],
+  [`echo ${dq}$(a ${dq}$(curl -H ${sq}Authorization: Digest response=${dq}${VA}${dq}${sq})${dq})${dq}`, `echo ${dq}$(a ${dq}$(curl -H ${sq}Authorization: [REDACTED]${sq})${dq})${dq}`],
+  [`curl -A $${sq}it${bs}${sq}s app${sq} -H ${sq}Authorization: Basic ${VA}${sq} https://example.test`, `curl -A $${sq}it${bs}${sq}s app${sq} -H ${sq}Authorization: [REDACTED]${sq} https://example.test`],
+  [`echo ${bs}$${sq}a${sq} -H ${sq}Authorization: Basic ${VA}${sq} https://example.test`, `echo ${bs}$${sq}a${sq} -H ${sq}Authorization: [REDACTED]${sq} https://example.test`],
+  [`API_KEY=${VA}${bs} ${VB} curl https://example.test`, 'API_KEY=[REDACTED] curl https://example.test'],
+  [`api_key=${VA}${bs} ${VB} curl https://example.test`, 'api_key=[REDACTED] curl https://example.test'],
+  [`MY_TOKEN=${VA}${bs} ${VB} next`, 'MY_TOKEN=[REDACTED] next'],
+  [`password: |\n  #${VA}\n  ${VB}\nnext: ordinary`, 'password: [REDACTED]\n  [REDACTED]\n  [REDACTED]\nnext: ordinary'],
+  [`token: >-\n  #${VA}\nnext: ordinary`, 'token: [REDACTED]\n  [REDACTED]\nnext: ordinary'],
+  [`token: [${VA}, # ]\n ${VB}]\nnext: ordinary`, 'token: [REDACTED]\nnext: ordinary'],
+  [`token: &a [${VA},\n ${VB}]\nnext: ordinary`, 'token: [REDACTED]\nnext: ordinary'],
+  [`secrets: !!map {a: ${VA},\n b: ${VB}}\nnext: ordinary`, 'secrets: [REDACTED]\nnext: ordinary'],
+  [`password: ${dq}${VA}\n ${VB}${dq}\nnext: ordinary`, `password: ${dq}[REDACTED]${dq}\nnext: ordinary`],
+  [`token = ${sq}${VA}\n ${VB}${sq}\nnext: ordinary`, `token = ${sq}[REDACTED]${sq}\nnext: ordinary`],
+  [`password: ${dq}${VA}\n ${VB}`, `password: ${dq}[REDACTED]${dq}`],
+  ['password: "ok"\nnext: "x\n y"', 'password: "[REDACTED]"\nnext: "x\n y"'],
+  ['X-Api-Key: "v" next', 'X-Api-Key: [REDACTED]'], [`X-Api-Key: [REDACTED] ${VA}`, 'X-Api-Key: [REDACTED]'],
+  [`curl -H ${sq}Authorization: [REDACTED]${nl}${VB}${sq}`, `curl -H ${sq}Authorization: [REDACTED]${nl}${VB}${sq}`],
+  ['{"dependencies": {"cookie": "^0.7.1"}}', '{"dependencies": {"cookie": "[REDACTED]"}}'],
+  [`password: ${VA}${nl}    at Foo (x.js:1)${nl}next`, `password: [REDACTED]${nl}    [REDACTED]${nl}next`],
+  [`echo "$(echo case)" ${sq}Authorization: ${VA}${sq} "ok"`, `echo "$(echo case)" ${sq}Authorization: [REDACTED]`],
+  [`API_KEY=${VA}${bs}${bs} x`, 'API_KEY=[REDACTED]'],
+);
+old(
+  ['1: hyphenated key, double-quoted value over two lines', `api-key: ${dq}${VA}\n ${VB}${dq}\nnext: ok`, 'api-key: [REDACTED]\nnext: ok'],
+  ['1: hyphenated key, single-quoted value over two lines', `api-key: ${sq}${VA}\n ${VB}${sq}\nnext: ok`, 'api-key: [REDACTED]\nnext: ok'],
+  ['1: private-key over two lines', `private-key: ${dq}${VA}\n ${VB}${dq}\nnext: ok`, 'private-key: [REDACTED]\nnext: ok'],
+  ['1: client-secret over two lines', `client-secret: ${dq}${VA}\n ${VB}${dq}\nnext: ok`, 'client-secret: [REDACTED]\nnext: ok'],
+  ['1: Authorization over two lines', `Authorization: ${dq}${VA}\n ${VB}${dq}\nnext: ok`, 'Authorization: [REDACTED]\nnext: ok'],
+  ['1: X-Api-Key over two lines', `X-Api-Key: ${dq}${VA}\n ${VB}${dq}\nnext: ok`, 'X-Api-Key: [REDACTED]\nnext: ok'],
+  ['1: X-Api-Key single-quoted over two lines', `X-Api-Key: ${sq}${VA}\n ${VB}${sq}\nnext: ok`, 'X-Api-Key: [REDACTED]\nnext: ok'],
+  ['1: escaped quote at the end of the first line', `X-Api-Key: ${dq}a${bs}${dq}\n ${VB}${dq}\nnext: ok`, 'X-Api-Key: [REDACTED]\nnext: ok'],
+  ['1+3: hyphenated key, anchor, value over two lines', `api-key: &a ${dq}${VA}\n ${VB}${dq}\nnext: ok`, 'api-key: [REDACTED]\nnext: ok'],
+  ['2: YAML single quote with an escaped quote', `password: ${sq}it${sq}${sq}s ${VA}\n ${VB}${sq}\nnext: ok`, `password: ${sq}[REDACTED]${sq}\nnext: ok`],
+  ['3: anchor before a quoted value over two lines', `token: &a ${dq}${VA}\n ${VB}${dq}\nnext: ok`, 'token: [REDACTED]\nnext: ok'],
+  ['3: tag before a quoted value over two lines', `token: !!str ${dq}${VA}\n ${VB}${dq}\nnext: ok`, 'token: [REDACTED]\nnext: ok'],
+  ['4: case pattern ) inside $( )', `echo ${dq}$(case x in a) curl -H ${sq}Authorization: Digest username=${dq}u${dq}, response=${dq}${VA}${dq}${sq} x;; esac)${dq}`, `echo ${dq}$(case x in a) curl -H ${sq}Authorization: [REDACTED]`],
+  ['5: backslash-newline in an environment value', `API_KEY=${VA}${bs}\n${VB} curl https://e.test`, 'API_KEY=[REDACTED] curl https://e.test'],
+  ['5: backslash-CRLF in an environment value', `API_KEY=${VA}${bs}\r\n${VB} curl https://e.test`, 'API_KEY=[REDACTED] curl https://e.test'],
+  ['5: backslash-newline in a lower-case key value', `api_key=${VA}${bs}\n${VB} curl https://e.test`, 'api_key=[REDACTED] curl https://e.test'],
+  ['5: escaped quote in a double-quoted value', `API_KEY=${dq}${VA}${bs}${dq}${VB}${dq} curl https://e.test`, 'API_KEY=[REDACTED] curl https://e.test'],
+  ['5: escaped quote, lower-case key', `api_key=${dq}${VA}${bs}${dq}${VB}${dq} curl https://e.test`, 'api_key=[REDACTED] curl https://e.test'],
+  ['5: ANSI-C value', `API_KEY=$${sq}${VA} ${VB}${sq} curl https://e.test`, 'API_KEY=[REDACTED] curl https://e.test'],
+  ['5: ANSI-C value, lower-case key', `api_key=$${sq}${VA} ${VB}${sq} curl https://e.test`, 'api_key=[REDACTED] curl https://e.test'],
+  ['5: joined quoted and plain parts', `api_key=${dq}${VA}${dq}${VB} curl https://e.test`, 'api_key=[REDACTED] curl https://e.test'],
+  ['5: joined parts, upper-case name', `API_KEY=${dq}${VA}${dq}${VB} curl https://e.test`, 'API_KEY=[REDACTED] curl https://e.test'],
+  ['5: a quote that never closes masks the rest', `API_KEY=${dq}${VA}\n${VB}`, 'API_KEY=[REDACTED]'],
+  ['5: a wrap quote after the value stays', `-> ${dq}API_TOKEN=${VA}${dq} (slice 1)`, `-> ${dq}API_TOKEN=[REDACTED]${dq} (slice 1)`],
+  ['5: lower-case key, wrap quote', `-> ${dq}api_key=${VA}${dq} (slice 1)`, `-> ${dq}api_key=[REDACTED]${dq} (slice 1)`],
+  ['5: a later quote that closes joins the word', `API_KEY=${VA}${dq} ${VB}${dq} curl`, 'API_KEY=[REDACTED] curl'],
+  ['6: # line in a block scalar under a list item', `- password: |\n  #${VA}\n  ${VB}\nnext: ok`, '- password: [REDACTED]\n  [REDACTED]\n  [REDACTED]\nnext: ok'],
+  ['7: ] in a comment in a spaced key = [ value', `token = [${VA}, # ]\n ${VB}]\nnext: ok`, 'token = [REDACTED]\nnext: ok'],
+  ['8: quoted part, then the secret, in a quoted argument', `curl -H ${sq}Authorization: ${dq}realm${dq} ${VA}${sq} https://e.test`, `curl -H ${sq}Authorization: [REDACTED]${sq} https://e.test`],
+  ['8: empty quotes, then the secret', `Authorization: ${dq}${dq} ${VA}`, 'Authorization: [REDACTED]'],
+  ['8: header continuation with backslash-newline', `curl -H ${sq}Authorization: Basic ${VA} ${bs}\n ${VB}${sq} https://e.test`, `curl -H ${sq}Authorization: [REDACTED]${sq} https://e.test`],
+  ['8: Cookie header', `curl -H ${sq}Cookie: session=${VA}${sq} https://e.test`, `curl -H ${sq}Cookie: [REDACTED]${sq} https://e.test`],
+  ['8: Set-Cookie line', `Set-Cookie: session=${VA}; Path=/`, 'Set-Cookie: [REDACTED]'],
+  ['8: URL user and password', `curl https://user:${VA}@example.test/api`, 'curl https://user:[REDACTED]@example.test/api'],
+  ['8: URL password with a colon', `git clone https://u:${VA}:x@example.test/r.git`, 'git clone https://u:[REDACTED]@example.test/r.git'],
+  ['L5: text after an earlier [REDACTED]', `Authorization: [REDACTED] ${VA}`, 'Authorization: [REDACTED]'],
+  ['joined parts outside an argument', `X-Api-Key: ${dq}a${dq}${sq}${VA}${sq}`, 'X-Api-Key: [REDACTED]'],
+  ['joined word after a single-quoted argument', `curl -H ${sq}X-Api-Key: ${dq}a${dq}${sq}${VA}${sq}${sq} u`, `curl -H ${sq}X-Api-Key: [REDACTED]${sq} u`],
+  ['joined word after a double-quoted argument', `curl -H ${dq}X-Api-Key: ${sq}a${sq}${dq}${VA}${dq}${dq} u`, `curl -H ${dq}X-Api-Key: [REDACTED]${dq} u`],
+);
+// review round 2 (0ad994c), by root cause
+old(
+  ['RC1 api-key', `api-key: ${sq}${VA}${sq}${sq}${nl} ${VB}${sq}${nl}next: ok`, 'api-key: [REDACTED]\nnext: ok'],
+  ['RC1 Authorization', `Authorization: ${sq}${VA}${sq}${sq}${nl} ${VB}${sq}${nl}next: ok`, 'Authorization: [REDACTED]\nnext: ok'],
+  ['RC1 Proxy-Authorization', `Proxy-Authorization: ${sq}${VA}${sq}${sq}${nl} ${VB}${sq}${nl}next: ok`, 'Proxy-Authorization: [REDACTED]\nnext: ok'],
+  ['RC1 X-Api-Key', `X-Api-Key: ${sq}${VA}${sq}${sq}${nl} ${VB}${sq}${nl}next: ok`, 'X-Api-Key: [REDACTED]\nnext: ok'],
+  ['RC1 Cookie', `Cookie: ${sq}${VA}${sq}${sq}${nl} ${VB}${sq}${nl}next: ok`, 'Cookie: [REDACTED]\nnext: ok'],
+  ['RC1 Set-Cookie', `Set-Cookie: ${sq}${VA}${sq}${sq}${nl} ${VB}${sq}${nl}next: ok`, 'Set-Cookie: [REDACTED]\nnext: ok'],
+  ['RC1 CRLF', `X-Api-Key: ${sq}${VA}${sq}${sq}${crlf} ${VB}${sq}${crlf}next: ok`, 'X-Api-Key: [REDACTED]\r\nnext: ok'],
+  ['RC1 value starts with the escape', `api-key: ${sq}${sq}${sq}${VA}${nl} ${VB}${sq}${nl}next: ok`, 'api-key: [REDACTED]\nnext: ok'],
+  ['RC1 two escapes', `Authorization: ${sq}a${sq}${sq}b${sq}${sq}${nl} ${VB}${sq}${nl}next: ok`, 'Authorization: [REDACTED]\nnext: ok'],
+  ['RC1 list item', `- api-key: ${sq}${VA}${sq}${sq}${nl}   ${VB}${sq}${nl}- next: ok`, '- api-key: [REDACTED]\n- next: ok'],
+  ['RC1 anchor first', `X-Auth-Token: &a ${sq}${VA}${sq}${sq}${nl} ${VB}${sq}${nl}next: ok`, 'X-Auth-Token: [REDACTED]\nnext: ok'],
+  ['RC1 quoted JSON string over two lines', `{"api_token": "${VA}${nl}${VB}"}`, '{"api_token": "[REDACTED]"'],
+  ['RC1 exact key after a quote', `echo "token: ${VA}"`, 'echo "token: [REDACTED]'],
+  ['RC1 exact key in a quoted argument over two lines', `echo ${sq}password: ${VA}${nl}${VB}${sq}${nl}next`, `echo ${sq}password: [REDACTED]\nnext`],
+  ['RC2 YAML block', `Cookie:${nl}  - ${VA}${nl}  - ${VB}${nl}next: ok`, 'Cookie:\n  - [REDACTED]\n  - [REDACTED]\nnext: ok'],
+  ['RC2 block scalar', `Set-Cookie: |${nl}  sid=${VA}${nl}next: ok`, 'Set-Cookie: [REDACTED]\n  [REDACTED]\nnext: ok'],
+  ['RC2 flow list', `Cookie: [${VA}, ${VB}]`, 'Cookie: [REDACTED]'], ['RC2 flow map', `Set-Cookie: {sid: ${VA}}`, 'Set-Cookie: [REDACTED]'],
+  ['RC2 JSON string', `{"Cookie": "sid=${VA}"}`, '{"Cookie": "[REDACTED]"}'],
+  ['RC2 JSON array', `{"Set-Cookie": ["sid=${VA}", "csrf=${VB}"]}`, '{"Set-Cookie": "[REDACTED]"}'],
+  ['RC2 lower-case block', `cookie:${nl}  - ${VA}${nl}next: ok`, 'cookie:\n  - [REDACTED]\nnext: ok'],
+  ['RC2 list item key', `- Set-Cookie:${nl}    - ${VA}${nl}- next: ok`, '- Set-Cookie:\n    - [REDACTED]\n- next: ok'],
+  ['RC2 plural flow', `cookies: [${VA}, ${VB}]`, 'cookies: [REDACTED]'],
+  ['RC2 browser storage state', `{"cookies": [{"name": "sid", "value": "${VA}"}]}`, '{"cookies": "[REDACTED]"}'],
+  ['RC2 Python dict', `{${sq}Cookie${sq}: ${sq}sid=${VA}${sq}}`, `{${sq}Cookie${sq}: ${sq}[REDACTED]${sq}}`],
+  ['RC2 nested headers object', `{"headers": {"Cookie": "sid=${VA}", "Accept": "json"}}`, '{"headers": {"Cookie": "[REDACTED]", "Accept": "json"}}'],
+  ['RC2 environment variable', `SESSION_COOKIE=${VA} curl https://e.test`, 'SESSION_COOKIE=[REDACTED] curl https://e.test'],
+  ['RC2 anchor block', `Cookie: &c${nl}  - ${VA}${nl}next: ok`, 'Cookie: [REDACTED]\n  - [REDACTED]\nnext: ok'],
+  ['RC2 CRLF block', `Set-Cookie:${crlf}  - ${VA}${crlf}next: ok`, 'Set-Cookie:\r\n  - [REDACTED]\r\nnext: ok'],
+  ['RC2 spaced cookie = value', `cookie = sid=${VA} ${VB}`, 'cookie = [REDACTED]'],
+  ['RC3 echo case', `echo ${dq}$(echo case)${dq} ${sq}Authorization: ${VA} ${dq} ${VB}${sq} echo ${bs}${sq} ${dq}ok${dq}`, `echo ${dq}$(echo case)${dq} ${sq}Authorization: [REDACTED]`],
+  ['RC3 X-Api-Key', `echo ${dq}$(echo case)${dq} ${sq}X-Api-Key: ${VA} ${dq} ${VB}${sq} x`, `echo ${dq}$(echo case)${dq} ${sq}X-Api-Key: [REDACTED]`],
+  ['RC3 case in a file name', `echo ${dq}$(cat case.txt)${dq} ${sq}Authorization: ${VA} ${dq} ${VB}${sq} x`, `echo ${dq}$(cat case.txt)${dq} ${sq}Authorization: [REDACTED]`],
+  ['RC3 case and in, not a command', `echo ${dq}$(echo case x in a)${dq} ${sq}Authorization: ${VA} ${dq} ${VB}${sq} x`, `echo ${dq}$(echo case x in a)${dq} ${sq}Authorization: [REDACTED]`],
+  ['RC3 nested substitution', `echo ${dq}$(echo $(echo case))${dq} ${sq}Authorization: ${VA} ${dq} ${VB}${sq} x`, `echo ${dq}$(echo $(echo case))${dq} ${sq}Authorization: [REDACTED]`],
+  ['RC3 argument over two lines', `echo ${dq}$(echo case)${dq} ${sq}Authorization: ${VA}${nl}${VB}${sq}${nl}next`, `echo ${dq}$(echo case)${dq} ${sq}Authorization: [REDACTED]`],
+  ['RC3 esac alone', `echo ${dq}$(echo esac)${dq} ${sq}Authorization: ${VA} ${dq} ${VB}${sq} x`, `echo ${dq}$(echo esac)${dq} ${sq}Authorization: [REDACTED]${sq} x`],
+  ['RC3 real case after ;', `echo ${dq}$(x=1; case $x in 1) curl -H ${sq}Authorization: ${VA} ${dq} ${VB}${sq};; esac)${dq}`, `echo ${dq}$(x=1; case $x in 1) curl -H ${sq}Authorization: [REDACTED]`],
+  ['RC4 backslash-newline in a double-quoted value', `curl -H ${sq}Authorization: ${dq}${VA}${bs}${nl}${VB}${dq}${sq} https://x`, `curl -H ${sq}Authorization: [REDACTED]${sq} https://x`],
+  ['RC4 backslash-CRLF', `curl -H ${sq}Authorization: ${dq}${VA}${bs}${crlf}${VB}${dq}${sq} https://x`, `curl -H ${sq}Authorization: [REDACTED]${sq} https://x`],
+  ['RC4 plain newline in a single-quoted argument', `curl -H ${sq}Authorization: ${VA}${nl}${VB}${sq} https://x`, `curl -H ${sq}Authorization: [REDACTED]${sq} https://x`],
+  ['RC4 plain newline in a double-quoted argument', `curl -H ${dq}X-Api-Key: ${VA}${nl}${VB}${dq} https://x`, `curl -H ${dq}X-Api-Key: [REDACTED]${dq} https://x`],
+  ['RC4 single-quoted value in a double-quoted argument', `curl -H ${dq}Authorization: ${sq}${VA}${bs}${nl}${VB}${sq}${dq} https://x`, `curl -H ${dq}Authorization: [REDACTED]${dq} https://x`],
+  ['RC4 Cookie over CRLF', `curl -H ${sq}Cookie: sid=${VA}${crlf}${VB}${sq} https://x`, `curl -H ${sq}Cookie: [REDACTED]${sq} https://x`],
+  ['RC4 ANSI-C argument', `curl -H $${sq}Authorization: ${VA}${nl}${VB}${sq} https://x`, `curl -H $${sq}Authorization: [REDACTED]${sq} https://x`],
+  ['RC4 three lines', `curl -H ${sq}X-Api-Key: ${VA}${nl}mid${nl}${VB}${sq} x`, `curl -H ${sq}X-Api-Key: [REDACTED]${sq} x`],
+  ['RC4 argument never closes', `curl -H ${sq}Authorization: ${VA}${nl}${VB}`, `curl -H ${sq}Authorization: [REDACTED]`],
+  ['RC4 escaped quotes over two lines', `curl -H ${dq}X-Api-Key: ${bs}${dq}${VA}${nl}${VB}${bs}${dq}${dq} x`, `curl -H ${dq}X-Api-Key: [REDACTED]${dq} x`],
+  ['RC5 API_KEY in a JSON string', `{"cmd": "API_KEY=${bs}"${VA} ${VB}${bs}" curl https://x"}`, '{"cmd": "API_KEY=[REDACTED] curl https://x"}'],
+  ['RC5 export MY_SECRET', `export MY_SECRET=${bs}"${VA} ${VB}${bs}"`, 'export MY_SECRET=[REDACTED]'],
+  ['RC5 export in JSON', `{"cmd": "export MY_SECRET=${bs}"${VA} ${VB}${bs}" && run"}`, '{"cmd": "export MY_SECRET=[REDACTED] && run"}'],
+  ['RC5 exact lower-case key', `{"cmd": "curl -d token=${bs}"${VA} ${VB}${bs}" https://x"}`, '{"cmd": "curl -d token=[REDACTED] https://x"}'],
+  ['RC5 escaped quote inside, JSON-encoded', `{"cmd": "API_KEY=${bs}"${VA}${bs}${bs}${bs}" ${VB}${bs}" curl"}`, '{"cmd": "API_KEY=[REDACTED]"}'],
+  ['RC5 JSON inside JSON', `{"a": "{${bs}"cmd${bs}": ${bs}"API_KEY=${bs}${bs}${bs}"${VA} ${VB}${bs}${bs}${bs}" curl${bs}"}"}`, '{"a": "{\\"cmd\\": \\"API_KEY=[REDACTED]"}'],
+  ['RC5 JSON-encoded escaped space', `{"cmd": "API_KEY=${VA}${bs}${bs} ${VB} curl"}`, '{"cmd": "API_KEY=[REDACTED] curl"}'],
+  ['RC5 JSON \\n inside the value', `{"cmd": "API_KEY=${bs}"${VA}${bs}n${VB}${bs}" curl"}`, '{"cmd": "API_KEY=[REDACTED] curl"}'],
+  ['RC5 quote never closes in the string', `{"cmd": "API_KEY=${bs}"${VA} ${VB}"}`, '{"cmd": "API_KEY=[REDACTED]"}'],
+  ['RC5 quoted part joined later', `{"cmd": "API_KEY=${VA}${bs}"x ${VB}${bs}" x"}`, '{"cmd": "API_KEY=[REDACTED] x"}'],
+  ['RC5 YAML double-quoted run line', `run: "GITHUB_TOKEN=${bs}"${VA} ${VB}${bs}" gh pr list"`, 'run: "GITHUB_TOKEN=[REDACTED] gh pr list"'],
+  ['RC5 YAML string over two lines', `run: "API_KEY=${bs}"${VA}${nl}  ${VB}${bs}" curl"${nl}next: ok`, 'run: "API_KEY=[REDACTED] curl"\nnext: ok'],
+  ['RC6 tab after the dash', `secrets:${nl}-\t${VA}${nl}-\t${VB}${nl}next: ok`, 'secrets:\n-\t[REDACTED]\n-\t[REDACTED]\nnext: ok'],
+  ['RC6 tab indent under a space-indented key', `  secrets:${nl}\t${VA}${nl}next: ok`, '  secrets:\n\t[REDACTED]\nnext: ok'],
+  ['RC6 empty dash item, value below', `secrets:${nl}-${nl}  ${VA}${nl}next: ok`, 'secrets:\n-\n  [REDACTED]\nnext: ok'],
+  ['RC6 tab-indented key and items', `\tsecrets:${nl}\t-\t${VA}${nl}\tnext: ok`, '\tsecrets:\n\t-\t[REDACTED]\n\tnext: ok'],
+  ['RC6 block scalar, tab line', `  token: |${nl}\t${VA}${nl}  next: ok`, '  token: [REDACTED]\n\t[REDACTED]\n  next: ok'],
+  ['RC6 list item key, tab item', `- api_keys:${nl}\t- ${VA}${nl}- next: ok`, '- api_keys:\n\t- [REDACTED]\n- next: ok'],
+  ['RC6 CRLF', `secrets:${crlf}-\t${VA}${crlf}next: ok`, 'secrets:\r\n-\t[REDACTED]\r\nnext: ok'],
+  ['RC6 space then tab', `  secrets:${nl} \t${VA}${nl}next: ok`, '  secrets:\n \t[REDACTED]\nnext: ok'],
+  ['RC6 plain value over deeper lines', `token: ${VA}${nl}  ${VB}${nl}next: ok`, 'token: [REDACTED]\n  [REDACTED]\nnext: ok'],
+  ['RC6 header value folded on a tab line', `Authorization: Bearer ${VA}${nl}\t${VB}${nl}Host: x`, 'Authorization: [REDACTED]\n\t[REDACTED]\nHost: x'],
+  ['RC6 list item value over deeper lines', `- password: ${VA}${nl}    ${VB}${nl}- next: ok`, '- password: [REDACTED]\n    [REDACTED]\n- next: ok'],
+  ['RC6 value over deeper lines past a comment line', `token: ${VA}${nl}# c${nl}  ${VB}${nl}next: ok`, 'token: [REDACTED]\n# c\n  [REDACTED]\nnext: ok'],
+  ['RC6 hyphenated key, blank line', `api-key: ${VA}${nl}${nl}  ${VB}${nl}next: ok`, 'api-key: [REDACTED]\n\n  [REDACTED]\nnext: ok'],
+  ['RC7 two @', `https://user:${VA}@${VB}@example.com/path`, 'https://user:[REDACTED]@example.com/path'],
+  ['RC7 three @', `https://user:${VA}@x@${VB}@example.com/p`, 'https://user:[REDACTED]@example.com/p'],
+  ['RC7 git clone', `git clone https://u:${VA}@${VB}@host/r.git`, 'git clone https://u:[REDACTED]@host/r.git'],
+  ['RC7 database URL with a port', `postgres://u:${VA}@${VB}@db:5432/app`, 'postgres://u:[REDACTED]@db:5432/app'],
+  ['RC7 empty user', `https://:${VA}@${VB}@host/x`, 'https://:[REDACTED]@host/x'],
+  ['RC7 slash in the password', `https://u:${VA}/${VB}@host/x`, 'https://u:[REDACTED]@host/x'],
+  ['RC7 ? in the password', `https://u:${VA}?${VB}@host`, 'https://u:[REDACTED]@host'],
+  ['RC7 # in the password', `https://u:${VA}#${VB}@host`, 'https://u:[REDACTED]@host'],
+  ['RC7 long password with a slash', `https://u:${VA}/${'x'.repeat(300)}${VB}@host/x`, 'https://u:[REDACTED]@host/x'],
+  ['RC7 @ in the query after a password', `https://u:${VA}@host/p?e=a@b.com`, 'https://u:[REDACTED]@host/p?e=a@b.com'],
+  ['RC8 curly header argument', `curl -H ${lq}Authorization: ${VA}${rq} https://x`, `curl -H ${lq}Authorization: [REDACTED]`],
+  ['RC8 curly value over two lines', `token: ${lq}${VA}${nl}${VB}${rq}${nl}next: ok`, 'token: [REDACTED]\nnext: ok'],
+  ['RC8 curly single header value over two lines', `X-Api-Key: ${ls}${VA}${nl}${VB}${rs}${nl}next: ok`, 'X-Api-Key: [REDACTED]\nnext: ok'],
+  ['RC8 apostrophe inside curly single quotes', `password: ${ls}it${rs}s ${VA}${nl}${VB}${rs}${nl}next: ok`, 'password: [REDACTED]\nnext: ok'],
+  ['RC8 curly single argument', `curl -H ${ls}Authorization: ${VA}${rs} https://x`, `curl -H ${ls}Authorization: [REDACTED]`],
+  ['RC8 curly argument over two lines', `curl -H ${lq}X-Api-Key: ${VA}${nl}${VB}${rq} https://x${nl}next`, `curl -H ${lq}X-Api-Key: [REDACTED]\nnext`],
+  ['RC8 closing quote used to open', `${rq}Authorization: ${VA}${rq} x`, `${rq}Authorization: [REDACTED]`],
+  ['RC8 curly JSON key', `{${lq}api_token${rq}: ${lq}${VA}${rq}}`, `{${lq}api_token${rq}: [REDACTED]`],
+  ['RC8 spaced = over CRLF', `api_key = ${lq}${VA}${crlf}${VB}${rq}${crlf}next: ok`, 'api_key = [REDACTED]\r\nnext: ok'],
+  ['RC8 curly Cookie argument', `${lq}Cookie: sid=${VA}${rq}`, `${lq}Cookie: [REDACTED]`],
+  ['RC8 doubled curly quote', `token: ${ls}${VA}${rs}${rs}${nl}${VB}${rs}${nl}next: ok`, 'token: [REDACTED]\nnext: ok'],
+  ['RC8 exact key inside curly quotes over two lines', `say ${lq}token: ${VA}${nl}${VB}${rq}${nl}next`, `say ${lq}token: [REDACTED]\nnext`],
+);
+
+// Ordinary words that the old filter masked only by its own over-masking: it masked the rest of the input after an
+// unbalanced bracket and after the word `case` in a command substitution. They are not credential values.
+const OLD_OVERMASK = new Map<string, string[]>([
+  ['{"token": {"value": "synthetic-secret", "more": [1\nnext line', ['next', 'line']],
+  ['{"token": [1, 2} "synthetic-secret"\nnext', ['next']],
+  [`echo ${dq}$(echo case)${dq} ${sq}Authorization: ${VA}${nl}${VB}${sq}${nl}next`, ['next']],
+]);
+
+test('redact: every case of the old filter is masked at least as much as before', async (t) => {
+  for (const [input, before] of OLD) await t.test(JSON.stringify(input).slice(0, 80), () => {
+    SEEN.push(input);
+    const out = redact(input), kept = new Set([...words(before), ...(OLD_OVERMASK.get(input) ?? [])]), now = words(out);
+    for (const w of words(input)) if (!kept.has(w)) assert.ok(!now.has(w), `"${w}" was masked before and leaks now: ${JSON.stringify(out)}`);
   });
 });
 
-test('S5 R7: a lone CR keeps the rules it had: a YAML block after it is masked, and the result is stable', () => {
-  assert.equal(redact(`note\rsecrets:\n  - ${VA}\n  - ${VB}`), 'note\rsecrets:\n  - [REDACTED]\n  - [REDACTED]');
-  const out = redact(`api-key: |\r  ${VA}\rnext: ordinary`);
-  assert.equal(out, 'api-key: [REDACTED]');
-  assert.equal(redact(out), out);
+// ---- accepted over-masking: ordinary text that the coarse rules mask. Each line is pinned. ----
+test('redact: accepted over-masking behaves as documented', () => {
+  // The rest of the line after a credential name goes, also a command after a shell assignment and later JSON fields.
+  pinned(`api_key=${VA} npm test`, 'api_key=[REDACTED]');
+  pinned(`{"token":"${VA}","n":1}`, '{"token":[REDACTED]');
+  // A name inside a longer word counts: author (auth), tokens, sessions, monkey (ends in key), and a plain `key`.
+  pinned('author: Jane', 'author: [REDACTED]');
+  pinned('{"tokens":5,"keywords":"a"}', '{"tokens":[REDACTED]');
+  pinned('passwords: 3 checked', 'passwords: [REDACTED]');
+  pinned('monkey: banana', 'monkey: [REDACTED]');
+  pinned("{'key': 'ArrowLeft'}", '{\'key\': [REDACTED]');
+  pinned('secret.name:\n  - app', 'secret.name:\n  - [REDACTED]');
+  pinned('PWD=/home/u', 'PWD=[REDACTED]');
+  pinned('{"dependencies": {"cookie": "^0.7.1"}}', '{"dependencies": {"cookie": [REDACTED]');
+  // Lines indented deeper than the key line go, as a function body after a default argument.
+  pinned('def login(user, password=None):\n    return check(user)\nprint(1)', 'def login(user, password=[REDACTED]\n    [REDACTED]\nprint(1)');
+  // Blank lines and comment lines do not end that block, and a comment after the value is masked too.
+  pinned('token: x\n# next section\nfoo: bar', 'token: [REDACTED]\n# [REDACTED]\nfoo: bar');
+  // A dash line at the key line's indent goes, unless the key line is itself a list item.
+  pinned('token: x\n- item\nnext', 'token: [REDACTED]\n- [REDACTED]\nnext');
+  // An apostrophe in a value opens a quote: the lines up to the next quote go, or all lines after the 200-line cap.
+  pinned("password: don't know\nline 2\nline 3", "password: [REDACTED]'\n[REDACTED]\n[REDACTED]");
+  // A backslash is an escape inside every quote kind, and a trailing backslash continues the value (a Windows path).
+  pinned('path_token: C:\\dir\\\nnext line', 'path_token: [REDACTED]\\\n[REDACTED]');
+  // A URL with a port loses the text up to the last @ before a stop character: an email in its query goes with it.
+  pinned('https://example.com:8080?email=a@b.com', 'https://example.com:[REDACTED]@b.com');
+  pinned('see http://host:8080/path@x', 'see http://host:[REDACTED]@x');
+  // A host name that holds a credential name is a key before its port colon.
+  pinned('https://auth.example.com:443/x', 'https://auth.example.com:[REDACTED]');
+  // Old ordinary cases that the coarse rules now mask.
+  pinned('{"name":"agentic-harness","version":"1.0.0","keywords":"a, b","tokens":5}', '{"name":"agentic-harness","version":"1.0.0","keywords":"a, b","tokens":[REDACTED]');
+  pinned('secrets_count:  # note\n  - retained\nnext: ordinary\n  - retained', 'secrets_count:  [REDACTED]\n  - [REDACTED]\nnext: ordinary\n  - retained');
+  pinned('api_keys:#note\n  - retained', 'api_keys:[REDACTED]\n  - [REDACTED]');
+  pinned("{'name': 'ok', 'tokens': 5}", "{'name': 'ok', 'tokens': [REDACTED]");
+  pinned('api.keyboard: us', 'api.keyboard: [REDACTED]');
+  pinned('{"tokens":[1,2],"keywords":{"a":"b"},"name":"x"}', '{"tokens":[REDACTED]');
+  pinned('https://u:1234/5678@host', 'https://u:[REDACTED]@host');  // Review 4 (2026-12-06): more over-masking, documented in authority.md.
+  for (const [input, want] of [
+    ["API_KEY=x\n# Don't change\nPORT=5432", "API_KEY=[REDACTED]\n# [REDACTED]'\n[REDACTED]"],
+    ["API_KEY=x\n# C:\\dir\\\nPORT=5432", "API_KEY=[REDACTED]\n# [REDACTED]\\\n[REDACTED]"],
+    ["don't set token: x\nline 2", "don't set token: [REDACTED]\n[REDACTED]"],
+    ["The Bearer authentication scheme", "The Bearer [REDACTED] scheme"],
+    ["The Bearer\nauthentication scheme", "The Bearer [REDACTED] scheme"],
+    ["token = \"\"\"\nhello\"\"\"\"\nnext = \"ordinary\"", "token = [REDACTED]\"\"\"\n[REDACTED]\"\"\"\"\n[REDACTED]"],
+    ["token: x\n\n  indented_after_blank: ok\nnormal: ok", "token: [REDACTED]\n\n  [REDACTED]\nnormal: ok"],
+    ["curl -H 'Authorization: foo\\' https://x\nnext", "curl -H 'Authorization: [REDACTED]\n[REDACTED]"],
+    ["footprint: 3", "footprint: [REDACTED]"],
+    ["interface O {\n  token: string;\n  host: string;\n}", "interface O {\n  token: [REDACTED]\n  host: string;\n}"],
+  ] as [string, string][]) pinned(input, want);
 });
 
-test('S5 round 2: the Python `key` exemption covers scalar values only', () => {
-  assert.equal(redact("{'key': ['ArrowLeft']}"), `{'key': "[REDACTED]"}`);
-  assert.equal(redact("{'key': 'ArrowLeft'}"), "{'key': 'ArrowLeft'}");
+// ---- known limits: shapes the coarse rules do not mask. Each is pinned, so the docs stay true. ----
+test('redact: known limits behave as documented', () => {
+  // A name outside the list: pin and signature.
+  for (const name of ['pin', 'signature']) pinned(`${name}: ${VA}`, `${name}: ${VA}`);
+  // A separator other than : or =, as in a command-line flag, XML, or curl -u.
+  pinned(`gh auth login --token ${VA}`, `gh auth login --token ${VA}`);
+  pinned(`<password>${VA}</password>`, `<password>${VA}</password>`);
+  pinned(`curl -u user:${VA} https://x`, `curl -u user:${VA} https://x`);
+  // A value on a later line that is not deeper than the key line, after the key line ends with no open quote.
+  pinned(`password:${nl}${VA}`, `password:${nl}${VA}`);
+  // A bracket that opens on the key line and goes on over lines that are not deeper.
+  pinned(`token: [${nl}${VA}${nl}]`, `token: [REDACTED]${nl}${VA}${nl}]`);
+  // Quote state is read from the start of the key's line: a quote opened on an earlier line is not seen.
+  pinned(`curl -H ${sq}X-Foo: a${nl}Authorization: ${VA}${nl}${VB}${sq}`, `curl -H ${sq}X-Foo: a${nl}Authorization: [REDACTED]${nl}${VB}${sq}`);
+  // A URL password that holds a stop character or a space, and a token used as the user name.
+  pinned(`https://u:${VA})x@host`, `https://u:${VA})x@host`);
+  pinned(`https://u:${VA} x@host`, `https://u:${VA} x@host`);
+  pinned(`https://${VA}@host/x`, `https://${VA}@host/x`);
+  // URL-encoded separators.
+  pinned(`Authorization%3A%20${VA}`, `Authorization%3A%20${VA}`);  // Review 4 (2026-12-06): more shapes the coarse rules do not mask, documented in authority.md.
+  for (const [input, want] of [
+    ["GITHUB_PAT=V_A", "GITHUB_PAT=V_A"],
+    ["machine example.com login alice password V_A", "machine example.com login alice password V_A"],
+    ["set -x API_TOKEN V_A", "set -x API_TOKEN V_A"],
+    ["token += \"V_A\"", "token += \"V_A\""],
+    ["API_KEY ?= V_A", "API_KEY ?= V_A"],
+    ["headers.set(\"X-Api-Key\", \"V_A\")", "headers.set(\"X-Api-Key\", \"V_A\")"],
+    ["new Map([[\"token\", \"V_A\"]])", "new Map([[\"token\", \"V_A\"]])"],
+    ["PASSWORD=$(cat <<EOF\nV_A\nEOF\n)", "PASSWORD=[REDACTED]\nV_A\nEOF\n)"],
+    ["gh auth login --with-token <<< V_A", "gh auth login --with-token <<< V_A"],
+    ["os.environ[ \"API_KEY\" ] = \"V_A\"", "os.environ[ \"API_KEY\" ] = \"V_A\""],
+    ["const c = { [ \"secret\" ]: \"V_A\" };", "const c = { [ \"secret\" ]: \"V_A\" };"],
+    ["d = {\"\"\"password\"\"\": \"V_A\"}", "d = {\"\"\"password\"\"\": \"V_A\"}"],
+    ["d = {'''token''': 'V_A'}", "d = {'''token''': 'V_A'}"],
+    ["SSHKeyId: \"V_A\"", "SSHKeyId: \"V_A\""],
+    ["api key id: V_A", "api key id: V_A"],
+    ["{\"token\"\n  : \"V_A\"}", "{\"token\"\n  : \"V_A\"}"],
+    ["env:\n  - name: API_TOKEN\n    value: V_A", "env:\n  - name: API_TOKEN\n    value: V_A"],
+    ["{\n\"tokens\": [\n\"V_A\"\n]\n}", "{\n\"tokens\": [REDACTED]\n\"V_A\"\n]\n}"],
+    ["{\\\"token\\\": \\\"V_A\nV_B\\\"}", "{\\\"token\\\": [REDACTED]\nV_B\\\"}"],
+    ["-https://user:V_A@example.com/p", "-https://user:V_A@example.com/p"],
+    ["1.https://user:V_A@example.com/p", "1.https://user:V_A@example.com/p"],
+    ["curl -shttps://user:V_A@example.com/p", "curl -shttps://user:V_A@example.com/p"],
+    ["//user:V_A@host/p", "//user:V_A@host/p"],
+    [PGP, PGP],
+    ["a_eyJ12345678.eyJ12345678.12345678", "a_eyJ12345678.eyJ12345678.12345678"],
+  ] as [string, string][]) pinned(input, want);
 });
 
-// Round 3: the header rule reads real shell quote state. `bs` and `dq` build the strings at run time.
-test('S5 round 3: header quote state ignores escaped quotes and quotes inside the other quote type', async (t) => {
-  const bs = '\\', dq = '"', sq = "'", A = 'LEAKVAL', B = 'LEAKTWO';
-  const cases: [string, string, string][] = [
-    ['B1: escaped double quote earlier, closing quote before the header',
-      `error ${dq}a${bs}${dq}b${dq} Authorization: Digest response=${dq}${A}${dq}`,
-      `error ${dq}a${bs}${dq}b${dq} Authorization: [REDACTED]`],
-    ['B1 variant: escaped quote outside quotes, then quoted text before the header',
-      `say ${bs}${dq} ${dq}note${dq} X-Api-Key: Digest response=${dq}${A}${dq}`,
-      `say ${bs}${dq} ${dq}note${dq} X-Api-Key: [REDACTED]`],
-    ['B1 variant: a double quote inside single quotes, then single-quoted text before the header',
-      `echo ${sq}a${dq}b${sq} Authorization: Digest response=${sq}${A}${sq}`,
-      `echo ${sq}a${dq}b${sq} Authorization: [REDACTED]`],
-    ['B2: apostrophe in a double-quoted argument, then a single-quoted header argument',
-      `curl -A ${dq}it's app${dq} -H ${sq} Authorization: Basic ${A}${sq} https://example.test`,
-      `curl -A ${dq}it's app${dq} -H ${sq} Authorization: [REDACTED]${sq} https://example.test`],
-    ['B2 variant: no space after the opening quote',
-      `curl -A ${dq}it's app${dq} -H ${sq}Authorization: Basic ${A}${sq} https://example.test`,
-      `curl -A ${dq}it's app${dq} -H ${sq}Authorization: [REDACTED]${sq} https://example.test`],
-    ['B2 variant: a double quote in a single-quoted argument, then a double-quoted header argument',
-      `curl -A ${sq}5${dq} app${sq} -H ${dq} Authorization: Basic ${A}${dq} https://example.test`,
-      `curl -A ${sq}5${dq} app${sq} -H ${dq} Authorization: [REDACTED]${dq} https://example.test`],
-    ['B2 variant: an escaped double quote in a double-quoted argument, then a double-quoted header argument',
-      `curl -A ${dq}5${bs}${dq} app${dq} -H ${dq} Authorization: Basic ${A}${dq} https://example.test`,
-      `curl -A ${dq}5${bs}${dq} app${dq} -H ${dq} Authorization: [REDACTED]${dq} https://example.test`],
-    ['two headers on one line after an apostrophe',
-      `curl -A ${dq}it's app${dq} -H ${sq} Authorization: Basic ${A}${sq} -H ${sq} X-Api-Key: ${B}${sq} https://example.test`,
-      `curl -A ${dq}it's app${dq} -H ${sq} Authorization: [REDACTED]${sq} -H ${sq} X-Api-Key: [REDACTED]${sq} https://example.test`],
-    ['a backslash-escaped space and apostrophe outside quotes',
-      `cd my${bs} dir${bs}'s && curl -H ${sq} Authorization: Basic ${A}${sq} https://example.test`,
-      `cd my${bs} dir${bs}'s && curl -H ${sq} Authorization: [REDACTED]${sq} https://example.test`],
-    ['quote state does not carry over a line end',
-      `it's late\ncurl -H ${sq} Authorization: Basic ${A}${sq} https://example.test`,
-      `it's late\ncurl -H ${sq} Authorization: [REDACTED]${sq} https://example.test`],
-    ['an unclosed quote before the header masks to the end of the line',
-      `it's late ${sq}x${sq} Authorization: Digest response=${sq}${A}${sq}`,
-      `it's late ${sq}x${sq} Authorization: [REDACTED]`],
-  ];
-  for (const [name, input, want] of cases) {
-    await t.test(name, () => {
-      const got = redact(input);
-      assert.equal(got, want);
-      assert.ok(!got.includes(A) && !got.includes(B));
-      assert.equal(redact(got), got);
-    });
+// ---- hostile inputs: 200 KB each ----
+const HOSTILE: [string, string][] = [
+  ['no newline', fill('a')], ['one lone CR at the end', fill('a').slice(1) + '\r'], ['only CR', fill('\r')], ['words split by CR', fill('abc\r')],
+  ['spaces', fill(' ')], ['tabs', fill('\t')], ['spaces, then a word', fill(' ').slice(1) + 'x'],
+  ['key words', fill('token ')], ['hyphenated key words', fill('api-key ')], ['one long hyphenated word', fill('a-')],
+  ['key, then spaces', 'api-key:' + fill(' ')], ['open brackets', 'token: ' + fill('[')],
+  ['JWT-like words', fill(['ey', 'Jaaaaaaaa-'].join(''))], ['quotes', fill('"')], ['backslashes', 'X-Api-Key: "' + fill('\\')],
+  ['key lines', fill('token: a\n')], ['keys on one line', fill('token=a ')], ['non-secret keys on one line', fill('a: ')],
+  ['open quotes per line', fill('password: "\n')], ['quote never closes', 'password: "' + fill('a\n')],
+  ['quotes that close each line', fill(`token: 'a\nb'\n`)], ['triple quotes', fill(`token: """\n`)], ['apostrophes', fill(`token: it's\n`)],
+  ['curly quotes', fill(`token: ${lq}a\n`)], ['curly apostrophes', fill(`token: ${ls}a${rs}s\n`)],
+  ['backslash-newlines', 'API_KEY=' + fill('\\\n')], ['deeper lines', 'token: x\n' + fill('  x\n')], ['dash lines', 'secrets:\n' + fill('- a\n')],
+  ['comment lines', 'token: x\n' + fill('# c\n')], ['blank lines', 'token: x\n' + fill('\n')],
+  ['URL schemes without @', fill('a.b+c-d') + '://u:p'], ['URL users without @', fill('s://u:p ')], ['URLs with @', fill('a://b:c@')],
+  ['URLs without @', fill('a://b:c/')], ['many @', 's://u:' + fill('p@')], ['schemes in a run', fill('a://b:c/x')],
+  ['URLs with ports and @', fill('https://example.com:8080?e=a@b ')], ['user part with @', 's://' + fill('a@')],
+  ['masked key lines', fill('a: [REDACTED]\n')], ['colons before a mask', fill(': ') + '[REDACTED]'],
+  ['escaped JSON keys', fill(`{${bs}"token${bs}":${bs}"a`)], ['bracket keys', fill('x["token"] = "a"\n')],
+];
+
+// ---- run twice: the second pass changes nothing, for every input in this file ----
+test('redact: running the filter twice gives the same text as running it once', () => {
+  const inputs = [...SEEN, ...MUST_MASK.map(x => x[1]), ...MUST_STAY, ...OLD.map(x => x[0]), ...HOSTILE.map(x => x[1])];
+  assert.ok(inputs.length > 400, `only ${inputs.length} inputs`);
+  for (const input of inputs) {
+    const once = redact(input);
+    assert.equal(redact(once), once, JSON.stringify(input).slice(0, 200));
   }
 });
 
-test('S5 round 3: 200 KB of repeated header lines with quotes stays linear', () => {
-  const line = `curl -A "it's \\"app\\"" -H ' Authorization: Basic LEAKVAL' https://example.test\n`;
-  for (const input of ['Authorization: LEAKVAL\n'.repeat(Math.ceil(200_000 / 23)), line.repeat(Math.ceil(200_000 / line.length)), `"it's \\" `.repeat(25_000) + `' Authorization: LEAKVAL'`]) {
-    const start = performance.now();
-    const got = redact(input);
-    const elapsed = performance.now() - start;
-    assert.ok(!got.includes('LEAKVAL'));
-    assert.ok(elapsed < 1000, `took ${elapsed} ms`);
-  }
+
+test('redact: 200 KB hostile inputs each finish in under 1 s (best of 3)', async (t) => {
+  let slowest = 0, which = '';
+  for (const [label, input] of HOSTILE) await t.test(label, () => {
+    let best = Infinity;
+    for (let i = 0; i < 3; i++) { const start = performance.now(); redact(input); best = Math.min(best, performance.now() - start); }
+    if (best > slowest) [slowest, which] = [best, label];
+    assert.ok(best < 1000, `redact took ${best.toFixed(0)} ms`);
+  });
+  t.diagnostic(`slowest: ${which} ${slowest.toFixed(1)} ms`);
+});
+
+test('redact: 800 KB takes about four times as long as 200 KB, and well under 1 s', (t) => {
+  const chunk = `token: "a\n  b"\nhttps://u:p@h/x a@b.c\n{"password": 'x', "n": 1}\nplain text line, it's ok: 1\n  - item\n${'x'.repeat(40)}\n`;
+  const time = (n: number) => {
+    const input = fill(chunk, n);
+    let best = Infinity;
+    for (let i = 0; i < 5; i++) { const start = performance.now(); redact(input); best = Math.min(best, performance.now() - start); }
+    return best;
+  };
+  time(N200);
+  const small = time(N200), large = time(4 * N200);
+  t.diagnostic(`200 KB: ${small.toFixed(1)} ms, 800 KB: ${large.toFixed(1)} ms, ratio ${(large / small).toFixed(2)}`);
+  assert.ok(large < 1000, `800 KB took ${large.toFixed(0)} ms`);
+  assert.ok(large < 8 * small + 5, `800 KB took ${large.toFixed(1)} ms, 200 KB took ${small.toFixed(1)} ms: not linear`);
 });

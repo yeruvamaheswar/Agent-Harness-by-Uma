@@ -54,6 +54,8 @@ export const ACTIONS: Record<Level | 'block', { action: string; text: string }> 
 
 const pct = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 100;
 const fail = (what: string): never => { throw new Error(`usage: ${redact(what)}`); };
+// Free text from a snapshot or a policy: text or a number. Anything else is refused, so String() never runs on an object.
+const text = (v: unknown, where: string) => typeof v === 'string' || typeof v === 'number' ? String(v) : fail(`${where} must be text`);
 const AGENTS = ['Claude', 'Codex', 'Antigravity', 'Cursor', 'Grok'];
 // "codex", "Codex", and "Codex (auto)" all name Codex. Anything else is not an agent key.
 function agentKey(name: string): string | null {
@@ -93,9 +95,9 @@ export function parseSnapshot(raw: unknown): Snapshot & { ignored: string[] } {
         if (!LIMIT_KINDS.includes(l.kind)) fail(`agent "${key}" limit ${i}: kind must be ${LIMIT_KINDS.join(', ')}`);
         if (l.reached !== undefined && typeof l.reached !== 'boolean') fail(`agent "${key}" limit ${i}: "reached" must be true or false`);
         // a value that is not a usable number is kept as null: it is never echoed, so it cannot leak
-        return { kind: l.kind, usedPct: pct(l.usedPct) ? l.usedPct : null, reached: l.reached === true, ...(l.resetAt ? { resetAt: redact(String(l.resetAt)).slice(0, 60) } : {}), ...(l.source ? { source: redact(String(l.source)).slice(0, 100) } : {}) };
+        return { kind: l.kind, usedPct: pct(l.usedPct) ? l.usedPct : null, reached: l.reached === true, ...(l.resetAt ? { resetAt: redact(text(l.resetAt, `agent "${key}" limit ${i}: "resetAt"`)).slice(0, 60) } : {}), ...(l.source ? { source: redact(text(l.source, `agent "${key}" limit ${i}: "source"`)).slice(0, 100) } : {}) };
       })],
-      ...(u.observedAt ? { observedAt: redact(String(u.observedAt)).slice(0, 40) } : {}),
+      ...(u.observedAt ? { observedAt: redact(text(u.observedAt, `agent "${key}": "observedAt"`)).slice(0, 40) } : {}),
     };
   }
   return out;
@@ -112,7 +114,7 @@ export function parsePolicy(raw: unknown): Policy {
   for (const [k, r] of Object.entries(ranks)) if (typeof r !== 'number' || !Number.isFinite(r)) fail(`policy rank "${k}" must be a number`);
   const pool = p.pool ?? DEFAULT_POLICY.pool;
   if (!Array.isArray(pool)) fail('policy "pool" must be a list of model texts');
-  return { thresholds, ranks, pool: pool.map(x => parseModelRef(redact(String(x))).label) }; // throws on bad text
+  return { thresholds, ranks, pool: pool.map((x, i) => parseModelRef(redact(text(x, `policy pool entry ${i}`))).label) }; // throws on bad text
 }
 
 export const thresholdsFor = (p: Policy, agent: string, kind: LimitKind) =>
@@ -178,7 +180,8 @@ function accountOnly(usage: AgentUsage | undefined): AgentUsage | undefined {
 export function rankCandidates(slice: { model: string; fallback?: string }, current: string, freshSession: boolean, snapshot: Snapshot, p: Policy, opts: Opts) {
   const known = rankOf(parseModelRef(slice.model), p), cur = parseModelRef(current);
   // an unranked slice Model needs the strongest ranked agent: a guess of 0 would let anything build it
-  const need = known ?? Math.max(...Object.values(p.ranks)), notes = known === null ? [`slice Model "${slice.model}" has no rank in the policy; it needs rank ${need}, the highest`] : [];
+  // reduce, not Math.max(...ranks): a policy with very many ranks must not overflow the call stack
+  const need = known ?? Object.values(p.ranks).reduce((a, b) => Math.max(a, b), -Infinity), notes = known === null ? [`slice Model "${slice.model}" has no rank in the policy; it needs rank ${need}, the highest`] : [];
   const seen = new Set<string>(), candidates: Candidate[] = [], excluded: { label: string; reason: string }[] = [];
   const entries: [string, Candidate['source']][] = [
     ...(freshSession ? [[current, 'fresh-session'] as [string, Candidate['source']]] : []),

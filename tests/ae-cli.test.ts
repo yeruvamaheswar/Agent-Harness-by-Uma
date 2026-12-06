@@ -236,7 +236,8 @@ test('verify redacts the output tail and the Evidence line, and quotes the last 
   assert.ok(!r.parsed().slices[0].evidence.includes('abc123def456') && !r.parsed().slices[0].evidence.includes(TOKEN));
   assert.match(out.evidence.outputTail, /result \[REDACTED\]/);
   const line = r.parsed().slices[0].evidence;
-  assert.match(line, /-> "API_TOKEN=\[REDACTED\]"/, 'the last non-empty line, redacted');
+  // The command holds API_TOKEN=, so the coarse rule masks to the end of the line: the quoted last line goes with it.
+  assert.match(line, / echo API_TOKEN=\[REDACTED\]$/, 'redacted to the end of the line');
   assert.ok(line.startsWith('verify exit 0: '));
   // a long last line is cut to 80 chars
   const r2 = repo([{ n: 1, verify: '`echo ' + 'x'.repeat(200) + '`' }]);
@@ -513,12 +514,12 @@ test('R1-2: every free-text field is redacted before it reaches the journal, the
   await run('review', r.plan, '3', '--by', 'rev', '--note', `fine ${S}`);
   await run('status', r.plan);
   const where = { journal: readFileSync(r.jfile, 'utf8'), bak: readFileSync(r.jfile + '.bak', 'utf8'), plan: r.text(), output: JSON.stringify(outs) };
-  assert.match(where.bak, /checked API_TOKEN=\[REDACTED\] \[REDACTED\]/, 'the .bak holds the manual note, redacted');
+  assert.match(where.bak, /"checked API_TOKEN=\[REDACTED\]"/, 'the .bak holds the manual note, redacted to the end of the line');
   for (const [name, text] of Object.entries(where)) {
     assert.ok(!text.includes('synthetic-secret'), `${name} holds the NAME=value secret`);
     assert.ok(!text.includes(TOKEN), `${name} holds the token`);
   }
-  assert.match(where.journal, /"evidence": "verify exit 0 API_TOKEN=\[REDACTED\] \[REDACTED\]"/, 'the imported claim is kept, redacted');
+  assert.match(where.journal, /"evidence": "verify exit 0 API_TOKEN=\[REDACTED\]"/, 'the imported claim is kept, redacted to the end of the line');
 });
 
 test('R1-3: verify refuses a command that writes .github/workflows/ without ci, and runs nothing', async () => {
