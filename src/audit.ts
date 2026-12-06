@@ -1,6 +1,6 @@
-import {readFile} from 'node:fs/promises';
+import {readFile,access} from 'node:fs/promises';
 import {homedir} from 'node:os';
-import {resolve} from 'node:path';
+import {join,resolve} from 'node:path';
 import {activeVersion,current} from './core.ts';
 import {verifyInstall} from './install.ts';
 import {cursorUserRules} from './manual-steps.ts';
@@ -14,7 +14,7 @@ export type SkillEntry={name:string;agentsState:string;claudeState:string;receip
 export type RepoEntry={path:string;class:string;install:boolean;expected:string|null;version:string|null;mode:string|null;configurationVerified:boolean;error:string|null};
 export type AuditReport={schemaVersion:1;checkedAt:string;root:string;activeVersion:string|null;activeDigest:string|null;reposChecked:boolean;hosts:HostEntry[];skills:SkillEntry[];repos:RepoEntry[];findings:Finding[]};
 export type AuditOptions={home?:string;source?:string;reposFile?:string};
-type InventoryRepo={path:string;class:string;install:boolean};
+type InventoryRepo={path:string;class:string;install:boolean;observedRelease:string|null};
 
 // Skills that a host may lack without a finding. A present optional skill is still checked.
 const OPTIONAL_SKILLS=['thread-continuity'];
@@ -29,7 +29,7 @@ export async function readRepoInventory(file:string):Promise<InventoryRepo[]> {
   if(!Array.isArray(data.repos))throw new Error(`Repo inventory ${file}: repos must be an array.`);
   return data.repos.map((r:any,i:number)=>{
     if(typeof r?.path!=='string'||!r.path.startsWith('/')||typeof r.install!=='boolean')throw new Error(`Repo inventory ${file}: repos[${i}] needs an absolute path and a boolean install.`);
-    return {path:r.path,class:String(r.class??'unknown'),install:r.install};
+    return {path:r.path,class:String(r.class??'unknown'),install:r.install,observedRelease:typeof r.observedRelease==='string'?r.observedRelease:null};
   });
 }
 
@@ -74,16 +74,18 @@ export async function auditHarness(root:string,options:AuditOptions={}):Promise<
 
   const repos:RepoEntry[]=[];
   if(options.reposFile) {
-    for(const r of (await readRepoInventory(options.reposFile)).filter(r=>r.install)) {
+    // A repo is checked when it should carry the block (install) or already carries one (scan saw a release, or a manifest exists), so a stale block in a repo not planned for install is still reported.
+    for(const r of await readRepoInventory(options.reposFile)) {
+      if(!r.install&&!r.observedRelease&&!await access(join(r.path,'.agentic-harness/manifest.json')).then(()=>true,()=>false))continue;
       const fix=`${H} repo install ${r.path}`;
       try {
         const v=await repoVerify(r.path) as Awaited<ReturnType<typeof repoVerify>>&{mode?:string};
-        repos.push({path:r.path,class:r.class,install:true,expected,version:v.release.version,mode:v.mode??'full',configurationVerified:v.configurationVerified,error:null});
+        repos.push({path:r.path,class:r.class,install:r.install,expected,version:v.release.version,mode:v.mode??'full',configurationVerified:v.configurationVerified,error:null});
         if(!v.configurationVerified)find({scope:'repo',target:r.path,code:'repo-drift',expected,actual:v.release.version,detail:`A Harness block differs from its receipt in ${r.path}.`,fix});
         if(expected&&v.release.version!==expected)find({scope:'repo',target:r.path,code:'repo-version-mismatch',expected,actual:v.release.version,detail:`${r.path} is on ${v.release.version}; the active release is ${expected}.`,fix});
       } catch(e) {
         const error=(e as Error).message;
-        repos.push({path:r.path,class:r.class,install:true,expected,version:null,mode:null,configurationVerified:false,error});
+        repos.push({path:r.path,class:r.class,install:r.install,expected,version:null,mode:null,configurationVerified:false,error});
         find({scope:'repo',target:r.path,code:'repo-error',expected,actual:null,detail:error,fix});
       }
     }

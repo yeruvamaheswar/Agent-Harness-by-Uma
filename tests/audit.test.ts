@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,writeFile,mkdir,readdir} from 'node:fs/promises';
+import {mkdtemp,writeFile,mkdir,readdir,readFile} from 'node:fs/promises';
 import {spawnSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import {join,dirname} from 'node:path';
@@ -87,9 +87,10 @@ async function inventory(f:Awaited<ReturnType<typeof fixture>>,repos:unknown[]){
  await writeFile(file,JSON.stringify({schemaVersion:1,scannedAt:'2026-01-01T00:00:00Z',confirmedAt:'2026-01-01T00:00:00Z',repos}));
  return file;
 }
-test('with a repo inventory it checks only install:true repos and flags old release, drift, and errors',async()=>{
+test('with a repo inventory it checks install:true repos and repos that already carry a block, and flags old release and errors',async()=>{
  const f=await fixture();await installAll(f);
  await repoInstall(f.root,f.repo,{version:'1.0.0'});
+ const stray=join(f.base,'stray');await mkdir(stray);await repoInstall(f.root,stray,{version:'1.0.0'});
  await writeFile(join(f.root,'core.md'),'# Rules\nSecond policy.');
  await publish(f.root,'1.1.0',digest(await loadSnapshot(f.root)),true);
  for(const p of ['claude','codex','antigravity','cursor-files'])await install(f.root,p,f.home);
@@ -98,16 +99,28 @@ test('with a repo inventory it checks only install:true repos and flags old rele
  const file=await inventory(f,[
   {path:f.repo,class:'personal',remote:'git@example.com:demo/app.git',install:true,confirmed:true},
   {path:missing,class:'personal',remote:'git@example.com:demo/gone.git',install:true,confirmed:true},
-  {path:skipped,class:'work',remote:null,install:false,confirmed:false}]);
+  {path:skipped,class:'work',remote:null,install:false,confirmed:false},
+  {path:stray,class:'personal',remote:null,install:false,confirmed:false,observedRelease:null}]);
  const r=await auditHarness(f.root,{...f.opts,reposFile:file});
- assert.equal(r.reposChecked,true);assert.equal(r.repos.length,2);
+ assert.equal(r.reposChecked,true);assert.equal(r.repos.length,3);
+ assert.ok(!r.repos.some(x=>x.path===skipped));
+ assert.equal(r.repos.find(x=>x.path===stray)!.install,false);
  const ok=r.repos.find(x=>x.path===f.repo)!;
  assert.deepEqual([ok.class,ok.install,ok.expected,ok.version,ok.configurationVerified,ok.error],['personal',true,'1.1.0','1.0.0',true,null]);
  assert.equal(ok.mode,'full');
  const bad=r.repos.find(x=>x.path===missing)!;
  assert.equal(bad.configurationVerified,false);assert.ok(bad.error);
- assert.deepEqual(r.findings.filter(x=>x.scope==='repo').map(x=>x.code).sort(),['repo-error','repo-version-mismatch']);
+ assert.deepEqual(r.findings.filter(x=>x.scope==='repo').map(x=>`${x.target===stray?'stray':'x'}:${x.code}`).sort(),['stray:repo-version-mismatch','x:repo-error','x:repo-version-mismatch']);
  assert.equal(r.findings.find(x=>x.target===f.repo)!.fix,`npm run harness -- repo install ${f.repo}`);
+});
+
+test('an edited block in a repo is reported as repo-drift',async()=>{
+ const f=await fixture();await installAll(f);
+ await repoInstall(f.root,f.repo,{version:'1.0.0'});
+ const agents=join(f.repo,'AGENTS.md');await writeFile(agents,(await readFile(agents,'utf8')).replace('Build a tracer bullet.','Edited by hand.'));
+ const file=await inventory(f,[{path:f.repo,class:'personal',remote:null,install:true,confirmed:true}]);
+ const r=await auditHarness(f.root,{...f.opts,reposFile:file});
+ assert.deepEqual(r.findings.map(x=>x.code),['repo-drift']);
 });
 
 test('an invalid inventory is a read error, not a finding',async()=>{
