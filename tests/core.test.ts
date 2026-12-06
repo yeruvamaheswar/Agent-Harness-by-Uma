@@ -17,18 +17,20 @@ test('release requires a matching reviewed digest; source changes cannot slip in
 test('immutable release and rollback select complete previous snapshots',async()=>{const root=await fixture();let s=await loadSnapshot(root);await publish(root,'1.0.0',digest(s),true);await writeFile(join(root,'core.md'),'second policy');s=await loadSnapshot(root);await assert.rejects(publish(root,'1.0.0',digest(s),true),/immutable/);await publish(root,'1.1.0',digest(s),true);await activate(root,'1.0.0');assert.match((await current(root)).core,/tracer bullet/);});
 test('bootstrap must be explicit until Notion is reconciled',async()=>{const root=await fixture();await assert.rejects(publish(root,'1.0.0',digest(await loadSnapshot(root))),/Import Notion/);});
 test('release tampering is detected',async()=>{const root=await fixture();await publish(root,'1.0.0',digest(await loadSnapshot(root)),true);const path=join(root,'releases/1.0.0/release.json');const r=JSON.parse(await readFile(path,'utf8'));r.core='tampered';await writeFile(path,JSON.stringify(r));await assert.rejects(readRelease(root,'1.0.0'),/integrity/);});
-test('platform packages contain exactly the same policy',async()=>{const root=await fixture();const r=await publish(root,'1.0.0',digest(await loadSnapshot(root)),true);const p=render(r);assert.equal(p['codex/AGENTS.md'],p['cursor/user-rules.md']);assert.equal(p['codex/AGENTS.md'],p['grok-bot/bot-description.md']);assert.equal(p['codex/AGENTS.md'],p['claude/CLAUDE.md']);});
+test('platform packages contain exactly the same policy',async()=>{const root=await fixture();const r=await publish(root,'1.0.0',digest(await loadSnapshot(root)),true);const p=render(r);assert.equal(p['codex/AGENTS.md'],p['cursor/user-rules.md']);assert.equal(p['codex/AGENTS.md'],p['grok-bot/bot-description.md']);assert.equal(p['codex/AGENTS.md'],p['claude/CLAUDE.md']);assert.equal(p['codex/AGENTS.md'],p['antigravity/GEMINI.md']);});
 test('every platform copy starts with a plain-text release line and keeps the release comment',async()=>{
  // Claude Code hides HTML comments, so only the plain-text line lets an agent report its release.
  const root=await fixture(),home=await mkdtemp(join(tmpdir(),'harness-home-'));const r=await publish(root,'1.0.0',digest(await loadSnapshot(root)),true);
- const header=['Harness release 1.0.0.',`<!-- Agentic harness release 1.0.0; digest ${r.digest} -->`,'# Rules'],platforms=['claude','codex','cursor-files','generic'];
+ const header=['Harness release 1.0.0.',`<!-- Agentic harness release 1.0.0; digest ${r.digest} -->`,'# Rules'],platforms=['claude','codex','antigravity','cursor-files','generic'];
  for(const p of platforms)await install(root,p,home);
  const lines=(text:string,after='')=>text.slice(text.indexOf(after)+after.length).split('\n').slice(0,3),read=(path:string)=>readFile(join(root,path),'utf8'),installed=(path:string)=>readFile(join(home,path),'utf8');
  assert.deepEqual(lines(await installed('.claude/CLAUDE.md'),'<!-- BEGIN AGENTIC HARNESS -->\n'),header);
  assert.deepEqual(lines(await installed('.codex/AGENTS.md'),'<!-- BEGIN AGENTIC HARNESS -->\n'),header);
+ assert.deepEqual(lines(await installed('.gemini/GEMINI.md'),'<!-- BEGIN AGENTIC HARNESS -->\n'),header);
  assert.deepEqual(lines(await installed('.config/agentic-harness/instructions.md')),header);
  // Cursor User Rules is a manual paste of the release export, and install cursor-files writes no rule file, so check the published files.
  assert.deepEqual(lines(await read('releases/1.0.0/cursor/user-rules.md')),header);
+ assert.deepEqual(lines(await read('releases/1.0.0/antigravity/GEMINI.md')),header);
  assert.deepEqual(lines(await read('releases/1.0.0/cursor/agentic-harness.mdc'),'alwaysApply: true\n---\n\n'),header);
  for(const p of platforms)assert.equal((await verifyInstall(root,p)).configurationVerified,true,p);
 });

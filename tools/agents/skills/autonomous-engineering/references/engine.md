@@ -304,15 +304,15 @@ The plan `State:` stays IN_PROGRESS. The journal holds the phase.
 - `handoffs`: `{phase, at, lead, reason, from: {label, attempt?, taskId?}, to, checkpointAt?, taskId?, history: [{at, phase, note}]}`. `phase` is PREPARED, CHECKPOINTED, TRANSFERRED, or CLOSED.
 - A work attempt opened by `transfer` has `handoff` (the index into `handoffs`). The old one ends with outcome `handed-off`.
 
-### Example: Codex at 88 percent, Cursor continues
+### Example: Codex at 88 percent, Grok Build continues
 ```bash
 ae usage plans/p.md 3 --snapshot /tmp/usage.json --remaining 30   # risk transfer; candidates: Cursor (auto) (Fallback)
 ae prepare plans/p.md 3 --to "Cursor (auto)" --lead "Claude (opus/high)" --reason "Codex quota 88%; rest will not fit"
 ae checkpoint plans/p.md 3 --done "routes and model written" --next "write the service tests"
-# stop the Codex task (T3: task_cancel), then claim ownership before Cursor starts:
+# stop the Codex task (T3: task_cancel), then claim ownership before Grok Build starts:
 ae transfer plans/p.md 3 --lead "Claude (opus/high)"
-ae handoff plans/p.md 3 --caps /tmp/caps.json --host t3          # continuation note for Cursor
-# delegate_task to Cursor with that note, then attach its task:
+ae handoff plans/p.md 3 --caps /tmp/caps.json --host t3          # continuation note for Grok Build
+# delegate_task to Grok Build with that note, then attach its task:
 ae transfer plans/p.md 3 --lead "Claude (opus/high)" --task-id <cursor task id>
 ```
 `tests/ae-usage.test.ts` runs this path end to end in a temp repo.

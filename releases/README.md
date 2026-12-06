@@ -10,6 +10,7 @@ Do not edit anything in this folder by hand. To change the policy, publish a new
 
 | Version | Created (UTC) | Source | Digest (SHA-256, first 12) |
 | --- | --- | --- | --- |
+| [1.6.6](1.6.6/) | 2026-12-06 | Local files (`--bootstrap`) | `f80d8b1b2dd8` |
 | [1.6.5](1.6.5/) | 2026-12-05 | Local files (`--bootstrap`) | `9b771bfee44e` |
 | [1.6.4](1.6.4/) | 2026-12-05 | Local files (`--bootstrap`) | `609a0b9bb40b` |
 | [1.6.3](1.6.3/) | 2026-11-13 | Local files (`--bootstrap`) | `609a0b9bb40b` |
@@ -41,6 +42,12 @@ The full digest and provenance of each release are in its `release.json` and its
 
 ### What changed
 
+- **1.6.6**
+  - X renamed Cursor to Grok Build. The core policy line now says "`auto` on Grok Build only". Docs and skill text say Grok Build. `knowledge/core.md` is 6,990 of 7,000 bytes.
+  - The ids stay: the platform `cursor`, `install cursor-files`, `confirm cursor-user-rules`, the `cursor-agent` command, and the plan owner text `Cursor (auto)`. Renaming them would break installer state, evals, and plan parsing.
+  - `grok` and a bare `agent` run a separate Grok Build CLI. It reads `~/.grok/AGENTS.md`, not User Rules. The harness does not install there yet. See [docs/platforms.md](../docs/platforms.md#grok-build-formerly-cursor).
+  - Antigravity loads skills from `~/.agents/skills/` (observed in a fresh `agy -p` session). The platform record now lists that root.
+  - The core tests check that the Antigravity copy matches the other platform copies.
 - **1.6.5**
   - New skill `drift-check`. It checks for drift and hallucination after each verified slice and each finished wave.
   - `drift-check` is the default for planned and multi-agent work. Run it also before a handoff or a report.
@@ -136,7 +143,7 @@ releases/
     codex/AGENTS.md          Policy for Codex.
     claude/CLAUDE.md         Policy for Claude Code (1.2.0 and later).
     antigravity/GEMINI.md    Policy for Antigravity (releases published after 1.6.5).
-    cursor/user-rules.md     Policy text for Cursor global User Rules.
+    cursor/user-rules.md     Policy text for Grok Build (formerly Cursor) global User Rules.
     cursor/*.mdc             Optional Cursor rule-file export.
     generic/instructions.md  Policy for any other agent.
     grok-bot/                Bot description and skill for Grok Bot.
@@ -167,12 +174,12 @@ Run all commands from the root of the harness repository.
    | `codex/AGENTS.md` | `npm run harness -- install codex` |
    | `claude/CLAUDE.md` | `npm run harness -- install claude` |
    | `antigravity/GEMINI.md` | `npm run harness -- install antigravity`. Works for any release: the installer builds the block from `release.json`, so releases 1.6.5 and earlier need no `antigravity/` folder. |
-   | `cursor/user-rules.md` | Manual. Paste the full file into Cursor → Customize → Rules → User Rules, then run `npm run harness -- confirm cursor-user-rules`. |
+   | `cursor/user-rules.md` | Manual, for Grok Build. Paste the full file into Cursor → Customize → Rules → User Rules (the app still shows the name Cursor), then run `npm run harness -- confirm cursor-user-rules`. |
    | `cursor/*.mdc` | None. It is an optional project-format export. `npm run harness -- install cursor-files` registers the reference search only. |
    | `generic/instructions.md` | `npm run harness -- install generic` |
    | `grok-bot/` | Manual. Add `bot-description.md` to each Bot profile and the skill to its computer. |
 
-   Cursor needs the manual User Rules step for global coverage. The `.mdc` file alone does not give it. See [docs/platforms.md](../docs/platforms.md) for all platform details.
+   Grok Build needs the manual User Rules step for global coverage. The `.mdc` file alone does not give it. See [docs/platforms.md](../docs/platforms.md) for all platform details.
 
 4. Verify the installation, then restart MCP and start a fresh agent session:
 

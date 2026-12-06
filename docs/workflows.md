@@ -36,7 +36,7 @@ Not run: opening the project in a cloud agent. That needs a live agent session.
 
 Label: `concept`.
 
-The plan assigns each slice to an agent. Claude plans and reviews, Codex builds with a named model and effort such as `Codex (gpt-6.1-terra/medium)`, Antigravity builds with a named model, Cursor builds UI work with `auto`, and Grok may only review. The reviewer is never the builder's session. `ae dispatch` prints the routing for a slice (see workflow 3), and `ae handoff` prints the note you give the worker.
+The plan assigns each slice to an agent. Claude plans and reviews, Codex builds with a named model and effort such as `Codex (gpt-6.1-terra/medium)`, Antigravity builds with a named model, Grok Build builds UI work with `Cursor (auto)`, and Grok may only review. The reviewer is never the builder's session. `ae dispatch` prints the routing for a slice (see workflow 3), and `ae handoff` prints the note you give the worker.
 
 What you would do:
 
@@ -46,13 +46,13 @@ What you would do:
 3. Ask: "Execute the plan" -> the lead starts one worker per slice and reviews each result
 ```
 
-Not run: steps 2 and 3. They need a live Claude Code session and sessions in Codex or Cursor. The install in step 1 is covered by the README. [docs/multi-agent-planning.md](multi-agent-planning.md) describes the routing rules.
+Not run: steps 2 and 3. They need a live Claude Code session and sessions in Codex or Grok Build. The install in step 1 is covered by the README. [docs/multi-agent-planning.md](multi-agent-planning.md) describes the routing rules.
 
 ## 3. Choose a model by task complexity
 
 Label: `runnable`.
 
-The plan names a model and effort for each slice: a mechanical edit goes to a Codex model and effort from `model-tiers.md`, such as `gpt-6.1-terra/medium`, an Antigravity model, or a Cursor `auto` builder, and design-heavy work goes to Claude at a higher effort. The engine turns those lines into a target and an escalation path. This block writes a throwaway plan, starts the engine, and shows the dispatch for slice 1. It then fails an attempt and shows how the escalation plan changes.
+The plan names a model and effort for each slice: a mechanical edit goes to a Codex model and effort from `model-tiers.md`, such as `gpt-6.1-terra/medium`, an Antigravity model, or a Grok Build `Cursor (auto)` builder, and design-heavy work goes to Claude at a higher effort. The engine turns those lines into a target and an escalation path. This block writes a throwaway plan, starts the engine, and shows the dispatch for slice 1. It then fails an attempt and shows how the escalation plan changes.
 
 ```bash
 . "${TMPDIR:-/tmp}/harness-demo/env.sh"

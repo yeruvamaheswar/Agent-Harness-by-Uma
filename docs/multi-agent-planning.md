@@ -21,8 +21,8 @@ The policy line that names the skill is in `knowledge/core.md`. It is active onl
 |---|---|
 | Claude Code | `/multi-agent-planning <request>`, or say "use the multi-agent-planning skill" |
 | Codex | Say "use the multi-agent-planning skill" in the prompt |
-| Cursor | Say "use the multi-agent-planning skill" in the prompt |
-| T3 Code | Pick a provider (Claude, Codex, or Cursor). That provider loads the skill from its own skill folder. Then ask as above |
+| Grok Build | Say "use the multi-agent-planning skill" in the prompt |
+| T3 Code | Pick a provider (Claude, Codex, Antigravity, or Grok Build). That provider loads the skill from its own skill folder. Then ask as above |
 
 Add a mode word when you want one: `quick`, `standard`, `sprint`, or `deep`. Without one, the skill picks. The default is `standard`.
 
@@ -37,7 +37,7 @@ Add a mode word when you want one: `quick`, `standard`, `sprint`, or `deep`. Wit
 
 - Claude: architecture, contracts, hard bugs, security review, final review. Effort rungs come from `html-explainer`, such as `opus/high`.
 - Codex: implementation, tests, bug fixes, CI. A named model and effort, such as `Codex (gpt-6.1-terra/low)`. The lint warns on `Codex (auto)`. Old plans that say `Codex (auto)` still parse.
-- Cursor: hands-on edits, UI, refactors, integration. Always `auto`. Only Cursor chooses its own model.
+- Grok Build: hands-on edits, UI, refactors, integration. Always `Cursor (auto)`: the owner id stays `Cursor`. Only Grok Build chooses its own model.
 - Grok: optional reviewer and critic only, never a builder or fallback. Its findings count only with file paths, line numbers, a failure scenario, severity, and a fix.
 - Antigravity: routable like any other provider. A named model and effort, such as `Antigravity (gemini-4-neon/medium)`. The effort is the T3 option `thought_level`.
 - No provider and no model is a default. The skill sizes each slice (cheap, mid, strong) and picks the cheapest listed model and lowest effort at or above that size, using the approved tiers in `references/model-tiers.md`. It discovers the host's models again at every plan start. A model with no tier row is `tier unknown`, and no build slice goes to it.
@@ -97,7 +97,7 @@ npm run harness -- skills verify multi-agent-planning         # configurationVer
 npm run harness -- skills uninstall multi-agent-planning      # moves the copy into .state/backups/
 ```
 
-- One copy in `~/.agents/skills/<name>/` serves Codex (observed). The link in `~/.claude/skills/<name>` serves Claude Code and Cursor: Cursor CLI lists `~/.claude/skills` as a skill root and not `~/.agents/skills` (observed 2026-10-26). T3 Code uses the same folders through its providers.
+- One copy in `~/.agents/skills/<name>/` serves Codex (observed). The link in `~/.claude/skills/<name>` serves Claude Code and Cursor: Cursor CLI lists `~/.claude/skills` as a skill root and not `~/.agents/skills` (observed 2026-10-26). Antigravity loads `~/.agents/skills/` (observed 2026-12-06: a fresh `agy -p` session outside any repo listed the harness skills). The Grok Build CLI (`grok`) documents `~/.grok/skills/` and `~/.claude/skills/`. T3 Code uses the same folders through its providers.
 - Install refuses a copy that differs from its receipt, or that has no receipt and differs from the source. Compare the two, then add `--replace`. The old copy goes to `.state/backups/skills/` first.
 - A stale copy (unchanged since the harness installed it, while the source moved on) is updated after a backup, with no flag.
 - Uninstall never deletes. It moves the files into `.state/backups/skills/`.
@@ -124,7 +124,7 @@ This writes `PATH/.agents/skills/multi-agent-planning/` and a relative link `PAT
 |---|---|---|
 | Install, verify, uninstall the skill | `harness skills` | you approve and run it |
 | Plan page build and lint | `md-view.sh` | copy the builder to `~/.agents/bin/` |
-| Policy line | prepared in `knowledge/core.md` | you publish 1.5.0, install it, paste it into Cursor User Rules |
+| Policy line | prepared in `knowledge/core.md` | you publish 1.5.0, install it, paste it into Grok Build User Rules |
 | Delegation | T3 `delegate_task`; Claude Code subagents | paste handoff prompts where no delegation exists |
 | Commit, merge, push, deploy | never | you |
 

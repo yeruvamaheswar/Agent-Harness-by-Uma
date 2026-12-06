@@ -54,13 +54,14 @@ One `### Slice N: name` heading per slice. One field per line, in this order.
 
 ### Agent names
 `Claude`, `Codex`, `Antigravity`, `Cursor`, `Grok`, `user`, `CI`. Antigravity is routable like any other provider (T3 driverKind `antigravity`).
+- `Cursor` is the id of Grok Build (formerly Cursor). Keep it: the engine parses it. `Grok` is a different agent: the T3 `grok` driver.
 - Grok never appears in `Model:` or `Fallback:`. The lint warns when it does. In `Review:`, name a stand-in reviewer in Risks.
 
 ### Model values
 - Claude: `Claude (haiku/medium)`, `Claude (sonnet/medium)`, `Claude (opus/high)`, and so on. The rungs are in the `html-explainer` skill.
 - Codex: `Codex (model-id/effort)`, for example `Codex (gpt-6.1-terra/low)`. The effort must be one that discovery advertises for the model. The lint warns on `Codex (auto)` in `Model:`, `Review:`, and `Fallback:`. Old plans that say `Codex (auto)` still parse.
 - Antigravity: `Antigravity (model-id/effort)`, for example `Antigravity (gemini-4-neon/medium)`. The effort is the T3 option `thought_level`.
-- Cursor: `Cursor (auto)`. Only Cursor stays `auto`.
+- Grok Build: `Cursor (auto)`. Only Grok Build stays `auto`.
 - Pick each value from `model-tiers.md`. Write discovery results, such as the T3 model id used, in Existing state and in the Worker tracking table.
 - Grok: `Grok (default)`, in `Review:` only.
 - `unverified` is only for a Claude model that the host did not list. Write the rung plus `unverified`, for example `Claude (opus/high, unverified)`.

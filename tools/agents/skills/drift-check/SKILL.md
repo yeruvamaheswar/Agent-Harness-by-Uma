@@ -9,7 +9,7 @@ Goal: every checkpoint in a plan matches the real work and the real evidence.
 
 - Drift: work outside the slice's `Files:`, its goal, the plan's Requirements and Decisions, or the user's latest instructions.
 - Hallucination: a claim that no tool output, read in this turn, supports.
-- The caller can be Claude Code, Codex, Cursor, or T3 Code.
+- The caller can be Claude Code, Codex, Grok Build, or T3 Code.
 
 ## When
 - After each slice reaches `VERIFIED` or `ACCEPTED`.

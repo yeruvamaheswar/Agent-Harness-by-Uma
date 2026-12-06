@@ -102,7 +102,7 @@ export const PLATFORM_RECORDS:readonly PlatformRecord[]=[
     sources:['https://cursor.com/docs/background-agent']},
   {id:'antigravity-local',platform:'antigravity',environment:'local',
     instructions:{user:[t('.gemini/GEMINI.md','observed')],repo:[t('AGENTS.md','unknown')]},
-    skillRoots:{user:[U],repo:[U]},
+    skillRoots:{user:[t('.agents/skills','observed')],repo:[U]},
     scopedRules:'unknown',
     mcp:{user:'unknown',repo:'unknown',note:'agy mcp manages servers; the installer does not register the harness MCP server.'},
     hooks:'unknown',runtime:NODE,

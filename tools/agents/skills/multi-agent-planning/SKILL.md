@@ -7,7 +7,7 @@ description: Plan software work as verified slices and route each slice to an ag
 
 Goal: a plan page where each slice has one owner, one reviewer, one check, and one state, and parallel work cannot collide.
 
-- The caller can be Claude Code, Codex, Cursor, or T3 Code. Do not assume that the caller is Claude.
+- The caller can be Claude Code, Codex, Grok Build, or T3 Code. Do not assume that the caller is Claude.
 - Output: goal, tracer bullet, vertical slices, agent, model, and effort per slice, dependency graph, safe parallel waves, independent review, verification, usage-aware allocation, and a self-contained handoff per slice.
 
 ## References
@@ -72,7 +72,7 @@ Understand → Design → Slice → Implement → Test → Review → Integrate 
 - Search for omitted models. When discovery reports any omitted models for a provider (T3 Code: `omittedModels` above 0), search for them before you route: call discovery again with `search`. Record one `- Omitted models:` line per provider in Existing state: the count, what you searched, and what you found. When discovery reports none, write `- Omitted models: none reported`. A found model with no row in `model-tiers.md` is `tier unknown`.
 - Write a Codex limit line before any Codex row. When any row of `## Model assignment` names Codex, Existing state holds `- Codex limit: <observed limit and reset time>` above that table. When the host shows no Codex limit, write `- Codex limit: unknown`. Never invent a number.
 - Route from `references/model-tiers.md`. Size each slice, then pick the cheapest listed model and effort at or above that size, from any routable provider. For Claude, start from "Claude starting points" in that file; the size is the floor. A model with no row there is `tier unknown`.
-- Never invent model IDs, quotas, usage, costs, or tiers. Only Cursor stays `Cursor (auto)`. Codex names `Codex (model-id/effort)`. Exception: pstack panels in Cursor use the named models in `~/.cursor/rules/pstack-models.mdc`. Record discovery results in Existing state, not in `Model:`.
+- Never invent model IDs, quotas, usage, costs, or tiers. Only Grok Build stays `Cursor (auto)`. Codex names `Codex (model-id/effort)`. Exception: pstack panels in Grok Build use the named models in `~/.cursor/rules/pstack-models.mdc`. Record discovery results in Existing state, not in `Model:`.
 - A subscription price is not API credit. Do not assume unlimited concurrency. Use no separately billed API without the user's authorization.
 
 ## Execution (only when authorized)
