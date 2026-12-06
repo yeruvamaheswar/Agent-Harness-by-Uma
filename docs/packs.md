@@ -2,7 +2,7 @@
 
 A pack is a short set of rules for one category, such as testing. It adds to your base policy. It never replaces it. The base policy wins every conflict.
 
-This version installs packs into Claude Code, Codex, and Cursor. It reads packs from `catalog/` in your clone, and local packs adopted from your own rules from `.state/packs/local/` (see [Local packs](#local-packs-adopted-from-your-rules)). There is no network fetch, no `@latest`, and no automatic update. Generic support comes in a later version.
+This version installs packs into Claude Code, Codex, and Grok Build (Cursor). It reads packs from `catalog/` in your clone, and local packs adopted from your own rules from `.state/packs/local/` (see [Local packs](#local-packs-adopted-from-your-rules)). There is no network fetch, no `@latest`, and no automatic update. Generic support comes in a later version.
 
 | `--platform` | Base install it needs | Where the pack goes |
 | --- | --- | --- |
@@ -117,7 +117,7 @@ The global rules scanner (`rules scan` and the Global rules panel) labels pack s
 
 ## Local packs adopted from your rules
 
-The author name `local` is reserved. An adopt-as-pack proposal from `rules scan` turns one of your own rules into `local/<name>` and installs it on Claude Code, Codex, and Cursor in one approved `rules apply`. See [Global rules](platforms.md#global-rules-beyond-the-harness-policy).
+The author name `local` is reserved. An adopt-as-pack proposal from `rules scan` turns one of your own rules into `local/<name>` and installs it on Claude Code, Codex, and Grok Build (Cursor) in one approved `rules apply`. See [Global rules](platforms.md#global-rules-beyond-the-harness-policy).
 
 - Local packs live in `.state/packs/local/<name>/<version>/`, with the same two files and the same validation as catalog packs. They are private and ignored by Git. `catalog build` refuses a `catalog/packs/local/` folder.
 - They have no `catalog/index.json` entry. Their trust step is the `rules apply` digest, which covers the pack digest and every file change.
