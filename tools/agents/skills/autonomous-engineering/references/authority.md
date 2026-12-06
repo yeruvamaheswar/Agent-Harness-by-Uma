@@ -56,9 +56,9 @@ Example: `ae init plans/app.md --profile balanced --allow worktrees,deps`.
 
 ### Redaction rules
 1. Credential names. A key is the run of letters, digits, `_`, `.`, and `-` just before a `:` or `=`. Backslashes, one closing quote (straight, backtick, or curly), one `]`, and spaces or tabs may stand between the key and the `:` or `=`. Any other character may stand before the key, such as a quote, a brace, a bracket, a paren, a comma, a semicolon, a space, a tab, `$`, `?`, or `-`. The key names a credential when one of these is true (letter case does not matter):
-   - With every character that is not a letter or a digit removed, it holds `password`, `passwd`, `pwd`, `secret`, `token`, `apikey`, `auth`, `cookie`, `credential`, `privatekey`, `session`, or `bearer`. So `authorization`, `set-cookie`, `api_key`, `api-key`, `X-Api-Key`, `private_key`, and `db.password` count.
+   - With every character that is not a letter or a digit removed, it holds `password`, `passwd`, `pwd`, `secret`, `token`, `apikey`, `auth`, `cookie`, `credential`, `privatekey`, `session`, or `bearer`. So `authorization`, `set-cookie`, `api_key`, `api-key`, `X-Api-Key`, `private_key`, and `db.password` count. Also `passphrase`, `otp`, `jwt`, and `sessid` (`GPG_PASSPHRASE`, `totp_seed`, `AUTH_JWT`, `PHPSESSID`).
    - With those characters removed, it ends in `key` or `keys` (`sshKey`, `AccessKey`, `api_keys`).
-   - One of its parts is `key` or `keys`. Parts split at other characters and where a lower-case letter or a digit meets an upper-case letter (`ACCESS_KEY_ID`, `accessKeyId`, `api key`).
+   - One of its parts is `key`, `keys`, `pass`, or `sid`. Parts split at other characters and where a lower-case letter or a digit meets an upper-case letter (`ACCESS_KEY_ID`, `accessKeyId`, `DB_PASS`, `dbPass`, `connect.sid`). So `bypass`, `passed`, `inside`, and `sidebar` do not count. A key never holds a space, so `api key id:` is not read as a credential key.
 2. The value. After a credential key and its `:` or `=`, the value is replaced with `[REDACTED]` up to the end of that line. A line ends at LF; a CR right before the LF stays. A lone CR is part of the line.
 3. A value that goes on over later lines is masked on those lines too. The value goes on to the next line when one of these is true:
    - A quote is open at the end of the line. The quote state is read from the start of the key's line, so a quote that opens before the key counts (`curl -H 'Authorization: v<newline>w'`). Quotes are `'`, `"`, a backquote, `'''`, `"""`, and curly quotes. `“` or `”` opens a double curly quote that `”` closes. `‘` opens a single curly quote, and so does `’` when no letter or digit stands before it. `’` closes it when no letter or digit follows (so `it’s` does not close it). A backslash escapes the next character in every quote kind and outside quotes, so `\'` never closes a value.
@@ -67,27 +67,34 @@ Example: `ae init plans/app.md --profile balanced --allow worktrees,deps`.
    - No quote is open, and the next line is blank or starts with `#` (after its indent). These lines do not end the value.
    - No quote is open, the next line is a YAML list item (a `-` then a space, a tab, or the line end) at the key line's indent or deeper, and the key's line is not a list item itself. So `secrets:<newline>- v` is masked, and `- password: v<newline>- name: x` keeps the second item.
    - When a quote is still open after 200 lines, every later line of the input is masked.
-4. URL credentials. In `scheme://user:pass@host`, the text after `user:` up to the last `@` is masked. The `@` is looked for only before the first white space, quote, `,`, `)`, `]`, `}`, or `>`, and the scan never crosses those characters. So `https://example.com:8080","email":"a@b.c"` keeps its port and its email. The user part ends at the first `:`, `/`, `?`, `#`, or stop character, and may hold `@`.
-5. Known formats, masked wherever they stand: GitHub, OpenAI, Slack, AWS, and JWT tokens, private key blocks (`[REDACTED PRIVATE KEY]`), and `Bearer` tokens of 8 or more characters.
+4. URL credentials. In `scheme://user:pass@host`, where no letter, digit, `+`, `.`, or `-` stands right before the scheme, the text after `user:` up to the last `@` is masked. The `@` is looked for only before the first white space, quote, `,`, `)`, `]`, `}`, or `>`, and the scan never crosses those characters. So `https://example.com:8080","email":"a@b.c"` keeps its port and its email. The user part ends at the first `:`, `/`, `?`, `#`, or stop character, and may hold `@`.
+5. Known formats, masked wherever they stand: GitHub, OpenAI, Slack, AWS, and JWT tokens, private key blocks that end in `PRIVATE KEY-----` (`[REDACTED PRIVATE KEY]`), and `Bearer` followed by white space (a line break too) and a word of 8 or more characters.
 6. Order. Rules 1 to 3 read the raw text first, so a known format cannot hide a key (`Bearer password: v`). Then rule 5 runs, then rule 4.
 7. Stable output. Running the filter twice gives the same text as running it once. A masked line keeps its line break and its indent, and a YAML list dash or a `#` at its start. After `[REDACTED]` it keeps the quotes (and a trailing backslash) that leave the quote state where the original line left it. So `curl -H 'Authorization: v' x` becomes `curl -H 'Authorization: [REDACTED]'`, and a second pass reads the same lines as one value. A test runs every input in the test file twice and compares.
 8. Linear time. The tests check that an 800 KB input finishes in under 1 s and in less than 8 times the time of a 200 KB input (linear is 4 times).
 
 ### Known redaction limits (these leak)
-- A name outside the list in rule 1: `passphrase`, `pass` (`DB_PASS`), `sid` (`connect.sid`), `PHPSESSID`, `pin`, `otp`, `jwt`, and `signature`. A known format in the value is still masked.
-- A separator other than `:` or `=`: a command-line flag (`--token v`), XML (`<password>v</password>`), and `curl -u user:v` (the key is `user`).
-- A value on a later line that is not deeper than the key's line, when no quote is open: `password:<newline>v`.
+- A name outside rule 1: `pin`, `signature`, `pat` (`GITHUB_PAT`). A known format in the value is still masked.
+- A key that rule 1 does not read: a space before the `]` (`os.environ[ "API_KEY" ] = v`, `{ [ "secret" ]: v }`), a key in triple quotes (`{"""password""": v}`), an upper-case run before `Key` and a suffix (`SSHKeyId`, `AWSKeyId`), words split by spaces (`api key id: v`), a key and its `:` on different lines, and a Kubernetes `name:`/`value:` pair (`- name: API_TOKEN` then `value: v`).
+- Operators and calls: `token += v`, `API_KEY ?= v`, `headers.set("X-Api-Key", v)`, `new Map([["token", v]])`, `set -x API_TOKEN v`, and a `.netrc` line (`login u password v`).
+- A separator other than `:` or `=`: a command-line flag (`--token v`), XML (`<password>v</password>`), `curl -u user:v` (the key is `user`), and a heredoc or here-string (`PASSWORD=$(cat <<EOF` then `v`; `--with-token <<< v`).
+- A value on a later line that is not deeper than the key's line, when no quote is open: `password:<newline>v`, and a multi-line JSON array whose items are not indented (`"tokens": [<newline>"v"`).
 - A bracket that opens on the key's line and goes on over lines that are not deeper: `token: [<newline>v<newline>]` keeps `v`. Brackets are not tracked; only indentation and quotes are.
 - A quote that opens on an earlier line than the key's line is not seen: in `curl -H 'X-Foo: a<newline>Authorization: v<newline>w'`, the line `w` stays.
+- JSON-escaped quotes do not open a quote: in `{\"token\": \"v<newline>w\"}`, the line `w` stays.
 - A URL password that holds a stop character or white space (`https://u:v)x@host`), and a token used as the URL user name with no password (`https://TOKEN@host`), unless the token has a known format.
+- A URL whose scheme follows a letter, digit, `+`, `.`, or `-` (`-https://u:v@h`, `1.https://u:v@h`, `curl -shttps://u:v@h`), and a URL with no scheme (`//u:v@h`).
+- Known formats in other shapes: a PGP block (`BEGIN PGP PRIVATE KEY BLOCK`), and a JWT right after a letter, digit, or `_` (`a_eyJ...`).
 - URL-encoded text: `Authorization%3A%20v`.
 
 ### Accepted over-masking (ordinary text that is masked)
 - The rest of the line after the key goes: a command after a shell assignment (`api_key=v npm test` becomes `api_key=[REDACTED]`) and later JSON fields (`{"token":"v","n":1}` becomes `{"token":[REDACTED]`).
-- A name inside a longer word counts: `author:`, `tokens:`, `passwords:`, `monkey:`, `PWD=`, `api.keyboard:`, `secret.name:`, `{'key': 'ArrowLeft'}`, and a package named `cookie` in a package file.
-- Lines indented deeper than the key's line go, as the body of `def login(user, password=None):`. A comment line after the key's line goes too (`# [REDACTED]`).
+- A name inside a longer word counts: `author:`, `tokens:`, `passwords:`, `monkey:`, `footprint:` (`otp`), `PWD=`, `api.keyboard:`, `secret.name:`, `{'key': 'ArrowLeft'}`, a TypeScript field `token: string;`, and a package named `cookie` in a package file.
+- Lines indented deeper than the key's line go, as the body of `def login(user, password=None):`. A comment line after the key's line goes too (`# [REDACTED]`), and so does a deeper line after a blank line. A comment line is read for quotes and a trailing backslash like a value line, so `# Don't change` or `# C:\dir\` after a key line masks the lines after it.
 - A list item at the key line's indent goes after a key line that is not a list item: `token: x<newline>- item`.
-- An apostrophe in a value opens a quote: `password: don't know` masks the following lines up to the next `'`, or the whole rest of the input when no `'` comes within 200 lines.
+- An apostrophe in a value opens a quote: `password: don't know` masks the following lines up to the next `'`, or the whole rest of the input when no `'` comes within 200 lines. An apostrophe before the key on the key's line does the same (`don't set token: x`). A backslash before a closing quote escapes it (`'Authorization: foo\' https://x`), so the quote stays open.
+- A TOML string that closes with four quotes (`""""`) leaves one quote open, so the lines after it are masked.
+- `Bearer` before any word of 8 or more letters, also across a line break: `The Bearer authentication scheme` becomes `The Bearer [REDACTED] scheme`.
 - A backslash at the end of a line continues the value, as in a Windows path `C:\dir\`.
 - A URL with a port loses the text up to the last `@` before a stop character: `https://example.com:8080?email=a@b.com` becomes `https://example.com:[REDACTED]@b.com`. A port-shaped password is masked too: `https://u:1234/5678@host`.
 - A host name that holds a credential name is a key before its port colon: `https://auth.example.com:443/x` becomes `https://auth.example.com:[REDACTED]`.

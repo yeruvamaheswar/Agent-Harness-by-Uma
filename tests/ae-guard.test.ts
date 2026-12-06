@@ -400,6 +400,12 @@ const MUST_MASK: [string, string][] = [
   ['camel-case key part', `accessKeyId: ${VA}`],
 ];
 
+test('redact: passphrase, otp, jwt, and sessid count anywhere in a name; pass and sid only as whole parts', () => {
+  for (const s of [`passphrase: ${VA}`, `GPG_PASSPHRASE=${VA}`, `OTP_CODE=${VA}`, `totp_seed: ${VA}`, `jwt: ${VA}`, `AUTH_JWT=${VA}`,
+    `PHPSESSID=${VA}`, `DB_PASS=${VA}`, `db.pass: ${VA}`, `dbPass=${VA}`, `connect.sid=${VA}`, `SID=${VA}`, `{"sid": "${VA}"}`]) noVal(s);
+  for (const s of ['bypass: true', 'passed: 3', 'compass: north', 'inside: yes', 'sidebar: left', 'aside: note', 'pinned: true']) stays(s);
+});
+
 test('redact: every must-mask input loses V_A and V_B', async (t) => {
   for (const [label, input] of MUST_MASK) await t.test(label, () => { noVal(input); });
 });
@@ -870,16 +876,25 @@ test('redact: accepted over-masking behaves as documented', () => {
   pinned("{'name': 'ok', 'tokens': 5}", "{'name': 'ok', 'tokens': [REDACTED]");
   pinned('api.keyboard: us', 'api.keyboard: [REDACTED]');
   pinned('{"tokens":[1,2],"keywords":{"a":"b"},"name":"x"}', '{"tokens":[REDACTED]');
-  pinned('https://u:1234/5678@host', 'https://u:[REDACTED]@host');
+  pinned('https://u:1234/5678@host', 'https://u:[REDACTED]@host');  // Review 4 (2026-12-06): more over-masking, documented in authority.md.
+  for (const [input, want] of [
+    ["API_KEY=x\n# Don't change\nPORT=5432", "API_KEY=[REDACTED]\n# [REDACTED]'\n[REDACTED]"],
+    ["API_KEY=x\n# C:\\dir\\\nPORT=5432", "API_KEY=[REDACTED]\n# [REDACTED]\\\n[REDACTED]"],
+    ["don't set token: x\nline 2", "don't set token: [REDACTED]\n[REDACTED]"],
+    ["The Bearer authentication scheme", "The Bearer [REDACTED] scheme"],
+    ["The Bearer\nauthentication scheme", "The Bearer [REDACTED] scheme"],
+    ["token = \"\"\"\nhello\"\"\"\"\nnext = \"ordinary\"", "token = [REDACTED]\"\"\"\n[REDACTED]\"\"\"\"\n[REDACTED]"],
+    ["token: x\n\n  indented_after_blank: ok\nnormal: ok", "token: [REDACTED]\n\n  [REDACTED]\nnormal: ok"],
+    ["curl -H 'Authorization: foo\\' https://x\nnext", "curl -H 'Authorization: [REDACTED]\n[REDACTED]"],
+    ["footprint: 3", "footprint: [REDACTED]"],
+    ["interface O {\n  token: string;\n  host: string;\n}", "interface O {\n  token: [REDACTED]\n  host: string;\n}"],
+  ] as [string, string][]) pinned(input, want);
 });
 
 // ---- known limits: shapes the coarse rules do not mask. Each is pinned, so the docs stay true. ----
 test('redact: known limits behave as documented', () => {
-  // A name outside the list: passphrase, pass, sid, PHPSESSID, pin, otp, jwt, signature.
-  pinned(`passphrase: ${VA}`, `passphrase: ${VA}`);
-  pinned(`DB_PASS=${VA}`, `DB_PASS=${VA}`);
-  pinned(`PHPSESSID=${VA}; connect.sid=${VB}`, `PHPSESSID=${VA}; connect.sid=${VB}`);
-  for (const name of ['pin', 'otp', 'jwt', 'signature']) pinned(`${name}: ${VA}`, `${name}: ${VA}`);
+  // A name outside the list: pin and signature.
+  for (const name of ['pin', 'signature']) pinned(`${name}: ${VA}`, `${name}: ${VA}`);
   // A separator other than : or =, as in a command-line flag, XML, or curl -u.
   pinned(`gh auth login --token ${VA}`, `gh auth login --token ${VA}`);
   pinned(`<password>${VA}</password>`, `<password>${VA}</password>`);
@@ -895,7 +910,34 @@ test('redact: known limits behave as documented', () => {
   pinned(`https://u:${VA} x@host`, `https://u:${VA} x@host`);
   pinned(`https://${VA}@host/x`, `https://${VA}@host/x`);
   // URL-encoded separators.
-  pinned(`Authorization%3A%20${VA}`, `Authorization%3A%20${VA}`);
+  pinned(`Authorization%3A%20${VA}`, `Authorization%3A%20${VA}`);  // Review 4 (2026-12-06): more shapes the coarse rules do not mask, documented in authority.md.
+  for (const [input, want] of [
+    ["GITHUB_PAT=V_A", "GITHUB_PAT=V_A"],
+    ["machine example.com login alice password V_A", "machine example.com login alice password V_A"],
+    ["set -x API_TOKEN V_A", "set -x API_TOKEN V_A"],
+    ["token += \"V_A\"", "token += \"V_A\""],
+    ["API_KEY ?= V_A", "API_KEY ?= V_A"],
+    ["headers.set(\"X-Api-Key\", \"V_A\")", "headers.set(\"X-Api-Key\", \"V_A\")"],
+    ["new Map([[\"token\", \"V_A\"]])", "new Map([[\"token\", \"V_A\"]])"],
+    ["PASSWORD=$(cat <<EOF\nV_A\nEOF\n)", "PASSWORD=[REDACTED]\nV_A\nEOF\n)"],
+    ["gh auth login --with-token <<< V_A", "gh auth login --with-token <<< V_A"],
+    ["os.environ[ \"API_KEY\" ] = \"V_A\"", "os.environ[ \"API_KEY\" ] = \"V_A\""],
+    ["const c = { [ \"secret\" ]: \"V_A\" };", "const c = { [ \"secret\" ]: \"V_A\" };"],
+    ["d = {\"\"\"password\"\"\": \"V_A\"}", "d = {\"\"\"password\"\"\": \"V_A\"}"],
+    ["d = {'''token''': 'V_A'}", "d = {'''token''': 'V_A'}"],
+    ["SSHKeyId: \"V_A\"", "SSHKeyId: \"V_A\""],
+    ["api key id: V_A", "api key id: V_A"],
+    ["{\"token\"\n  : \"V_A\"}", "{\"token\"\n  : \"V_A\"}"],
+    ["env:\n  - name: API_TOKEN\n    value: V_A", "env:\n  - name: API_TOKEN\n    value: V_A"],
+    ["{\n\"tokens\": [\n\"V_A\"\n]\n}", "{\n\"tokens\": [REDACTED]\n\"V_A\"\n]\n}"],
+    ["{\\\"token\\\": \\\"V_A\nV_B\\\"}", "{\\\"token\\\": [REDACTED]\nV_B\\\"}"],
+    ["-https://user:V_A@example.com/p", "-https://user:V_A@example.com/p"],
+    ["1.https://user:V_A@example.com/p", "1.https://user:V_A@example.com/p"],
+    ["curl -shttps://user:V_A@example.com/p", "curl -shttps://user:V_A@example.com/p"],
+    ["//user:V_A@host/p", "//user:V_A@host/p"],
+    ["-----BEGIN PGP PRIVATE KEY BLOCK-----\nV_A\n-----END PGP PRIVATE KEY BLOCK-----", "-----BEGIN PGP PRIVATE KEY BLOCK-----\nV_A\n-----END PGP PRIVATE KEY BLOCK-----"],
+    ["a_eyJ12345678.eyJ12345678.12345678", "a_eyJ12345678.eyJ12345678.12345678"],
+  ] as [string, string][]) pinned(input, want);
 });
 
 // ---- hostile inputs: 200 KB each ----

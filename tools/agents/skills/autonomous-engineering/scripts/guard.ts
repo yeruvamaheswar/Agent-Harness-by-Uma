@@ -507,13 +507,16 @@ function maskUrlPasswords(text: string): string {
 // Credential names. A key is the run of [A-Za-z0-9_.-] just before `:` or `=`; backslashes, a closing quote, a `]`, and
 // spaces or tabs may stand between. Any other character may stand before the key. The key names a credential when, in
 // lower case with every other character removed, it holds one of NAMES or ends in key or keys, or when one of its parts
-// (split at other characters and at a lower-to-upper case change) is key or keys: ACCESS_KEY_ID, accessKeyId, ssh_key.
-const NAMES = ['password', 'passwd', 'pwd', 'secret', 'token', 'apikey', 'auth', 'cookie', 'credential', 'privatekey', 'session', 'bearer'];
+// (split at other characters and at a lower-to-upper case change) is one of PARTS: ACCESS_KEY_ID, accessKeyId, ssh_key,
+// DB_PASS, connect.sid. pass and sid count only as whole parts, so bypass, passed, inside, and sidebar stay ordinary.
+const NAMES = ['password', 'passwd', 'pwd', 'secret', 'token', 'apikey', 'auth', 'cookie', 'credential', 'privatekey', 'session', 'bearer',
+  'passphrase', 'otp', 'jwt', 'sessid'];
+const PARTS = /^(keys?|pass|sid)$/i;
 const KEY = /(?<![A-Za-z0-9_.-])([A-Za-z0-9_.-]+)\\*["'`“”‘’]?\]?[ \t]*[:=][ \t]*/g;
 function credentialKey(key: string): boolean {
   const flat = key.toLowerCase().replace(/[^a-z0-9]/g, '');
   return NAMES.some(n => flat.includes(n)) || /keys?$/.test(flat)
-    || key.split(/[^A-Za-z0-9]+|(?<=[a-z0-9])(?=[A-Z])/).some(p => /^keys?$/i.test(p));
+    || key.split(/[^A-Za-z0-9]+|(?<=[a-z0-9])(?=[A-Z])/).some(p => PARTS.test(p));
 }
 
 // Quote state: '' outside quotes, else the open quote: ' " ` ''' """, or a curly pair (“ or ‘ stands for its kind).
