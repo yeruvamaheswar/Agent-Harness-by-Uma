@@ -13,3 +13,6 @@ c69e9f948c64646eef082503f504a4b9e28359e4:tests/ae-decisions.test.ts:generic-api-
 # The same two synthetic fixtures, moved to new lines by the coarse redaction redesign (commit f909ac3).
 f909ac3942ba41c216d18b56396c99d859a7fd66:tests/ae-guard.test.ts:curl-auth-header:524
 f909ac3942ba41c216d18b56396c99d859a7fd66:tests/ae-guard.test.ts:curl-auth-header:530
+
+# A synthetic PGP block fixture with the placeholder V_A (commit bbdb792). The test now builds it from parts.
+bbdb792120e901188badd7373bf76492e66ec6b1:tests/ae-guard.test.ts:private-key:938

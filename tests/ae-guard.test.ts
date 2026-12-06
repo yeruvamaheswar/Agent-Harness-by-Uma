@@ -286,6 +286,8 @@ test('R1-3 (round 3): git diff, log, show, and format-patch output options are w
 // V_A and V_B are dummy values, built at run time. A must-mask case fails when either survives.
 // LEAKVAL, LEAKTWO, synthetic-secret, and the like are dummy values from the old rounds.
 const VA = ['V', 'A'].join('_'), VB = ['V', 'B'].join('_');
+// A PGP block fixture, split so secret scanners do not read the test source as a key.
+const PGP = ['-----BEGIN PGP PRIVATE', 'KEY BLOCK-----\nV_A\n-----END PGP PRIVATE', 'KEY BLOCK-----'].join(' ');
 const bs = '\\', dq = '"', sq = "'", bt = '`', nl = '\n', crlf = '\r\n';
 const lq = '\u201c', rq = '\u201d', ls = '\u2018', rs = '\u2019';
 const ghp = `ghp_${'A1b2C3d4E5'.repeat(4)}`;
@@ -935,7 +937,7 @@ test('redact: known limits behave as documented', () => {
     ["1.https://user:V_A@example.com/p", "1.https://user:V_A@example.com/p"],
     ["curl -shttps://user:V_A@example.com/p", "curl -shttps://user:V_A@example.com/p"],
     ["//user:V_A@host/p", "//user:V_A@host/p"],
-    ["-----BEGIN PGP PRIVATE KEY BLOCK-----\nV_A\n-----END PGP PRIVATE KEY BLOCK-----", "-----BEGIN PGP PRIVATE KEY BLOCK-----\nV_A\n-----END PGP PRIVATE KEY BLOCK-----"],
+    [PGP, PGP],
     ["a_eyJ12345678.eyJ12345678.12345678", "a_eyJ12345678.eyJ12345678.12345678"],
   ] as [string, string][]) pinned(input, want);
 });
