@@ -18,6 +18,7 @@ import {importNotion,importPluginExport} from './notion.ts';
 import {indexRelease,vectorSearch} from './supabase.ts';
 import type {EmbeddingBatch} from './supabase.ts';
 import type {Config} from './core.ts';
+import {auditHarness,formatAudit} from './audit.ts';
 import {computeAsksMetrics,formatAsksSummary} from './asks.ts';
 
 const args=process.argv.slice(2), root=harnessRoot(args), command=args[0];
@@ -116,6 +117,19 @@ try {
       else console.log(formatAsksSummary(m));
       break;
     }
+    case 'audit': {
+      // Exit 0 clean, 1 on a finding, 2 on a usage or read error.
+      try {
+        const known=['audit','--json','--repos'],at=args.indexOf('--repos'),file=at<0?undefined:args[at+1];
+        if(at>=0&&(!file||file.startsWith('--')))throw new Error('Missing --repos FILE.');
+        const stray=args.filter((a,i)=>!known.includes(a)&&args[i-1]!=='--repos');
+        if(stray.length)throw new Error(`Unknown audit argument ${stray[0]}. Use audit [--repos FILE] [--json].`);
+        const report=await auditHarness(root,{reposFile:file});
+        if(args.includes('--json'))output(report);else console.log(report.findings.length?formatAudit(report).trimEnd():`audit: no findings (release ${report.activeVersion})`);
+        if(report.findings.length)process.exitCode=1;
+      } catch(e) {console.error((e as Error).message);process.exitCode=2;}
+      break;
+    }
     case 'status': {
       let active;try{active=await current(root);}catch{}
       const names=await readdir(join(root,'.state/installations')).catch(()=>[]);
@@ -124,6 +138,6 @@ try {
     }
     case 'search': {const r=option('--release')?await readRelease(root,option('--release')!):await current(root);output({mode:'local-keyword',release:r.version,results:localSearch(r,required(args[1],'query'),5,option('--domain'))});break;}
     case 'get-document': {const r=option('--release')?await readRelease(root,option('--release')!):await current(root);const d=r.documents.find(d=>d.id===args[1]);if(!d)throw new Error('Document not found in this release.');output({release:r.version,...d});break;}
-    default: console.log(`Agentic Harness\n\npreview\nimport-notion\nimport-notion-export FILE\nexport-chunks VERSION\nindex VERSION --embeddings FILE\nsearch-vector VERSION MODEL VECTOR_JSON_FILE [--domain engineering]\npublish VERSION --approve-sha DIGEST [--bootstrap]\nactivate VERSION\ninstall codex|claude|antigravity|cursor-files|generic [--version VERSION]\nverify PLATFORM\nuninstall PLATFORM\nconfirm cursor-user-rules [--version VERSION]\nrepo install PATH [--version VERSION] [--adopt] [--pointer] [--dry-run]\nrepo verify PATH\nrepo uninstall PATH [--dry-run]\nrepo bar PATH\ncontrols list\ncontrols install|verify|uninstall claude\nskills catalog [--write|--check]\nskills status [NAME...] [--repo PATH]\nskills install NAME... [--repo PATH] [--replace]\nskills verify [NAME...] [--repo PATH]\nskills uninstall NAME... [--repo PATH]\npack add AUTHOR/ID@VERSION --platform claude|codex|cursor [--approve-sha DIGEST]\npack remove AUTHOR/ID --platform claude|codex|cursor\npack list\ncatalog build\nrules scan [--show-ignored]\nrules preview PROPOSAL_ID...\nrules apply PROPOSAL_ID... --approve-sha DIGEST\nrules undo RECEIPT_ID|APPLY_ID\nrules verify\nrules retire RECEIPT_ID --reason TEXT\nrules ignore FINDING_ID --reason TEXT\nrules unignore FINDING_ID\ncontext audit [--save] [--claude-context FILE]\neval list\neval run --platform claude|codex|cursor --case ID [--keep] [--no-log] [--trials N]\neval results [--case ID] [--platform P] [--last N]\neval compare VERSION_A [VERSION_B] [--platform P]\nasks --dir DIR [--days N] [--json]\nstatus\nsearch "QUERY" [--release VERSION] [--domain engineering]\nget-document ID [--release VERSION]\nrollback VERSION\n\nRun from anywhere: node --experimental-strip-types "${join(CODE_ROOT,'src/cli.ts')}" [--root DIR] COMMAND\nRead README.md for cloud setup and limitations.`);
+    default: console.log(`Agentic Harness\n\npreview\nimport-notion\nimport-notion-export FILE\nexport-chunks VERSION\nindex VERSION --embeddings FILE\nsearch-vector VERSION MODEL VECTOR_JSON_FILE [--domain engineering]\npublish VERSION --approve-sha DIGEST [--bootstrap]\nactivate VERSION\ninstall codex|claude|antigravity|cursor-files|generic [--version VERSION]\nverify PLATFORM\nuninstall PLATFORM\nconfirm cursor-user-rules [--version VERSION]\nrepo install PATH [--version VERSION] [--adopt] [--pointer] [--dry-run]\nrepo verify PATH\nrepo uninstall PATH [--dry-run]\nrepo bar PATH\ncontrols list\ncontrols install|verify|uninstall claude\nskills catalog [--write|--check]\nskills status [NAME...] [--repo PATH]\nskills install NAME... [--repo PATH] [--replace]\nskills verify [NAME...] [--repo PATH]\nskills uninstall NAME... [--repo PATH]\npack add AUTHOR/ID@VERSION --platform claude|codex|cursor [--approve-sha DIGEST]\npack remove AUTHOR/ID --platform claude|codex|cursor\npack list\ncatalog build\nrules scan [--show-ignored]\nrules preview PROPOSAL_ID...\nrules apply PROPOSAL_ID... --approve-sha DIGEST\nrules undo RECEIPT_ID|APPLY_ID\nrules verify\nrules retire RECEIPT_ID --reason TEXT\nrules ignore FINDING_ID --reason TEXT\nrules unignore FINDING_ID\ncontext audit [--save] [--claude-context FILE]\neval list\neval run --platform claude|codex|cursor --case ID [--keep] [--no-log] [--trials N]\neval results [--case ID] [--platform P] [--last N]\neval compare VERSION_A [VERSION_B] [--platform P]\nasks --dir DIR [--days N] [--json]\naudit [--repos FILE] [--json]\nstatus\nsearch "QUERY" [--release VERSION] [--domain engineering]\nget-document ID [--release VERSION]\nrollback VERSION\n\nRun from anywhere: node --experimental-strip-types "${join(CODE_ROOT,'src/cli.ts')}" [--root DIR] COMMAND\nRead README.md for cloud setup and limitations.`);
   }
 } catch(e){console.error((e as Error).message);process.exitCode=1;}
