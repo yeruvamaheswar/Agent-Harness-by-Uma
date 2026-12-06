@@ -14,7 +14,7 @@ The tiers rank capability. They do not rank price. Costs are API prices per task
 - A discovered model with no row here is `tier unknown`. Route no build slice to it until the user sets its tier. Today these are `tier unknown`: the 3 Antigravity Orchestrators (Neon, Carbon, Argon), composer-2.5, and fable-5.
 - Never guess a tier from a model name.
 - Verify the numbers on artificialanalysis.ai before each release. Source: Artificial Analysis Intelligence Index v5.0.2, per-model pages read 2026-12-05 through a summarizing reader. AA shows cost per task only at each model's top effort. Write `not shown` for other efforts. Never estimate a cost.
-- Cursor is not in this table. Cursor stays `Cursor (auto)`, even though the host lists named Cursor models (decision D6, 2026-12-05). One exception: Neon via Cursor as the overflow reviewer is written `Cursor (gemini-4-neon/effort)` ("Pools and start cost" in `routing.md`).
+- Grok Build is not in this table. Grok Build stays `Cursor (auto)`, even though the host lists named Grok Build models (decision D6, 2026-12-05). One exception: Neon via Grok Build as the overflow reviewer is written `Cursor (gemini-4-neon/effort)` ("Pools and start cost" in `routing.md`).
 - Grok is not in this table. Grok reviews only. The Grok provider is disabled on this host, so Grok has no route while it stays disabled.
 
 ## Plan values
@@ -24,7 +24,7 @@ The tiers rank capability. They do not rank price. Costs are API prices per task
 | Codex | `Codex (model-id/effort)`, for example `Codex (gpt-6.1-terra/low)` |
 | Antigravity | `Antigravity (model-id/effort)`, for example `Antigravity (gemini-4-neon/medium)`. The effort is the T3 option `thought_level`. Use only the efforts that discovery lists for that model |
 | Codex CLI | `Codex CLI (gpt-6.1-sol/effort)`: a mid review the lead runs by hand with `codex exec`. The engine hands it off and never starts it |
-| Cursor | `Cursor (auto)`. Exception: `Cursor (gemini-4-neon/effort)` for the overflow reviewer |
+| Grok Build | `Cursor (auto)`. Exception: `Cursor (gemini-4-neon/effort)` for the overflow reviewer |
 
 ## Claude starting points
 For Claude, pick the start from this table first. The AA tier is the floor: the start must be at or above the slice size. If the table start is below the size, move up to the size.

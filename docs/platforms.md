@@ -1,6 +1,6 @@
 # Global platform installation
 
-Every installed copy starts with the plain-text line `Harness release VERSION.`, then an HTML comment with the version and digest. Claude Code hides HTML comments, so an agent reads its release from the plain-text line. The rules scanner matches the comment, so keep both lines. Release folders 1.4.1 and earlier contain only the comment. `install` writes both lines for any release, including a rollback. Cursor is the exception: you paste the release file by hand (see [Cursor](#cursor)).
+Every installed copy starts with the plain-text line `Harness release VERSION.`, then an HTML comment with the version and digest. Claude Code hides HTML comments, so an agent reads its release from the plain-text line. The rules scanner matches the comment, so keep both lines. Release folders 1.4.1 and earlier contain only the comment. `install` writes both lines for any release, including a rollback. Grok Build is the exception: you paste the release file by hand (see [Grok Build](#grok-build-formerly-cursor)).
 
 ## Codex
 
@@ -30,6 +30,7 @@ Run `npm run harness -- install antigravity`. Antigravity (the `agy` CLI) loads 
 - The installer builds the block from the release's `release.json`. Releases 1.6.5 and earlier have no `antigravity/` folder, and the block is the same text as `claude/CLAUDE.md`.
 - `verify antigravity` and `uninstall antigravity` work the same way as Claude Code. `uninstall` restores the file from before the last install.
 - The installer does not register the harness MCP server. Use `agy mcp` for that.
+- Skills: a fresh `agy -p` session loads skills from `~/.agents/skills/`, where `skills install` puts them (observed 2026-12-06 with agy 1.5.25, run outside any repo). Antigravity's own docs name `~/.gemini/config/` as the global root; the harness does not write there.
 
 Check a fresh session:
 
@@ -39,9 +40,17 @@ agy -p "Which Harness release line is in your global instructions? Reply with th
 
 Expect the active version.
 
-## Cursor
+## Grok Build (formerly Cursor)
 
-Cursor keeps the policy in one place: the User Rules of your Cursor account. The harness writes no rule file for the policy.
+X renamed Cursor to Grok Build (2026-12). Docs and skills say Grok Build. The ids stay: the platform `cursor`, `install cursor-files`, `confirm cursor-user-rules`, the `cursor-agent` command, the `~/.cursor/` folder, and the plan owner text `Cursor (auto)`. Renaming them would break installer state, evals, and plan parsing. In plans, `Grok` still means Grok Bot.
+
+Observed on 2026-12-06:
+
+- The desktop app still names itself Cursor (3.33.23), so the menu paths below say Cursor.
+- `cursor-agent` (2026.11.19) still starts "the Cursor Agent". The eval runner and `ae` use it.
+- `grok` and a bare `agent` on `PATH` run a separate CLI, Grok Build 1.0.104. Its docs say it reads global rules from `~/.grok/` (`AGENTS.md`, `CLAUDE.md`, and similar names) and skills from `~/.grok/skills/` and `~/.claude/skills/`. It does not read User Rules. The harness installs nothing into `~/.grok/AGENTS.md`, so that CLI does not get the policy yet.
+
+Grok Build keeps the policy in one place: the User Rules of your account, set in the Cursor app. The harness writes no rule file for the policy.
 
 Why one place:
 
@@ -61,7 +70,7 @@ Run `npm run harness -- install cursor-files`. It registers the read-only MCP se
 
 ### Required manual step: User Rules
 
-No tool can read or write Cursor User Rules. Do these steps once. Do them again after every change of the active release (`publish`, `activate`, or `rollback`).
+No tool can read or write Grok Build User Rules. Do these steps once. Do them again after every change of the active release (`publish`, `activate`, or `rollback`).
 
 1. Open Cursor, then Customize, Rules, User Rules.
 2. Open the rule named **Agentic Harness**. Create it if it does not exist.

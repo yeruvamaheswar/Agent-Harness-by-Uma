@@ -27,12 +27,12 @@ HARNESS_ROOT=~/my-harness npm run harness -- preview
 | `install codex` | Backs up and installs global Codex rules and MCP configuration |
 | `install claude` | Backs up and installs global Claude Code rules in `~/.claude/CLAUDE.md`; MCP is registered with `claude mcp add` (see platforms) |
 | `install antigravity` | Backs up and installs the global Antigravity rules block in `~/.gemini/GEMINI.md`; keeps text outside the markers; no MCP registration (see platforms) |
-| `install cursor-files` | Registers the MCP server in `~/.cursor/mcp.json`. It writes no rule file, and it retires the rule file of an earlier install. The policy itself is a manual paste into Cursor User Rules; see [platforms](platforms.md#cursor) |
-| `confirm cursor-user-rules [--version VERSION]` | Records that you pasted the active release (or `VERSION`) into Cursor User Rules. It stores the version, digest, and time in `.state/manual-steps.json`. No tool can read User Rules, so this is your statement, not proof |
+| `install cursor-files` | Registers the MCP server in `~/.cursor/mcp.json`. It writes no rule file, and it retires the rule file of an earlier install. The policy itself is a manual paste into Grok Build User Rules; see [platforms](platforms.md#grok-build-formerly-cursor) |
+| `confirm cursor-user-rules [--version VERSION]` | Records that you pasted the active release (or `VERSION`) into Grok Build User Rules. It stores the version, digest, and time in `.state/manual-steps.json`. No tool can read User Rules, so this is your statement, not proof |
 | `skills catalog [--write\|--check]` | Checks `docs/skills.md` and the generated skill blocks in `README.md` and `docs/project-explainer.html` against `tools/agents/skills/`. `--write` regenerates the blocks. Without a flag it checks only. Exit code 1 and a message that names the file and skill on a difference |
 | `install generic` | Writes a generic global package for custom-agent use |
 | `verify codex` | Checks the harness-owned instructions/settings and global override conflicts; unrelated settings can change |
-| `status` | Reports active release, installed configuration, rule receipts, Notion mapping, and pending connections. `manualSteps` holds the Cursor User Rules step: `needed`, `confirmedVersion`, `activeVersion`, and `instruction`. `publish`, `activate`, `rollback`, and `install cursor-files` print the same entry while `needed` is `true` |
+| `status` | Reports active release, installed configuration, rule receipts, Notion mapping, and pending connections. `manualSteps` holds the Grok Build User Rules step: `needed`, `confirmedVersion`, `activeVersion`, and `instruction`. `publish`, `activate`, `rollback`, and `install cursor-files` print the same entry while `needed` is `true` |
 | `search 'tracer bullet'` | Searches approved local reference chunks and returns citations |
 | `get-document pragmatic` | Reads the released reference document |
 | `export-chunks 1.0.0` | Outputs the exact texts and hashes for embedding generation |
@@ -95,7 +95,7 @@ The same cases, scratch repo, checks, and row format apply to every platform. A 
 2. Run tests and preview. Review the complete changed documents, not only their character counts.
 3. Copy the preview digest into `publish VERSION --approve-sha DIGEST`. A source change invalidates the digest.
 4. Commit and push only as authorized. The publish command itself creates local release files; it does not claim GitHub or Supabase has been updated.
-5. Update the matching Supabase release when configured, then install the release in each environment. Explicitly record failures; other installations may still be on an older release. For Cursor, paste the new `releases/VERSION/cursor/user-rules.md` into User Rules, then run `confirm cursor-user-rules`.
+5. Update the matching Supabase release when configured, then install the release in each environment. Explicitly record failures; other installations may still be on an older release. For Grok Build, paste the new `releases/VERSION/cursor/user-rules.md` into User Rules, then run `confirm cursor-user-rules`.
 6. Restart the retrieval server and open fresh agent sessions. Existing tasks retain old context.
 
 Releases are immutable. Use a new version for changed content. If publication fails before activation, the prior active release remains selected. A rerun of an identical already-published version is safe; use `activate` if you want to select it again.
@@ -104,7 +104,7 @@ Releases are immutable. Use a new version for changed content. If publication fa
 
 `.state/backups/` contains private before-install copies. `.state/installations/` contains per-platform receipts. These are not committed or published. Uninstall restores the immediately previous state and refuses to overwrite changes made since installation. A second installation's backup is the state immediately before that second installation, not the original pre-harness state. Older backups remain available for manual recovery. Receipts store backup paths relative to the harness root, so uninstall keeps working after the harness folder moves. Receipts from older versions store absolute paths; if such a path is gone, uninstall looks for the same file under the current `.state/backups/`. If no backup is found, uninstall names the missing file and changes nothing.
 
-`rollback VERSION` changes only this installation's active release. Run `install codex`, update Cursor User Rules and run `confirm cursor-user-rules`, and update Grok Bot profiles to distribute the rollback. The pinned MCP server must restart. Supabase search uses the requested immutable release ID rather than a mutable global latest pointer.
+`rollback VERSION` changes only this installation's active release. Run `install codex`, update Grok Build User Rules and run `confirm cursor-user-rules`, and update Grok Bot profiles to distribute the rollback. The pinned MCP server must restart. Supabase search uses the requested immutable release ID rather than a mutable global latest pointer.
 
 ## Failures
 

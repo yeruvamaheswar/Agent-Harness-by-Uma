@@ -130,7 +130,7 @@ Rules: plan only · no commit or push without the user · AGENT_FINISHED is not 
 - Fact: the React UI is in `web/`. Tests run with `npm test`.
 - Assumption: tags belong to one user.
 - Whether CI runs `npm run e2e`: unknown
-- Host capabilities: model lists not checked in this example. A real plan lists every provider, its status, and its model ids. Only Cursor stays `auto`.
+- Host capabilities: model lists not checked in this example. A real plan lists every provider, its status, and its model ids. Only Grok Build stays `auto`.
 - Omitted models: none reported. A real plan lists each provider's omitted count, what it searched, and what it found.
 - Codex limit: unknown. Not checked in this example. A real plan writes the observed limit and its reset time.
 
@@ -176,7 +176,7 @@ Rules: plan only · no commit or push without the user · AGENT_FINISHED is not 
 
 - Slice 1: the schema and the API contract cross three layers. That is Claude contract work. A cross-layer tracer gets a fresh Claude session as reviewer, not Codex.
 - Slice 2: a clear spec in one folder. Codex volume work. Sonnet reviews; a separate opus session takes over if the escalation step fails.
-- Slice 3: UI iteration. Cursor. Codex takes over if needed, so Claude reviews.
+- Slice 3: UI iteration. Grok Build. Codex takes over if needed, so Claude reviews.
 - Slice 4: the integrator built neither slice 2 nor slice 3. Wiring and one test need only sonnet. Only Claude built neither slice, so the fallback is a new Claude session at the same rung, and the reviewer is another fresh session. The one-rung escalation stays out of `Fallback:`. Codex is not the fallback because it built slice 2.
 
 ## Slices
@@ -256,7 +256,7 @@ graph LR
 - Commit gate: slice 2 edits `server/routes.js`, which slice 1 owns. Wave 2 worktrees start only from a commit that contains VERIFIED slice 1. Without that commit, run slices 2 and 3 one at a time in the shared checkout after the coordinator applies the VERIFIED slice 1 diff to it (`git apply`, no commit), or ask the user.
 
 ## Usage
-- Wave 2 runs 2 workers, Codex and Cursor, each in its own worktree. Claude stays free to review slices 2 and 3.
+- Wave 2 runs 2 workers, Codex and Grok Build, each in its own worktree. Claude stays free to review slices 2 and 3.
 - Remaining usage per subscription: unknown. The plan assumes no quota.
 - Grok: not used. It may critique the Design before wave 2. Its findings go in Existing state. The plan does not depend on it.
 
@@ -357,7 +357,7 @@ Rules: demo before polish · mock only the receipt reader, and say so in the dem
 
 - Slice 1: sets the shared shape for all later slices. Medium effort is enough for a small app. A cross-layer tracer gets a fresh Claude session as reviewer.
 - Slice 2: a parser against a fixed shape. Codex.
-- Slice 3: fast UI iteration. Cursor. Codex takes over if needed, so Claude reviews.
+- Slice 3: fast UI iteration. Grok Build. Codex takes over if needed, so Claude reviews.
 - Slice 4: wiring and a script. The user judges the demo.
 
 ## Slices

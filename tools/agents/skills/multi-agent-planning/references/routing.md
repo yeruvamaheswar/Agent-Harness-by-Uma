@@ -9,11 +9,11 @@ These are the user's subscriptions.
 |---|---|---|---|
 | Claude | $100/mo | Lead architect. Deep reasoning. Complex cross-module work. API and database contracts. Security and migration review. Hard debugging. Final critical review | Mechanical edits |
 | Codex | $20/mo | Main volume worker. Implementation from a clear spec. Bug fixes. Unit and integration tests. Repo-scoped changes. CI fixes. Parallel Codex threads in isolated worktrees for independent slices, when the host supports them | Open design questions |
-| Cursor | $30/mo | Hands-on editing. Frontend and UI. Refactors. Quick fixes. Component integration. Bounded merge conflicts. Integration under a separate integration owner. Cursor may own backend slices too | Integrating slices it built |
+| Grok Build | $30/mo | Hands-on editing. Frontend and UI. Refactors. Quick fixes. Component integration. Bounded merge conflicts. Integration under a separate integration owner. Grok Build may own backend slices too | Integrating slices it built |
 | Grok | $30/mo, optional | Research before or beside planning. Alternatives. Assumption challenge. Optional critic in `Review:` | Building a slice. `Model:` or `Fallback:` |
 | Antigravity | $20/mo, routable | By tier from `model-tiers.md`: cheap and mid work such as fact-finding, mechanical edits, docs, and code from a clear spec. A higher tier only when `model-tiers.md` lists the model there | Slices whose model has no row in `model-tiers.md` (`tier unknown`) |
 
-- Default active stack: Claude, Codex, Cursor, and Antigravity, $170/mo. With Grok: $200/mo.
+- Default active stack: Claude, Codex, Grok Build, and Antigravity, $170/mo. With Grok: $200/mo.
 - These are subscription prices. They are not API credit and not a quota.
 - No provider and no model is a default. The size of the work picks the model.
 - Do not uninstall Antigravity. Do not edit its config.
@@ -24,7 +24,7 @@ The user pays for subscriptions, not for API use. Route by pool quota, never by 
 | Pool | Plan | Agents in it |
 |---|---|---|
 | Claude | $100/mo | Claude |
-| Cursor | $30/mo | Cursor, including Gemini models in Cursor |
+| Grok Build | $30/mo | Grok Build, including Gemini models in Grok Build |
 | ChatGPT | $20/mo | Codex, through T3 or `codex exec` |
 | Google AI Pro | $20/mo | Antigravity (`agy`) |
 
@@ -33,8 +33,8 @@ The user pays for subscriptions, not for API use. Route by pool quota, never by 
 - Start cost: a Codex child started through T3 sends about 345k to 372k more input tokens in its first request than the same task through `codex exec` (about 28k). Count this cost against the ChatGPT pool for every T3 Codex child.
 - gpt-6.2-sol and gpt-6.2-astra exist only through T3. Plain `codex exec` on the ChatGPT account rejects them. The CLI has gpt-6.1-sol.
 - Codex route (R-D3): send strong Codex work through T3 only when Neon and Claude cannot take it. Send a mid Codex review through `codex exec` with gpt-6.1-sol. Write it as `Codex CLI (gpt-6.1-sol/low)` or `Codex CLI (gpt-6.1-sol/medium)`; high and above are strong efforts. The engine hands this route to the lead; it never starts it. D8 stays: Astra only after gpt-6.2-sol/max fails.
-- Second-family reviewer (R-D4): the default is Neon via Antigravity, for example `Antigravity (gemini-4-neon/low)` for a mid slice. Neon via Cursor is the overflow when the Google pool is low or Antigravity fails.
-- Cursor lists Gemini 4 Neon, Carbon, Hydrogen, and Argon with the option `reasoning_effort` (discovery 2026-12-05). For Neon via Cursor, name the model and effort: `Cursor (gemini-4-neon/effort)`. This is an exception to Cursor `auto`. Argon has no row in `model-tiers.md`: it is `tier unknown`.
+- Second-family reviewer (R-D4): the default is Neon via Antigravity, for example `Antigravity (gemini-4-neon/low)` for a mid slice. Neon via Grok Build is the overflow when the Google pool is low or Antigravity fails.
+- Grok Build lists Gemini 4 Neon, Carbon, Hydrogen, and Argon with the option `reasoning_effort` (discovery 2026-12-05). For Neon via Grok Build, name the model and effort: `Cursor (gemini-4-neon/effort)`. This is an exception to Grok Build `auto`. Argon has no row in `model-tiers.md`: it is `tier unknown`.
 
 How to read quota:
 
@@ -42,7 +42,7 @@ How to read quota:
 |---|---|
 | Google AI Pro | `agy -p "/usage"`. It shows the 5-hour and weekly limits as percent remaining |
 | ChatGPT | The `token_count` events in the Codex session log of a run |
-| Claude, Cursor | Only what the host shows |
+| Claude, Grok Build | Only what the host shows |
 
 - Write any number that the host or these commands do not show as `unknown`. Never estimate it.
 
@@ -69,14 +69,14 @@ For Claude, take the start from "Claude starting points" in `model-tiers.md`. Th
 - The rubric is a judgment, not a rule. Size a slice up only when the work needs it. Say why.
 - The Claude starting table gives a start by task type. For example, a major refactor, migration, or architecture starts at `Claude (fable/medium)`.
 - Within a tier, prefer the lowest effort and a provider with free capacity. Write the cost as `unknown` when no host reports it.
-- Cursor does hands-on UI edits and refactors at `Cursor (auto)`. Cursor does not use the tiers.
+- Grok Build does hands-on UI edits and refactors at `Cursor (auto)`. Grok Build does not use the tiers.
 - Independent critical review: a strong-tier model in a fresh session, never the builder's session.
 - Optional extra critique: `Grok (default)`, in `Review:` only.
 - Claude rungs are in `model-tiers.md` and in the `html-explainer` skill. Start from "Claude starting points". Then use the lowest rung at or above the size.
 
-## Only Cursor stays auto
-- Write `Cursor (auto)` in `Model:`, `Review:`, and `Fallback:`. Do not override the Cursor model. This is the user's decision. One exception: Neon via Cursor as the overflow reviewer is `Cursor (gemini-4-neon/effort)` (see "Pools and start cost").
-- In T3 Code, `auto` for Cursor means the model id `default` (Auto).
+## Only Grok Build stays auto
+- Write `Cursor (auto)` in `Model:`, `Review:`, and `Fallback:`. Do not override the Grok Build model. This is the user's decision. One exception: Neon via Grok Build as the overflow reviewer is `Cursor (gemini-4-neon/effort)` (see "Pools and start cost").
+- In T3 Code, `auto` for Grok Build means the model id `default` (Auto).
 - Codex names its model and effort: `Codex (model-id/effort)`, for example `Codex (gpt-6.1-terra/low)`. The lint warns on `Codex (auto)`. Old plans that say `Codex (auto)` still parse and dispatch with no model override.
 - Antigravity names its model and effort: `Antigravity (model-id/effort)`, for example `Antigravity (gemini-4-neon/medium)`. The effort is the T3 option `thought_level`.
 - Write discovery results, such as the T3 model id used, in Existing state and in the Worker tracking table.
@@ -105,7 +105,7 @@ Rules:
 - For a critical slice, prefer a different model family.
 - `CI` may review a mechanical slice.
 - The reviewer's tier is at or above the slice size. Prefer another model family.
-- The default second-family reviewer is Neon via Antigravity. Neon via Cursor is the overflow. See "Pools and start cost".
+- The default second-family reviewer is Neon via Antigravity. Neon via Grok Build is the overflow. See "Pools and start cost".
 - When Codex is unavailable, the fallback reviewer for a strong slice is `Antigravity (gemini-4-neon/medium)`. Never use a mid-tier reviewer on a strong slice.
 - A Claude-built cross-layer tracer is reviewed by `Claude (opus/high, fresh session)`, not by Codex.
 - The reviewer reads the actual diff and runs `Verify:`. A summary is not a diff.
@@ -124,7 +124,7 @@ Rules:
 |---|---|---|
 | Codex (model-id/effort) | Raise effort one level within the efforts the host advertises. Never use `ultra`. gpt-6.2-sol climbs low, medium, high, xhigh, max (D8). Go to gpt-6.2-astra/medium only after gpt-6.2-sol/max fails, or when no other strong model is free; state the reason. Astra then climbs to max; past gpt-6.2-astra/max, go to `Fallback:`. Other Codex models climb to `xhigh`, then go to `Fallback:` | A model in another family at or above the slice size, or Claude at the rung the risk needs |
 | Antigravity (model-id/effort) | The same model at the next `thought_level` that the host lists. With no step left, go to `Fallback:` | A model in another family at or above the slice size |
-| Cursor (auto) | Cursor rerun with the failing output and the review findings | Codex (model-id/effort), or Claude at the rung the risk needs |
+| Cursor (auto) | Grok Build rerun with the failing output and the review findings | Codex (model-id/effort), or Claude at the rung the risk needs |
 | Claude (rung) | Raise effort one level, up to `high`. Past `high`, go to the next model up at `medium`: haiku/high to sonnet/medium, sonnet/high to opus/medium, opus/high to fable/medium. Past fable/high, go to `Fallback:` | A model at or above the slice size from another provider, or a new Claude session when the slice needs Claude judgment |
 
 ### Attempt budget
@@ -174,7 +174,7 @@ The lead takes the first option that applies. The numbers are the recovery optio
 | T3 Code | Call the `orchestrator_capabilities` tool. It lists provider instances, model ids, option descriptors (such as `effort` or `reasoningEffort`), and `canRunChildTask`. Pass `search` to find a model outside the short list | observed |
 | Claude Code | The model list of the Agent tool | observed |
 | Codex | In T3 Code, the `codex` provider in `orchestrator_capabilities`, with each model's effort options. Else `grep -E '^model *=' ~/.codex/config.toml`. Read no other key | observed, else `unknown` |
-| Cursor | `cursor-agent --list-models`, when the command exists | observed, else `unknown` |
+| Grok Build | `cursor-agent --list-models`, when the command exists | observed, else `unknown` |
 | Antigravity | The `antigravity` provider in `orchestrator_capabilities`. The effort is the option `thought_level`. Use only the values listed for that model | observed, else `unknown` |
 | Any other host | None | the tier, `auto`, or `unverified` |
 

@@ -77,7 +77,7 @@ Use this mode when the user asks for a run while away. Read `references/overnigh
 5. A crash or restart does not resume the run by itself. Say so, and use RECOVER mode.
 
 ## USAGE mode
-Claude is always the lead. Only a Claude lead picks a replacement. A Codex, Cursor, or Grok coordinator stops and hands that decision to a Claude lead.
+Claude is always the lead. Only a Claude lead picks a replacement. A Codex, Grok Build, or Grok coordinator stops and hands that decision to a Claude lead.
 1. At each task boundary, write the usage you observed to a snapshot file (`references/engine.md`). Write no number you did not see. Run `ae usage PLAN N --snapshot FILE`, with `--remaining PCT` when you can estimate the work left.
 2. `continue` or `assess`: keep the worker. Run `ae checkpoint PLAN N --done TEXT --next TEXT` at milestones.
 3. `prepare`, `transfer`, or `transfer-now`: choose from `candidates`, normally the first. Then hand off as in FAILOVER steps 4 and 5, with `--kind pre-handoff`. A handoff is not a failed attempt.

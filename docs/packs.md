@@ -84,7 +84,7 @@ These rules add to the base Agentic Harness policy. If a rule here conflicts wit
 
 ### Cursor: one file per pack
 
-Cursor gets one rule file per pack, in the `rules` folder next to the `mcp.json` that `install cursor-files` owns. The base policy is in Cursor User Rules, so `pack add` cannot check that it is there (see [platforms](platforms.md#cursor)). The file holds the same marked block as above, under front matter that makes Cursor load it in every Agent chat:
+Cursor gets one rule file per pack, in the `rules` folder next to the `mcp.json` that `install cursor-files` owns. The base policy is in Cursor User Rules, so `pack add` cannot check that it is there (see [platforms](platforms.md#grok-build-formerly-cursor)). The file holds the same marked block as above, under front matter that makes Cursor load it in every Agent chat:
 
 ```text
 ---

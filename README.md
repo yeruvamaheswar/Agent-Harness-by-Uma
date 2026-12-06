@@ -1,12 +1,12 @@
 # Agentic Harness
 
-One rulebook, a set of skills, and a small execution engine for AI coding agents. You edit one policy, publish it as an immutable release, and install it into Codex, Claude Code, Cursor, and other agents. It is for one developer, or a small team, who works with several coding agents and wants the same rules, reviews, and evidence in all of them. It is not a hosted service.
+One rulebook, a set of skills, and a small execution engine for AI coding agents. You edit one policy, publish it as an immutable release, and install it into Codex, Claude Code, Grok Build (formerly Cursor), Antigravity, and other agents. It is for one developer, or a small team, who works with several coding agents and wants the same rules, reviews, and evidence in all of them. It is not a hosted service.
 
 Interactive explainer: [the whole project in figures](https://yeruvamaheswar.github.io/Agent-Harness-by-Uma/project-explainer.html). Its source is [`docs/project-explainer.html`](docs/project-explainer.html).
 
 ## What you get
 
-- **One policy, many agents.** `install` writes the same rules into Codex, Claude Code, Cursor, and a project's `AGENTS.md`, with a backup and a receipt.
+- **One policy, many agents.** `install` writes the same rules into Codex, Claude Code, Antigravity, Grok Build, and a project's `AGENTS.md`, with a backup and a receipt.
 - **Immutable releases.** Each release has a SHA-256 digest. The CLI refuses a release whose files changed. `rollback` selects an earlier one.
 - **Skills.** Planning, verification, budgeting, and resuming work (the table below lists them). Most load only when you call them by name.
 - **An evidence engine (`ae`).** It marks a plan slice `VERIFIED` only when it saw the Verify command exit 0.
@@ -49,7 +49,7 @@ flowchart LR
   R --> I[install / repo install]
   I --> A1[Codex AGENTS.md]
   I --> A2[Claude Code CLAUDE.md]
-  I --> A3[Cursor MCP + User Rules]
+  I --> A3[Grok Build MCP + User Rules]
   I --> A4[Project AGENTS.md<br/>cloud agents]
   S[tools/agents/skills] -->|skills install| H[~/.agents/skills<br/>+ ~/.claude/skills links]
   CT[controls/controls.json] -->|controls install claude| A2
@@ -63,7 +63,7 @@ How the parts work together:
 
 1. **Policy.** `knowledge/core.md` plus `knowledge/references/` is the source. `publish` freezes it into `releases/<version>/`. `install` renders it for each agent. `repo install PATH` puts the same block into a project's `AGENTS.md`.
 2. **Skills.** Each skill is a folder in `tools/agents/skills/` with a `SKILL.md`. `skills install NAME` copies it to `~/.agents/skills/NAME` (Codex reads it) and links `~/.claude/skills/NAME` (Claude Code reads it). Lifecycle: `skills status` shows `absent`, `current`, `stale`, `modified`, `unmanaged`, or `foreign`; `install`, `verify`, and `uninstall` change or check it, with backups under `.state/backups/skills/`. Some skills load by description; the rest load only when you call them by name. The table in the Skills section shows which. See [docs/platforms.md](docs/platforms.md#shared-skills-and-visibility).
-3. **Planning and agent choice.** `multi-agent-planning` writes a plan in `plans/<slug>.md`, split into slices. Each slice names a builder, a reviewer, and a fallback, with a model and effort. Claude plans, reviews, and decides. Codex and Cursor build with `auto`. Grok only reviews. `subagent-budget` decides how many children to start. There is no fixed cap. See [docs/multi-agent-planning.md](docs/multi-agent-planning.md) and [docs/subagent-budget.md](docs/subagent-budget.md).
+3. **Planning and agent choice.** `multi-agent-planning` writes a plan in `plans/<slug>.md`, split into slices. Each slice names a builder, a reviewer, and a fallback, with a model and effort. Claude plans, reviews, and decides. Codex builds with a named model and effort. Grok Build builds with `auto`. Grok only reviews. `subagent-budget` decides how many children to start. There is no fixed cap. See [docs/multi-agent-planning.md](docs/multi-agent-planning.md) and [docs/subagent-budget.md](docs/subagent-budget.md).
 4. **Coordination and evidence.** The `ae` engine reads the plan and keeps a journal next to it. A slice moves from `PLANNED` to `VERIFIED` only after the engine sees its Verify command exit 0. A command guard allows, asks about, or denies each command the engine runs. [docs/workflows.md](docs/workflows.md) runs the engine on a throwaway plan, step by step.
 5. **Memory, context, and handoffs.** There is no hidden memory. State lives in files: the plan, the journal, the handoff note, and the checkpoint. After a crash, `ae recover PLAN` reports drift and the next step. The `continue-work` skill resumes a task in a fresh session from that trail. When a usage limit is near, the engine can move a slice to another agent. `usage` reads a snapshot file you write, because there is no live usage source. See workflows 4 and 5.
 6. **Retrieval.** A read-only MCP server (`src/mcp.ts`) lets agents search the released reference documents. Search is local keyword search.
@@ -73,7 +73,7 @@ It lives in its own repository, `designOS-by-Uma`, which may be private. This re
 This repo uses it only for its own pages: their design context is under `docs/design/` ([docs/design/README.md](docs/design/README.md)).
 `repo install` keeps a Design OS block in `AGENTS.md` intact; a contract test with a fixture block covers this (`tests/repo.test.ts`).
 
-**pstack.** One routing exception, written in `subagent-budget` and `multi-agent-planning`: pstack panels in Cursor use named models instead of `auto`. The harness does not install or configure pstack.
+**pstack.** One routing exception, written in `subagent-budget` and `multi-agent-planning`: pstack panels in Grok Build use named models instead of `auto`. The harness does not install or configure pstack.
 
 ## Screenshots
 
@@ -152,7 +152,7 @@ pstack, tStack, and Matt Pocock's skills live in their own repos (matt-skills, p
 
 ## Install
 
-[docs/install.md](docs/install.md) has the full path: prerequisites, supported platforms, choosing a release, `install` for Codex, Claude Code, Cursor, and a generic package, optional controls and skills, verification, upgrade, and removal. Every command in it ran in a clean clone. Each `install` backs up the old file and writes a receipt in `.state/`. Cursor needs one manual step (see [docs/platforms.md](docs/platforms.md#cursor)).
+[docs/install.md](docs/install.md) has the full path: prerequisites, supported platforms, choosing a release, `install` for Codex, Claude Code, Antigravity, Grok Build, and a generic package, optional controls and skills, verification, upgrade, and removal. Every command in it ran in a clean clone. Each `install` backs up the old file and writes a receipt in `.state/`. Grok Build needs one manual step (see [docs/platforms.md](docs/platforms.md#grok-build-formerly-cursor)).
 
 ## Operations
 
@@ -179,7 +179,7 @@ Put secret values only in your shell or in the ignored env files (`.env.local`, 
 | `uninstall` refuses | You edited the installed file after installation. Compare with the backup in `.state/backups/` and reconcile by hand |
 | `verify` shows a mismatch | Reinstall the platform, or restore the release folder from Git. The CLI rejects a release whose digest changed |
 | A skill shows `stale` or `modified` in `skills status` | Source changed, or the installed copy was edited. `skills install NAME --replace` updates it after a backup |
-| `status` lists the `cursor-user-rules` step as needed | Paste the user rules file into Cursor, then run `confirm cursor-user-rules` |
+| `status` lists the `cursor-user-rules` step as needed | Paste the user rules file into Grok Build User Rules, then run `confirm cursor-user-rules` |
 | `ae check` exits 2 | The guard answered `ask` or `deny`. The JSON names the rule. This is the guard working, not an error |
 
 ## Contributing
@@ -190,8 +190,8 @@ Run `npm ci`, `npm run typecheck`, and `npm test` before a pull request. Read [C
 
 The full audit is [docs/audits/production-readiness-audit.md](docs/audits/production-readiness-audit.md). It gives the verdict, lists what is checked and what is not, and holds the open backlog. In short:
 
-- Installed files are not proven behavior. Every `verify` command prints `behaviorVerified: false` until a fresh session is checked. Fresh-session checks of the active release in Codex and Cursor are not done.
-- Cursor User Rules, Claude web and desktop memory, and Grok Bot profiles are manual steps. No tool can read them.
+- Installed files are not proven behavior. Every `verify` command prints `behaviorVerified: false` until a fresh session is checked. Fresh-session checks of the active release in Codex and Grok Build are not done.
+- Grok Build User Rules, Claude web and desktop memory, and Grok Bot profiles are manual steps. No tool can read them.
 - `repo install` and `skills install --repo` have unit tests and the throwaway run in the workflows. They were not run against a real second project.
 - `ae usage` needs a snapshot file that you write. There is no live usage source.
 - This repository documents no observed unattended overnight run. The engine pieces (`charter`, `report`, the guard) run and have tests.
@@ -214,7 +214,7 @@ The active policy release is the newest folder in `releases/`: `1.5.5` at the ti
 | [docs/skills.md](docs/skills.md) | One reference entry per skill |
 | [docs/skill-ownership.md](docs/skill-ownership.md) | Which repo owns each skill, the registry, and where new skills go |
 | [docs/workflows.md](docs/workflows.md) | Eight workflows, each labeled runnable or concept |
-| [docs/platforms.md](docs/platforms.md) | Codex, Claude Code, Cursor, Grok Bot, repo scope, skill visibility |
+| [docs/platforms.md](docs/platforms.md) | Codex, Claude Code, Antigravity, Grok Build (formerly Cursor), Grok Bot, repo scope, skill visibility |
 | [docs/multi-agent-planning.md](docs/multi-agent-planning.md) | The slice planner: invocation, routing, states, install |
 | [docs/subagent-budget.md](docs/subagent-budget.md) | How many children to start, which model and effort |
 | [docs/project-explainer.html](docs/project-explainer.html) | The interactive explainer |

@@ -4,7 +4,7 @@ The full install path for the harness. The [README quick start](../README.md#qui
 
 **Prerequisites.** Node.js 24 or later, npm, and Git. Notion, Supabase, and embedding credentials are optional.
 
-**Supported platforms.** The installer writes global rules for Codex, Claude Code, Cursor, and a generic package. `repo install` writes project rules for cloud agents. Grok Bot needs manual steps. See [platforms.md](platforms.md).
+**Supported platforms.** The installer writes global rules for Codex, Claude Code, Antigravity, Grok Build (formerly Cursor), and a generic package. `repo install` writes project rules for cloud agents. Grok Bot needs manual steps. See [platforms.md](platforms.md).
 
 ## Install
 
@@ -50,7 +50,7 @@ The full install path for the harness. The [README quick start](../README.md#qui
    npm run harness -- install generic
    ```
 
-   Cursor needs one manual step: paste `releases/<version>/cursor/user-rules.md` into Cursor User Rules, then run `confirm cursor-user-rules`. See [platforms.md](platforms.md#cursor).
+   Grok Build needs one manual step: paste `releases/<version>/cursor/user-rules.md` into its User Rules, then run `confirm cursor-user-rules`. See [platforms.md](platforms.md#grok-build-formerly-cursor).
 
 6. Optional integrations: enforced Claude Code controls, and shared skills.
 

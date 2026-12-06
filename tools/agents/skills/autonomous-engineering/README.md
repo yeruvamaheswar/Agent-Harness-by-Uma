@@ -42,7 +42,7 @@ Never delete the copy. Run both commands from this repo's root, so `.state/backu
 |---|---|
 | Claude Code | `/autonomous-engineering`, then the request |
 | Codex | `$autonomous-engineering`, or "use the autonomous-engineering skill" |
-| Cursor | Name the skill in the prompt. Not tested |
+| Grok Build | Name the skill in the prompt. Not tested |
 | T3 Code | Through the chosen provider, with that provider's form above |
 
 ## Examples
@@ -77,7 +77,7 @@ The sprint profile runs up to 4 slices in parallel. The adaptive profile has no 
 Tests: `tests/ae-*.test.ts`. Run `node --experimental-strip-types --test tests/ae-skill.test.ts`.
 
 ## Limits
-- The engine guard checks only the commands the engine runs. Claude Code enforces `controls/controls.json`. Codex, Cursor, and Grok have no harness locks.
+- The engine guard checks only the commands the engine runs. Claude Code enforces `controls/controls.json`. Codex, Grok Build, and Grok have no harness locks.
 - Verify runs in the checkout that holds the plan. Changes in a separate worktree are not seen until they are in that checkout.
 - A T3 worktree starts from the last local commit. Uncommitted files are not copied.
 - The engine cannot prove who called it. `--lead`, `--lead-id`, and launch keys are strings; the lease prevents honest mistakes, not attacks.
@@ -85,6 +85,6 @@ Tests: `tests/ae-*.test.ts`. Run `node --experimental-strip-types --test tests/a
 - A decision write is refused once the journal reaches 1 MiB, other growing writes above 1.5 MiB, and every write at 1.75 MiB. Then archive the journal and start a new one.
 - Subscription quotas cannot be measured by the engine. The lead passes what it observed to `ae usage`; a missing number is `unknown`. `intensity` is a relative estimate.
 - Adaptive width reads memory signals on macOS only. On other systems it runs like balanced, with one heavy slice at a time. The heavy RSS estimate starts at 2048 MB; measure one heavy run and set it with `ae set-profile`.
-- Not tested: whether Cursor and Grok load skills from `~/.agents/skills/`.
+- Antigravity loads skills from `~/.agents/skills/` (observed 2026-12-06, fresh `agy -p` session). Not tested: whether Grok Build and Grok do. The Grok Build CLI documents `~/.grok/skills/` and `~/.claude/skills/`.
 - Not tested: whether Grok Bot on its cloud computer can run the engine.
 - No commit, push, merge, or deploy happens without your approval.
