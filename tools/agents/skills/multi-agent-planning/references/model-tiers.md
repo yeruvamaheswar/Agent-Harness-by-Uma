@@ -6,7 +6,7 @@ The tiers rank capability. They do not rank price. Costs are API prices per task
 
 ## Rules
 - Size the slice first: cheap, mid, or strong. The size rubric is in `routing.md`.
-- Pick the cheapest listed model and the lowest effort whose tier is at or above the size. Use any routable provider. For Claude, start from "Claude starting points" below; the size is the floor.
+- Pick the cheapest listed model and the lowest effort whose tier is at or above the size. Use any routable provider. Start from the "Routing table (release 1.7.0)" below; the size is the floor.
 - Use only a model that the live discovery lists, and only an effort that discovery advertises for it.
 - Tier cut-offs on the AA index: cheap 25 or more, mid 31 or more, strong 48 or more. Below 25, the pair is not routable for build work.
 - Anchors: Claude Haiku 5.5 medium is the cheap rung (25). Claude Sonnet 5.5 medium is the mid rung (31). Claude Opus 5.5 medium is the strong rung (48).
@@ -18,7 +18,7 @@ The tiers rank capability. They do not rank price. Costs are API prices per task
 - Grok is not in this table. Grok reviews only. The Grok provider is disabled on this host, so Grok has no route while it stays disabled.
 
 ## Routing table (release 1.7.0)
-Use this table first, for the lead and for every child. Pick the lightest row and effort that fits the subtask. Never default a child to Opus or Fable. Spend only subscription quota. Codex runs only through `codex exec` (gpt-6.1-sol or gpt-6.1-terra); T3 Codex children and gpt-6.2 models are not used.
+Use this table first, for the lead and for every child. Pick the lightest row and effort that fits the subtask. Never default a child to Opus or Fable. Spend only subscription quota. Codex runs only through `codex exec` (gpt-6.1-sol); T3 Codex children and gpt-6.2 models are not used.
 
 | Task | Default | Fallback (other pool) | Escalate when | Basis |
 |---|---|---|---|---|
@@ -38,9 +38,9 @@ Use this table first, for the lead and for every child. Pick the lightest row an
 Run this check at the first `orchestrator_capabilities` call of a thread. It compares names only, so it costs no lookup.
 1. Compare each discovered model id with "Known models" below.
 2. All known: continue. Do not look up benchmarks.
-3. A new id: it is `tier unknown`, so route nothing to it yet. Refresh the ranking once, before the next delegation. If the current task cannot wait, finish it with known models and refresh right after.
+3. A new id: it is `tier unknown`, so route nothing to it until the user sets its tier. Refresh the ranking once, before the next delegation, so the proposed tier is ready. If the current task cannot wait, finish it with known models and refresh right after.
 4. Refresh: read the AA index for each effort of the new model on artificialanalysis.ai. Add its rows to "Tiers". Fill a gap such as UI work from WebDev Arena. Change a row of the routing table only when the new model is a lighter fit or a better fallback. Add the id to "Known models" with the date.
-5. Commit the change on a branch and tell the user in one line: the model, its tier, and any routing row that changed.
+5. Make the edit in the harness repo (`Agent-Harness-by-Uma`), not the task repo, on its own branch. Commit it there and tell the user in one line: the model, the proposed tier, and any routing row it would change. Route to the model after the user approves the tier.
 6. A model with no AA page stays `tier unknown` until it passes probes P1 and P2; then it is cheap only.
 
 Known models (checked 2026-12-10):

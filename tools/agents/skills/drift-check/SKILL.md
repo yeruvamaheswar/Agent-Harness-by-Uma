@@ -12,9 +12,7 @@ Goal: every checkpoint in a plan matches the real work and the real evidence.
 - The caller can be Claude Code, Codex, Grok Build, or T3 Code.
 
 ## When
-- After each slice reaches `VERIFIED` or `ACCEPTED`.
-- After each finished wave.
-- Before any handoff note or final report.
+- Once, before any handoff note or final report (release 1.7.0).
 - At a context limit or any sign of drift.
 
 ## Drift checks
@@ -49,11 +47,11 @@ On a finding:
 2. Run the check again and write a new result line.
 3. When the lead's own context is unreliable (invented facts, lost track of state), write a handoff in Execution state and stop. A new session continues from it.
 
-The page builder (`md-view.sh`) warns when a line dated 2026-12-06 or later marks a slice `VERIFIED` or `ACCEPTED`, or a wave done, and no later `Drift check` line exists.
+The page builder (`md-view.sh`) warns when a line dated 2026-12-06 or later marks a slice `VERIFIED` or `ACCEPTED`, or a wave done, and no later `Drift check` line exists. Warnings during a run are expected; the one final `Drift check` line clears them all.
 
-## Second reader at wave end
-- At the end of each wave, a second reader from another model family re-checks the wave's claims against the evidence.
+## Second reader
+- For a run with 2 or more waves, the final check has a second reader from another model family. It re-checks the run's claims against the evidence.
 - Pick the cheapest model at or above mid tier, per `multi-agent-planning` routing (`references/routing.md` and `references/model-tiers.md`).
-- Give it the plan path, the wave's Execution state lines, and the commands that produce the evidence. Do not give it your conclusion.
+- Give it the plan path, the run's Execution state lines, and the commands that produce the evidence. Do not give it your conclusion.
 - Its result goes in the plan as its own `Drift check` line, with its model and effort.
 - Never be the only verifier of your own claims. A missing or timed-out reader is not a clean result.

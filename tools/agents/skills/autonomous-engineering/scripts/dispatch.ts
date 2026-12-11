@@ -5,6 +5,7 @@ export type ModelRef = {
   mode: 'tier' | 'auto' | 'default' | 'model' | 'none';
   tier?: string; effort?: string; modelId?: string; unverified?: boolean; extras: string[]; label: string;
   cli?: boolean; // "Codex CLI (model/effort)": the lead runs `codex exec` by hand; the engine never starts it
+  gb?: boolean; // written "Grok Build (...)": the cursor provider under its user-facing name
 };
 export type Option = { id: string; value: string | boolean };
 export type Target = {
@@ -44,7 +45,7 @@ export function parseModelRef(text: string): ModelRef {
   const extras = parts.slice(1).filter((p) => p.toLowerCase() !== 'unverified');
   const unverified = parts.slice(1).some((p) => p.toLowerCase() === 'unverified');
   const label = `${cli ? 'Codex CLI' : gb ? 'Grok Build' : agent} (${parts.join(', ')})`;
-  const base = { agent, extras, label, ...(unverified ? { unverified } : {}), ...(cli ? { cli } : {}) };
+  const base = { agent, extras, label, ...(unverified ? { unverified } : {}), ...(cli ? { cli } : {}), ...(gb ? { gb } : {}) };
   if (agent === 'Claude') {
     const [tier, effort, ...rest] = first.split('/').map((s) => s.trim().toLowerCase());
     if (!tier || rest.length || effort === '') throw new Error(`Cannot parse Claude model "${first}". Expected tier/effort, for example "opus/high".`);
@@ -157,7 +158,7 @@ export function escalate(ref: ModelRef, failures: number, caps?: Caps | null): M
       if (!next) return null;
       effort = next;
     }
-    return { ...ref, modelId, effort, label: `${ref.cli ? 'Codex CLI' : ref.agent} (${[`${modelId}/${effort}`, ...ref.extras, ...(ref.unverified ? ['unverified'] : [])].join(', ')})` };
+    return { ...ref, modelId, effort, label: `${ref.cli ? 'Codex CLI' : ref.gb ? 'Grok Build' : ref.agent} (${[`${modelId}/${effort}`, ...ref.extras, ...(ref.unverified ? ['unverified'] : [])].join(', ')})` };
   }
   if (ref.agent !== 'Claude' || ref.mode !== 'tier' || !ref.tier || !TIERS.includes(ref.tier)) return null;
   let tier = ref.tier;
@@ -242,7 +243,7 @@ export function familyOf(ref: ModelRef): Family | 'human' | undefined {
 // Model text ("Codex (gpt-6.2-sol/medium)") or a bare model id ("opus", "gemini-4-neon"), or undefined.
 export function familyOfText(text: string | undefined): Family | 'human' | undefined {
   if (!text?.trim()) return undefined;
-  try { return familyOf(parseModelRef(text)); } catch { return familyOfModelId(text); }
+  try { return familyOf(parseModelRef(text)); } catch { return /^grok\s+build\b/i.test(text.trim()) ? undefined : familyOfModelId(text); }
 }
 
 export function intensity(ref: ModelRef): { value: number; label: string } {

@@ -72,7 +72,7 @@ if re.search(r"(?m)^planner:[ \t]*[\"'`]?multi-agent-(?:planning|slice-planner)[
                 print(f"warn: {heading}: Codex (auto) in {name}; name a model and effort")
         for name in ("Model:", "Fallback:"):
             value = field(body, name)
-            if value is not None and re.search(r"\bgrok\b", value, re.I):
+            if value is not None and re.search(r"\bgrok\b(?!\s+build\b)", value, re.I):
                 print(f"warn: {heading}: Grok in {name}")
         wave = field(body, "Wave:")
         wave_m = re.fullmatch(r"(\d+) (sequential|parallel|integration)", wave) if wave is not None else None

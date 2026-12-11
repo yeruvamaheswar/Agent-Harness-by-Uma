@@ -294,6 +294,8 @@ test('Accept 6: another family, a person, or an exception passes; an unknown bui
   assert.deepEqual(['Claude (opus/high)', 'Codex (auto)', 'Antigravity (gemini-3.8-flash-low)', 'Grok (default)', 'Cursor (auto)', 'user'].map(x => familyOf(parseModelRef(x))),
     ['Claude', 'OpenAI', 'Gemini', 'Grok', undefined, 'human']);
   assert.equal(familyOfText('claude-sonnet-5-5'), 'Claude');
+  assert.equal(familyOfText('Grok Build'), undefined);
+  assert.equal(familyOfText('Grok Build (Auto)'), undefined);
   // under a lead lease a review that names no model is checked against the slice's Review line
   const l = repo(planText('Claude (sonnet/high)', 'Claude (opus/high)', REVIEW));
   await l.run('init', l.plan);

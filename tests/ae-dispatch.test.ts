@@ -84,6 +84,7 @@ test('escalation ladder: effort up to high, then next tier at medium, never max'
   assert.equal(lab('Claude (sonnet/medium)', 1), 'Claude (sonnet/high)');
   assert.equal(lab('Claude (sonnet/medium)', 2), 'Claude (opus/medium)');
   assert.equal(lab('Claude (sonnet/medium)', 3), 'Claude (opus/high)');
+  assert.equal(lab('Grok Build (gemini-4-neon/medium)', 1), 'Grok Build (gemini-4-neon/high)');
   assert.equal(lab('Claude (sonnet/medium)', 4), 'Claude (fable/medium)');
   assert.equal(lab('Claude (sonnet/medium)', 5), 'Claude (fable/high)');
   assert.equal(lab('Claude (sonnet/medium)', 6), null);
