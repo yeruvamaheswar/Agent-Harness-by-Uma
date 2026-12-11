@@ -22,7 +22,7 @@ Goal: a plan page where each slice has one owner, one reviewer, one check, and o
 - `grill-me` comes first when an essential requirement or a material design decision is open. Do not ask what the repo answers.
 - `html-explainer` owns the page format and the build. Write `plans/<slug>.md`. Build it with `~/.agents/bin/md-view.sh`. Confirm that `--check` prints `fresh`.
 - This skill owns the slices and the routing. Add `planner: multi-agent-planning` and `mode:` to the front matter.
-- `drift-check` runs by default during execution: after each `VERIFIED` or `ACCEPTED` slice, after each finished wave, and before a handoff or report. Load it; do not ask the user.
+- `drift-check` runs once during execution: before the final report or a handoff. Load it; do not ask the user.
 - `verify` does independent product acceptance. `continue-work` resumes work in a new session. The user invokes both. Do not invoke them yourself. Tell the user when to use them.
 - Until the user asks for execution, this skill overrides the core rule that runs each slice of a written plan. After that ask, the coordinator applies that rule.
 - No recursion. Do not invoke this skill from inside a plan it made.
@@ -80,10 +80,10 @@ Understand → Design → Slice → Implement → Test → Review → Integrate 
 2. For a feature, confirm that `## Requirements`, `## Decisions`, and `## Evals` exist. Start no worker before they do.
 3. List the approvals under "Waiting on you" that neither the plan nor the ledger (`ae decisions --active`) already records, and ask for them in one batch. Do not re-ask a recorded approval.
 4. Run `git status` and `git worktree list`. Stop when unrelated user work is at risk.
-5. Delegate the tracer to its `Model:` worker. The coordinator does not build it.
-6. The `Review:` agent, in another session, reads the diff and runs `Verify:`. Set `REVIEWED` from that review.
-7. Set `VERIFIED` only from `Verify:` output that the reviewer, the coordinator, or CI observed. The worker's report is not evidence. Update the slice's row in `## Model results` with the model and effort that ran, the outcome, and the `Evidence:` pointer. Then run `drift-check` and write its result line in `## Execution state`.
-8. Start a slice only when all its `Depends on:` slices are `VERIFIED`, or `ACCEPTED` after a person's sign-off on a manual check. Track each worker in the Worker tracking table. When a wave finishes, run `drift-check` with a second reader from another model family.
+5. Delegate the tracer to its `Model:` worker. The coordinator does not build it. Run independent ready slices as parallel children without asking when they own disjoint files and each beats start-up cost; give each the lightest fitting model in `references/model-tiers.md`.
+6. The `Review:` agent, in another session, reads the diff and runs `Verify:`, one review per slice. Set `REVIEWED` from that review.
+7. Set `VERIFIED` only from `Verify:` output that the reviewer, the coordinator, or CI observed. The worker's report is not evidence. Update the slice's row in `## Model results` with the model and effort that ran, the outcome, and the `Evidence:` pointer.
+8. Start a slice only when all its `Depends on:` slices are `VERIFIED`, or `ACCEPTED` after a person's sign-off on a manual check. Track each worker in the Worker tracking table. Run `drift-check` once, before the final report or a handoff.
 9. Integrate under an owner who did not build the combined slices. Run the final checks. Record real evidence.
 
 Worktrees (none during planning):
@@ -101,7 +101,7 @@ Delegation:
 - States, the forward path, the attempt budget, and `BLOCKED.md` are in `references/slice-format.md`.
 - A blocker does not start the fallback. When a worker writes its blocked file, set its slice to `BLOCKED` and ask the user. Exception: a provider error in the host; see "Provider error" in `references/routing.md`.
 - `AGENT_FINISHED` is never `VERIFIED`. `VERIFIED` needs an `Evidence:` pointer to observed output.
-- Each `VERIFIED` or `ACCEPTED` slice and each finished wave gets a `Drift check` line in `## Execution state` (`drift-check` skill).
+- The run gets one `Drift check` line in `## Execution state` before the final report or a handoff (`drift-check` skill).
 - No builder reviews, approves, or merges its own work.
 
 ## Escalation after a failed check
