@@ -115,7 +115,7 @@ Rules: plan only · no commit or push without the user · AGENT_FINISHED is not 
 
 ## Loop
 1. Build the tracer: one tag saved and shown · Claude (opus/high)
-2. Build the filter API and the filter UI in parallel · Codex (gpt-6.1-terra/medium), Cursor (auto)
+2. Build the filter API and the filter UI in parallel · Codex (gpt-6.1-terra/medium), Grok Build (Auto)
 3. Integrate and run the end-to-end test · Claude (sonnet/medium)
 4. Smoke-test and approve the merge · user
 
@@ -210,7 +210,7 @@ Rules: plan only · no commit or push without the user · AGENT_FINISHED is not 
 
 ### Slice 3: filter UI
 - Goal: a click on a tag chip shows only the notes with that tag
-- Model: Cursor (auto)
+- Model: Grok Build (Auto)
 - Review: Claude (sonnet/medium)
 - Fallback: Codex (gpt-6.1-terra/medium)
 - Wave: 2 parallel
@@ -299,7 +299,7 @@ Rules: demo before polish · mock only the receipt reader, and say so in the dem
 
 ## Loop
 1. Build the tracer: typed items split into totals · Claude (opus/medium)
-2. Build the receipt reader and the share screen in parallel · Codex (gpt-6.1-terra/medium), Cursor (auto)
+2. Build the receipt reader and the share screen in parallel · Codex (gpt-6.1-terra/medium), Grok Build (Auto)
 3. Integrate and write the demo script · Claude (sonnet/medium)
 4. Rehearse the demo · user
 
@@ -390,7 +390,7 @@ Rules: demo before polish · mock only the receipt reader, and say so in the dem
 
 ### Slice 3: share screen
 - Goal: the totals show as one large card per person
-- Model: Cursor (auto)
+- Model: Grok Build (Auto)
 - Review: Claude (sonnet/medium)
 - Fallback: Codex (gpt-6.1-terra/medium)
 - Wave: 2 parallel

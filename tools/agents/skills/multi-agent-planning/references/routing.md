@@ -35,7 +35,7 @@ The user pays for subscriptions, not for API use. Route by pool quota, never by 
 - Codex route (R-D3, changed in 1.7.0): Codex runs only through `codex exec`. Start no T3 Codex child. Send a mid Codex review through `codex exec` with gpt-6.1-sol. Write it as `Codex CLI (gpt-6.1-sol/low)` or `Codex CLI (gpt-6.1-sol/medium)`; high and above are strong efforts. The engine hands this route to the lead; it never starts it. D8 stays: Astra only after gpt-6.2-sol/max fails.
 - Codex probe first (1.7.0): before any Codex work, run `codex exec --skip-git-repo-check -s read-only "Reply with exactly: ok" < /dev/null`. No answer: route to Neon or Claude now. Do not start a T3 Codex child to test the limit. Do not schedule a resume on a reset time that no probe confirmed. Evidence: 77 of 278 Codex runs failed, most on the ChatGPT usage limit (T3 state, audit 2026-12-10).
 - Second-family reviewer (R-D4): the default is Neon via Antigravity, for example `Antigravity (gemini-4-neon/low)` for a mid slice. Neon via Grok Build is the overflow when the Google pool is low or Antigravity fails.
-- Grok Build lists Gemini 4 Neon, Carbon, Hydrogen, and Argon with the option `reasoning_effort` (discovery 2026-12-05). For Neon via Grok Build, name the model and effort: `Cursor (gemini-4-neon/effort)`. This is an exception to Grok Build `auto`. Argon has no row in `model-tiers.md`: it is `tier unknown`.
+- Grok Build lists Gemini 4 Neon, Carbon, Hydrogen, and Argon with the option `reasoning_effort` (discovery 2026-12-05). For Neon via Grok Build, name the model and effort: `Grok Build (gemini-4-neon/effort)`. This is an exception to Grok Build `auto`. Argon has no row in `model-tiers.md`: it is `tier unknown`.
 
 How to read quota:
 
@@ -70,13 +70,13 @@ For Claude, take the start from "Claude starting points" in `model-tiers.md`. Th
 - The rubric is a judgment, not a rule. Size a slice up only when the work needs it. Say why.
 - The Claude starting table gives a start by task type. For example, a major refactor, migration, or architecture starts at `Claude (fable/medium)`.
 - Within a tier, prefer the lowest effort and a provider with free capacity. Write the cost as `unknown` when no host reports it.
-- Grok Build does hands-on UI edits and refactors at `Cursor (auto)`. Grok Build does not use the tiers.
+- Grok Build does hands-on UI edits and refactors at `Grok Build (Auto)`. Grok Build does not use the tiers.
 - Independent critical review: a strong-tier model in a fresh session, never the builder's session.
 - Optional extra critique: `Grok (default)`, in `Review:` only.
 - Claude rungs are in `model-tiers.md` and in the `html-explainer` skill. Start from "Claude starting points". Then use the lowest rung at or above the size.
 
 ## Only Grok Build stays auto
-- Write `Cursor (auto)` in `Model:`, `Review:`, and `Fallback:`. Do not override the Grok Build model. This is the user's decision. One exception: Neon via Grok Build as the overflow reviewer is `Cursor (gemini-4-neon/effort)` (see "Pools and start cost").
+- Write `Grok Build (Auto)` in `Model:`, `Review:`, and `Fallback:`. Do not override the Grok Build model. This is the user's decision. One exception: Neon via Grok Build as the overflow reviewer is `Grok Build (gemini-4-neon/effort)` (see "Pools and start cost").
 - In T3 Code, `auto` for Grok Build means the model id `default` (Auto).
 - Codex names its model and effort: `Codex (model-id/effort)`, for example `Codex (gpt-6.1-terra/low)`. The lint warns on `Codex (auto)`. Old plans that say `Codex (auto)` still parse and dispatch with no model override.
 - Antigravity names its model and effort: `Antigravity (model-id/effort)`, for example `Antigravity (gemini-4-neon/medium)`. The effort is the T3 option `thought_level`.
@@ -125,7 +125,7 @@ Rules:
 |---|---|---|
 | Codex (model-id/effort) | Raise effort one level within the efforts the host advertises. Never use `ultra`. gpt-6.2-sol climbs low, medium, high, xhigh, max (D8). Go to gpt-6.2-astra/medium only after gpt-6.2-sol/max fails, or when no other strong model is free; state the reason. Astra then climbs to max; past gpt-6.2-astra/max, go to `Fallback:`. Other Codex models climb to `xhigh`, then go to `Fallback:` | A model in another family at or above the slice size, or Claude at the rung the risk needs |
 | Antigravity (model-id/effort) | The same model at the next `thought_level` that the host lists. With no step left, go to `Fallback:` | A model in another family at or above the slice size |
-| Cursor (auto) | Grok Build rerun with the failing output and the review findings | Codex (model-id/effort), or Claude at the rung the risk needs |
+| Grok Build (Auto) | Grok Build rerun with the failing output and the review findings | Codex (model-id/effort), or Claude at the rung the risk needs |
 | Claude (rung) | Raise effort one level, up to `high`. Past `high`, go to the next model up at `medium`: haiku/high to sonnet/medium, sonnet/high to opus/medium, opus/high to fable/medium. Past fable/high, go to `Fallback:` | A model at or above the slice size from another provider, or a new Claude session when the slice needs Claude judgment |
 
 ### Attempt budget

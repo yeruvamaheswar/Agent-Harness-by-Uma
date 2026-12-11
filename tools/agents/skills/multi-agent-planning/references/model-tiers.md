@@ -14,7 +14,7 @@ The tiers rank capability. They do not rank price. Costs are API prices per task
 - A discovered model with no row here is `tier unknown`. Route no build slice to it until the user sets its tier. Today these are `tier unknown`: the 3 Antigravity Orchestrators (Neon, Carbon, Argon), composer-2.5, and fable-5.
 - Never guess a tier from a model name.
 - Verify the numbers on artificialanalysis.ai before each release. Source: Artificial Analysis Intelligence Index v5.0.2, per-model pages read 2026-12-05 through a summarizing reader. AA shows cost per task only at each model's top effort. Write `not shown` for other efforts. Never estimate a cost.
-- Grok Build is not in this table. Grok Build stays `Cursor (auto)`, even though the host lists named Grok Build models (decision D6, 2026-12-05). One exception: Neon via Grok Build as the overflow reviewer is written `Cursor (gemini-4-neon/effort)` ("Pools and start cost" in `routing.md`).
+- Grok Build is not in this table. Grok Build stays `Grok Build (Auto)` (underlying provider: `cursor`; plans may still write `Cursor (auto)`, and the engine reads both), even though the host lists named Grok Build models (decision D6, 2026-12-05). One exception: Neon via Grok Build as the overflow reviewer is written `Grok Build (gemini-4-neon/effort)` ("Pools and start cost" in `routing.md`).
 - Grok is not in this table. Grok reviews only. The Grok provider is disabled on this host, so Grok has no route while it stays disabled.
 
 ## Routing table (release 1.7.0)
@@ -24,7 +24,7 @@ Use this table first, for the lead and for every child. Pick the lightest row an
 |---|---|---|---|---|
 | Search, read logs, summarize, mechanical edit (up to 3 files) | `Claude (haiku/medium)` (25, cheap) | `Antigravity (gemini-4-hydrogen/low)` (27, cheap) | Check fails once, or work grows past 3 files: sonnet/medium | AA tiers 2026-12-05 |
 | Scoped coding and tests | `Claude (sonnet/medium)` (31, mid) | `Codex CLI (gpt-6.1-sol/medium)` (46, mid), then `Antigravity (gemini-4-hydrogen/medium)` (41, mid) | One failed check after one fix: sonnet/high, then opus/medium | AA tiers |
-| Visual and UI work | `Claude (sonnet/high)` (41, mid) with the Impeccable skill and a browser check | `Antigravity (gemini-4-neon/medium)` (55); Grok Build `Cursor (auto)` for hands-on edits | Layout check fails twice: opus/medium | AA tiers; WebDev Arena 2026-12-06 to 12-10: Opus 5.5 and Fable 5.2 lead, Sonnet 5.5 third, Gemini 4 Neon and Carbon top 8; Grok 4.7 has no score |
+| Visual and UI work | `Claude (sonnet/high)` (41, mid) with the Impeccable skill and a browser check | `Antigravity (gemini-4-neon/medium)` (55); `Grok Build (Auto)` for hands-on edits (D6) | Layout check fails twice: opus/medium | AA tiers; WebDev Arena 2026-12-06 to 12-10: Opus 5.5 and Fable 5.2 lead, Sonnet 5.5 third, Gemini 4 Neon and Carbon top 8 |
 | Architecture, hard bugs | `Claude (opus/medium)` (48, strong) | `Antigravity (gemini-4-carbon/low)` (54, strong) | Two failed checks or no root cause in 30 minutes: opus/high, then fable/medium | AA tiers |
 | Auth, secrets, data deletion, installers, public release, money | `Claude (opus/high)` (52) | `Antigravity (gemini-4-carbon/medium)` (58) | A high finding: second reviewer | AA tiers |
 | Review of a risk slice (other family) | `Antigravity (gemini-4-neon/medium)` (55) | `Codex CLI (gpt-6.1-sol/high)` (50) | A high finding: fix, one re-review | AA tiers |
@@ -47,7 +47,7 @@ Known models (checked 2026-12-10):
 - Codex: gpt-6.2-sol, gpt-6.2-astra, gpt-6.1-terra, gpt-6.1-sol, gpt-6-astra, gpt-6-sol, gpt-6-luna, gpt-5.6-luna.
 - Claude: claude-opus-5-5, claude-sonnet-5-5, claude-haiku-5-5, claude-fable-5-2.
 - Antigravity: gemini-4-neon, gemini-4-carbon, gemini-4-hydrogen, claude-opus-5-5, claude-sonnet-5-5, gemini-pro-orchestrator-neon, gemini-pro-orchestrator, gemini-pro-orchestrator-argon (the 3 Orchestrators are `tier unknown`).
-- Grok Build: default (auto), grok-4.7, grok-4.6, composer-2.5, gemini-4-neon, gpt-6.2-sol, gpt-6.1-sol, gpt-6-sol. Known, but not tiered: Grok Build stays `Cursor (auto)`.
+- Grok Build: default (auto), grok-4.7, grok-4.6, composer-2.5, gemini-4-neon, gpt-6.2-sol, gpt-6.1-sol, gpt-6-sol. Known, but not tiered or routed by name: Grok Build stays `Grok Build (Auto)` (D6).
 
 ## Plan values
 | Provider | Plan line |
@@ -56,7 +56,7 @@ Known models (checked 2026-12-10):
 | Codex | `Codex (model-id/effort)`, for example `Codex (gpt-6.1-terra/low)` |
 | Antigravity | `Antigravity (model-id/effort)`, for example `Antigravity (gemini-4-neon/medium)`. The effort is the T3 option `thought_level`. Use only the efforts that discovery lists for that model |
 | Codex CLI | `Codex CLI (gpt-6.1-sol/effort)`: a mid review the lead runs by hand with `codex exec`. The engine hands it off and never starts it |
-| Grok Build | `Cursor (auto)`. Exception: `Cursor (gemini-4-neon/effort)` for the overflow reviewer |
+| Grok Build | `Grok Build (Auto)`. Exception: `Grok Build (gemini-4-neon/effort)` for the overflow reviewer |
 
 ## Claude starting points
 For Claude, pick the start from this table first. The AA tier is the floor: the start must be at or above the slice size. If the table start is below the size, move up to the size.

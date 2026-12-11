@@ -33,16 +33,17 @@ export function parseModelRef(text: string): ModelRef {
   const t = String(text ?? '').trim();
   if (/^user$/i.test(t)) return { agent: 'user', mode: 'none', extras: [], label: 'user' };
   if (/^ci$/i.test(t)) return { agent: 'CI', mode: 'none', extras: [], label: 'CI' };
-  const m = /^(Claude|Codex\s+CLI|Codex|Antigravity|Cursor|Grok)\s*\(([^()]*)\)$/i.exec(t);
-  if (!m) throw new Error(`Cannot parse model text "${t}". Expected "Claude (opus/high)", "Codex (gpt-6.2-sol/low)", "Codex CLI (gpt-6.1-sol/medium)", "Antigravity (gemini-4-neon/medium)", "Cursor (auto)", "Grok (default)", "user", or "CI".`);
+  const m = /^(Claude|Codex\s+CLI|Codex|Antigravity|Grok\s+Build|Cursor|Grok)\s*\(([^()]*)\)$/i.exec(t);
+  if (!m) throw new Error(`Cannot parse model text "${t}". Expected "Claude (opus/high)", "Codex (gpt-6.2-sol/low)", "Codex CLI (gpt-6.1-sol/medium)", "Antigravity (gemini-4-neon/medium)", "Grok Build (Auto)", "Cursor (auto)", "Grok (default)", "user", or "CI".`);
   const cli = /^codex\s+cli$/i.test(m[1]);
-  const agent = (cli ? 'Codex' : m[1][0].toUpperCase() + m[1].slice(1).toLowerCase()) as ModelRef['agent'];
+  const gb = /^grok\s+build$/i.test(m[1]); // Grok Build is the user-facing name of the cursor provider
+  const agent = (cli ? 'Codex' : gb ? 'Cursor' : m[1][0].toUpperCase() + m[1].slice(1).toLowerCase()) as ModelRef['agent'];
   const parts = m[2].split(',').map((s) => s.trim()).filter(Boolean);
   if (!parts.length) throw new Error(`Cannot parse model text "${t}": empty parentheses.`);
   const first = parts[0];
   const extras = parts.slice(1).filter((p) => p.toLowerCase() !== 'unverified');
   const unverified = parts.slice(1).some((p) => p.toLowerCase() === 'unverified');
-  const label = `${cli ? 'Codex CLI' : agent} (${parts.join(', ')})`;
+  const label = `${cli ? 'Codex CLI' : gb ? 'Grok Build' : agent} (${parts.join(', ')})`;
   const base = { agent, extras, label, ...(unverified ? { unverified } : {}), ...(cli ? { cli } : {}) };
   if (agent === 'Claude') {
     const [tier, effort, ...rest] = first.split('/').map((s) => s.trim().toLowerCase());

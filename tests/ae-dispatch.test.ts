@@ -48,6 +48,8 @@ test('Codex, Cursor, Grok auto/default never override the model (DEC-8)', () => 
   const c = res('Codex (auto)'); assert.equal(c.providerInstanceId, 'codex'); assert.equal(c.model, undefined); assert.equal(c.options, undefined);
   const u = res('Cursor (auto)'); assert.equal(u.providerInstanceId, 'cursor'); assert.equal(u.model, 'default');
   const g = res('Grok (default)'); assert.equal(g.providerInstanceId, 'grok'); assert.equal(g.model, undefined);
+  const gb = res('Grok Build (Auto)'); assert.equal(gb.providerInstanceId, 'cursor'); assert.equal(gb.model, 'default'); assert.equal(gb.label, 'Grok Build (Auto)');
+  const gn = parseModelRef('Grok Build (gemini-4-neon/medium)'); assert.equal(gn.agent, 'Cursor'); assert.equal(gn.modelId, 'gemini-4-neon'); assert.equal(gn.effort, 'medium');
   assert.equal(res('user').dispatch, 'user'); assert.equal(res('CI').dispatch, 'ci');
 });
 
