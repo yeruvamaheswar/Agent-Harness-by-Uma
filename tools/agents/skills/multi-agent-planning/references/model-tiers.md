@@ -17,6 +17,23 @@ The tiers rank capability. They do not rank price. Costs are API prices per task
 - Grok Build is not in this table. Grok Build stays `Cursor (auto)`, even though the host lists named Grok Build models (decision D6, 2026-12-05). One exception: Neon via Grok Build as the overflow reviewer is written `Cursor (gemini-4-neon/effort)` ("Pools and start cost" in `routing.md`).
 - Grok is not in this table. Grok reviews only. The Grok provider is disabled on this host, so Grok has no route while it stays disabled.
 
+## Routing table (release 1.7.0)
+Use this table first, for the lead and for every child. Pick the lightest row and effort that fits the subtask. Never default a child to Opus or Fable. Spend only subscription quota. Codex runs only through `codex exec` (gpt-6.1-sol or gpt-6.1-terra); T3 Codex children and gpt-6.2 models are not used.
+
+| Task | Default | Fallback (other pool) | Escalate when | Basis |
+|---|---|---|---|---|
+| Search, read logs, summarize, mechanical edit (up to 3 files) | `Claude (haiku/medium)` (25, cheap) | `Antigravity (gemini-4-hydrogen/low)` (27, cheap) | Check fails once, or work grows past 3 files: sonnet/medium | AA tiers 2026-12-05 |
+| Scoped coding and tests | `Claude (sonnet/medium)` (31, mid) | `Codex CLI (gpt-6.1-sol/medium)` (46, mid), then `Antigravity (gemini-4-hydrogen/medium)` (41, mid) | One failed check after one fix: sonnet/high, then opus/medium | AA tiers |
+| Visual and UI work | `Claude (sonnet/high)` (41, mid) with the Impeccable skill and a browser check | `Antigravity (gemini-4-neon/medium)` (55); Grok Build `Cursor (auto)` for hands-on edits | Layout check fails twice: opus/medium | AA tiers; WebDev Arena 2026-12-06 to 12-10: Opus 5.5 and Fable 5.2 lead, Sonnet 5.5 third, Gemini 4 Neon and Carbon top 8; Grok 4.7 has no score |
+| Architecture, hard bugs | `Claude (opus/medium)` (48, strong) | `Antigravity (gemini-4-carbon/low)` (54, strong) | Two failed checks or no root cause in 30 minutes: opus/high, then fable/medium | AA tiers |
+| Auth, secrets, data deletion, installers, public release, money | `Claude (opus/high)` (52) | `Antigravity (gemini-4-carbon/medium)` (58) | A high finding: second reviewer | AA tiers |
+| Review of a risk slice (other family) | `Antigravity (gemini-4-neon/medium)` (55) | `Codex CLI (gpt-6.1-sol/high)` (50) | A high finding: fix, one re-review | AA tiers |
+| Lead of a long or many-child run | `Claude (opus/medium)` | none | Only with a written reason: fable/medium | AA tiers |
+| Scheduled housekeeping | `Claude (haiku/medium)` | none: skip the run | never | AA tiers |
+
+- Benchmarks fill gaps only when this table is updated, never during a task. The UI row is the only benchmark-filled row.
+- The sections "Claude starting points" and "Cross-provider starting points" below are 1.6.x history. Where they differ from this table, this table wins.
+
 ## Plan values
 | Provider | Plan line |
 |---|---|

@@ -1,6 +1,6 @@
 ---
 name: drift-check
-description: Check planned or multi-agent work for drift (work outside the slice, goal, or decisions) and hallucination (claims no tool output supports), and record the result in the plan. Use by default when work is planned with multi-agent-planning, run by autonomous-engineering, or uses parallel agents or subagents; run it after each slice reaches VERIFIED or ACCEPTED, after each finished wave, and before any handoff or final report.
+description: Check planned or multi-agent work for drift (work outside the slice, goal, or decisions) and hallucination (claims no tool output supports), and record the result in the plan. Use by default when work is planned with multi-agent-planning, run by autonomous-engineering, or uses parallel agents or subagents; run it once, before a handoff or the final report.
 ---
 
 # Drift check
