@@ -34,6 +34,21 @@ Use this table first, for the lead and for every child. Pick the lightest row an
 - Benchmarks fill gaps only when this table is updated, never during a task. The UI row is the only benchmark-filled row.
 - The sections "Claude starting points" and "Cross-provider starting points" below are 1.6.x history. Where they differ from this table, this table wins.
 
+## New model check
+Run this check at the first `orchestrator_capabilities` call of a thread. It compares names only, so it costs no lookup.
+1. Compare each discovered model id with "Known models" below.
+2. All known: continue. Do not look up benchmarks.
+3. A new id: it is `tier unknown`, so route nothing to it yet. Refresh the ranking once, before the next delegation. If the current task cannot wait, finish it with known models and refresh right after.
+4. Refresh: read the AA index for each effort of the new model on artificialanalysis.ai. Add its rows to "Tiers". Fill a gap such as UI work from WebDev Arena. Change a row of the routing table only when the new model is a lighter fit or a better fallback. Add the id to "Known models" with the date.
+5. Commit the change on a branch and tell the user in one line: the model, its tier, and any routing row that changed.
+6. A model with no AA page stays `tier unknown` until it passes probes P1 and P2; then it is cheap only.
+
+Known models (checked 2026-12-10):
+- Codex: gpt-6.2-sol, gpt-6.2-astra, gpt-6.1-terra, gpt-6.1-sol, gpt-6-astra, gpt-6-sol, gpt-6-luna, gpt-5.6-luna.
+- Claude: claude-opus-5-5, claude-sonnet-5-5, claude-haiku-5-5, claude-fable-5-2.
+- Antigravity: gemini-4-neon, gemini-4-carbon, gemini-4-hydrogen, claude-opus-5-5, claude-sonnet-5-5, gemini-pro-orchestrator-neon, gemini-pro-orchestrator, gemini-pro-orchestrator-argon (the 3 Orchestrators are `tier unknown`).
+- Grok Build: default (auto), grok-4.7, grok-4.6, composer-2.5, gemini-4-neon, gpt-6.2-sol, gpt-6.1-sol, gpt-6-sol. Known, but not tiered: Grok Build stays `Cursor (auto)`.
+
 ## Plan values
 | Provider | Plan line |
 |---|---|
