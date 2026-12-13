@@ -13,6 +13,9 @@ export type Budget = { prefer_under: number; steps: { at: number; down: number }
 export type Provider = { pool: string; status: 'routable' | 'review-only' | 'disabled'; driverKind: string; cli: string; route?: string; note?: string; models: Record<string, string[]> };
 export type PoolBalance = { target: number; under?: { share_below?: number; week_below?: number; from_day?: number }; over?: { week_at?: number; five_hour_caps?: number } };
 export type Balance = { locked_by?: string; pools: Record<string, PoolBalance>; note?: string };
+export type Panel = { rows: string[]; skip_at: number; locked_by?: string; note?: string };
+export type RiskPanel = { builders: [string, string]; judge: string };
+export type WaveAssignment = { slice: string; task: string; model: string | null; reviewer: string | null; panel?: RiskPanel; reason: string };
 export type BalanceLogEntry = {
   at?: string; pool: string; sub_pool?: string | null; window: '5h' | 'week' | 'week-fable' | string;
   used_pct: number | null; reached?: boolean; resets_at?: string | null; week_day?: number | null;
@@ -30,6 +33,7 @@ export type Table = {
   review: { rule: string; chains: Record<Size, string[]>; locked_by?: string };
   budget?: Budget;
   balance?: Balance;
+  panel?: Panel;
   replacement_pool: string[]; pending_models: { provider: string; model: string; status: string; [k: string]: string }[];
   pstack?: { rule: string; rule_note?: string; slots: { at: string; role: string }[] };
 };
@@ -124,7 +128,7 @@ export function validateTable(t: Table): string[] {
     ...t.rows.flatMap(r => nativeFirstErrors([...(r.wave.length ? r.wave : [r.primary]), ...(r.fallback === 'none' ? [] : [r.fallback])], `row ${r.id}`, t)),
     ...(Object.keys(t.review.chains) as Size[]).flatMap(k => nativeFirstErrors(t.review.chains[k], `review chain ${k}`, t)),
   ];
-  return [...errs, ...pstackSlotErrors(t), ...native, ...lockErrors(t), ...balanceErrors(t)];
+  return [...errs, ...pstackSlotErrors(t), ...native, ...lockErrors(t), ...balanceErrors(t), ...panelErrors(t)];
 }
 
 // Primary rows per provider.
@@ -162,7 +166,21 @@ export function lockErrors(t: Table): string[] {
     ...t.rows.filter(r => bad(r.locked_by)).map(r => `row ${r.id}: locked_by must name who locked it and when`),
     ...(bad(t.review.locked_by) ? ['review: locked_by must name who locked it and when'] : []),
     ...(bad(t.balance?.locked_by) ? ['balance: locked_by must name who locked it and when'] : []),
+    ...(bad(t.panel?.locked_by) ? ['panel: locked_by must name who locked it and when'] : []),
   ];
+}
+
+export function panelErrors(t: Table): string[] {
+  if (!t.panel) return [];
+  const errs: string[] = [];
+  if (typeof t.panel.skip_at !== 'number' || !Number.isFinite(t.panel.skip_at) || t.panel.skip_at < 1 || t.panel.skip_at > 100)
+    errs.push('panel.skip_at must be a percent from 1 to 100');
+  if (!Array.isArray(t.panel.rows) || !t.panel.rows.length)
+    errs.push('panel.rows: list at least one row');
+  else
+    for (const id of t.panel.rows)
+      if (!t.rows.some(r => r.id === id)) errs.push(`panel.rows: unknown row "${id}"`);
+  return errs;
 }
 
 export function balanceErrors(t: Table): string[] {
@@ -233,7 +251,7 @@ export function budgetSteps(pct: number | undefined, t: Table): number {
   return Math.max(0, ...(t.budget?.steps ?? []).filter(s => pct >= s.at).map(s => s.down));
 }
 
-export function assignWave(slices: { id: string; task: string }[], t: Table, unavailable: string[] = [], usage: Record<string, number> = {}) {
+export function assignWave(slices: { id: string; task: string }[], t: Table, unavailable: string[] = [], usage: Record<string, number> = {}): WaveAssignment[] {
   const full = Object.entries(usage).filter(([, v]) => v >= 100).map(([k]) => k);
   const down = [...unavailable.map(u => normalizeProvider(u, t)), ...full], load: Record<string, number> = {};
   const preferUnder = t.budget?.prefer_under ?? 101;
@@ -260,7 +278,61 @@ export function assignWave(slices: { id: string; task: string }[], t: Table, una
     const steps = spread ? budgetSteps(pct, t) : 0, model = lowerEffort(pick, steps, t);
     if (model !== pick) reason += `; ${p} pool ${pct}% used: effort lowered ${steps} step(s)`;
     else if (pct !== undefined && budgetSteps(pct, t) > 0) reason += `; ${p} pool ${pct}% used${spread ? '' : ' (strong work keeps its effort)'}`;
-    return { slice: s.id, task: row.id, model, reviewer: reviewer(model), reason };
+    let panel: RiskPanel | undefined;
+    if (t.panel?.rows.includes(row.id)) {
+      const skipAt = t.panel.skip_at;
+      const poolBusy = (prov: string) => usage[prov] !== undefined && usage[prov] >= skipAt;
+      const builderA = model, provA = providerText(builderA)!, famA = familyOf(parseModelRef(builderA));
+      let skipWhy: string | null = null;
+      if (poolBusy(provA)) {
+        skipWhy = `${provA} pool ${usage[provA]}% used (>= ${skipAt}%)`;
+      } else if (row.fallback === 'none') {
+        skipWhy = 'no fallback builder configured';
+      } else {
+        const builderB = row.fallback, provB = providerText(builderB)!;
+        if (provB === provA) {
+          skipWhy = `fallback ${provB} shares builder A's provider`;
+        } else if (down.includes(provB)) {
+          skipWhy = usage[provB] !== undefined && usage[provB] >= 100
+            ? `${provB} pool ${usage[provB]}% used (>= ${skipAt}%)`
+            : `${provB} is down`;
+        } else if (poolBusy(provB)) {
+          skipWhy = `${provB} pool ${usage[provB]}% used (>= ${skipAt}%)`;
+        } else if (famA && familyOf(parseModelRef(builderB)) === famA) {
+          // two builders of one model family (say Astra on Codex and on Grok Build) are not two opinions
+          skipWhy = `fallback ${builderB} is the same model family as builder A`;
+        } else {
+          const famB = familyOf(parseModelRef(builderB));
+          const judgePool = (t.review.chains.strong ?? []).filter(c => {
+            const r = parseModelRef(c);
+            if (r.agent === 'CI') return false;
+            const rp = providerOf(r), rf = familyOf(r);
+            if (!rp || rp === provA || rp === provB) return false;
+            // a judge needs a known family that differs from both builders' (Auto has none, so it never judges)
+            if (!rf || (famA && famA === rf) || (famB && famB === rf)) return false;
+            return true;
+          });
+          const judge = judgePool.find(c => {
+            const rp = providerText(c)!;
+            return !down.includes(rp) && !poolBusy(rp);
+          });
+          if (!judge) {
+            const detail = judgePool.map(c => {
+              const rp = providerText(c)!;
+              return down.includes(rp)
+                ? (usage[rp] !== undefined && usage[rp] >= 100 ? `${rp} pool ${usage[rp]}% used (>= ${skipAt}%)` : `${rp} is down`)
+                : `${rp} pool ${usage[rp]}% used (>= ${skipAt}%)`;
+            }).join(', ');
+            skipWhy = detail ? `no judge available (${detail})` : 'no judge configured from a third provider and family';
+          } else {
+            panel = { builders: [builderA, builderB], judge };
+          }
+        }
+      }
+      if (panel) reason += '; risk panel: 2 builders + judge on 3 pools';
+      else if (skipWhy) reason += `; panel skipped: ${skipWhy}`;
+    }
+    return { slice: s.id, task: row.id, model, reviewer: reviewer(model), ...(panel ? { panel } : {}), reason };
   });
 }
 
@@ -374,6 +446,7 @@ export function diffTables(cur: Table, next: Table): string[] {
   for (const o of cur.rows) if (!next.rows.some(r => r.id === o.id)) out.push(`${o.locked_by ? `! LOCKED (${o.locked_by}) ` : ''}- ${o.id}: removed`);
   if (JSON.stringify(cur.review) !== JSON.stringify(next.review)) out.push(`${cur.review.locked_by ? `! LOCKED (${cur.review.locked_by}) ` : ''}~ review chains changed`);
   if (JSON.stringify(cur.balance) !== JSON.stringify(next.balance)) out.push(`${cur.balance?.locked_by ? `! LOCKED (${cur.balance.locked_by}) ` : ''}~ balance targets changed`);
+  if (JSON.stringify(cur.panel) !== JSON.stringify(next.panel)) out.push(`${cur.panel?.locked_by ? `! LOCKED (${cur.panel.locked_by}) ` : ''}~ panel config changed`);
   if (JSON.stringify(cur.replacement_pool) !== JSON.stringify(next.replacement_pool)) out.push(`~ replacement_pool: ${JSON.stringify(next.replacement_pool)}`);
   return out;
 }

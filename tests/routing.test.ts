@@ -253,7 +253,7 @@ test('X1 pool budget: busy pools lose effort, idle pools get work first, a full 
 });
 
 test('X2 locks: every row and the review chains are locked by the user ranking; diff marks locked changes; locks are validated', () => {
-  assert.ok(T.rows.every(r => r.locked_by === 'user ranking 2026-12-13'));
+  assert.ok(T.rows.every(r => r.id === 'risk' ? r.locked_by === 'user 2026-12-13 (risk on fable/medium)' : r.locked_by === 'user ranking 2026-12-13'));
   assert.equal(T.review.locked_by, 'user ranking 2026-12-13');
   const next: Table = JSON.parse(JSON.stringify(T));
   next.rows.find(r => r.id === 'docs')!.primary = 'Claude (sonnet/medium)';

@@ -263,16 +263,16 @@
       "id": "risk",
       "task": "Auth, secrets, data deletion, installers, public release, money",
       "size": "strong",
-      "primary": "Claude (fable/high)",
+      "primary": "Claude (fable/medium)",
       "fallback": "Codex CLI (gpt-6.3-astra/high)",
       "wave": [
-        "Claude (fable/high)",
+        "Claude (fable/medium)",
         "Codex CLI (gpt-6.3-astra/high)",
         "Grok Build (gpt-6.3-astra/high)"
       ],
-      "escalate": "A high finding: a second reviewer from a third provider",
+      "escalate": "A high finding: a second reviewer from a third provider; two failed checks: fable/high, then Fallback",
       "basis": "Heavy work is Claude; one builder at a time; native first: Codex Astra, then Astra on Grok Build",
-      "locked_by": "user ranking 2026-12-13"
+      "locked_by": "user 2026-12-13 (risk on fable/medium)"
     },
     {
       "id": "lead",
@@ -435,5 +435,13 @@
       }
     },
     "note": "Share of planned slices per week by quota size, not price (user confirmed 2026-12-13). OVER limits for the $20 pools sit below X1's 90% step so the report warns before X1 lowers effort."
+  },
+  "panel": {
+    "rows": [
+      "risk"
+    ],
+    "skip_at": 70,
+    "locked_by": "user 2026-12-13",
+    "note": "X3 (user 2026-12-13): risk slices run 2 builders on different pools plus a judge from a third pool. Skipped when any required pool is down or at or above skip_at % used."
   }
 }
