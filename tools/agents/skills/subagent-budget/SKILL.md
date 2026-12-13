@@ -41,7 +41,7 @@ Pick provider, model, and effort per child. Do not copy one choice across the fa
 - Use a small model (Haiku, or any cheap tier) only where a mistake is cheap to spot: finding files, running tests, reading logs, summarizing.
 - Give a cheap-tier child a code edit only when a deterministic check (test, build, lint) catches its errors. Other code edits and judgment calls stay on the lead's model or a mid or strong child.
 - Keep the lead's context lean. Cheap children do the verbose reading. The lead keeps the decisions.
-- For a child, take the start from the routing table. For two or more children of one task type, run `routing.ts assign` (in `multi-agent-planning/scripts/`) so they spread across providers. Never default a child to Opus or Fable, or to any one provider.
+- For a child, take the start from the routing table. For two or more children of one task type, run `routing.ts assign` (in `multi-agent-planning/scripts/`), with `--usage SNAPSHOT.json` when pool usage is known, so they spread across providers and spend idle pools first. Never default a child to Opus or Fable, or to any one provider.
 - The size is the floor. Size the work with the rubric in the `multi-agent-planning` skill (`references/routing.md`): cheap, mid, or strong. Size it up only when you judge that the work needs it. Say why.
 - Batch work (eval runs, probes, repeated reviews): run every item at the lowest routable effort first, often `low`. Take the model from the row's parallel wave, for example `Grok Build (Auto)` for searches. Then rerun only the failures one level higher.
 - After a second failed attempt, move up. Say why.

@@ -1,18 +1,21 @@
 // The routing table: one JSON file (references/routing-table.json) is the single source of truth.
 // model-tiers.md shows it as a generated block; the planner, subagent-budget, and the engine read it from here.
-// Usage: node --experimental-strip-types routing.ts check|render [--write]|assign SPEC|diff PROPOSED.json|pstack [--write] [--rule FILE]
+// Usage: node --experimental-strip-types routing.ts check|render [--write]|assign SPEC [--usage FILE]|diff PROPOSED.json|pstack [--write] [--rule FILE]
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { DRIVER, familyOf, parseModelRef } from '../../autonomous-engineering/scripts/dispatch.ts';
 import type { ModelRef } from '../../autonomous-engineering/scripts/dispatch.ts';
+import { parseSnapshot } from '../../autonomous-engineering/scripts/usage.ts';
 
 export type Size = 'cheap' | 'mid' | 'strong';
-export type Row = { id: string; task: string; size: Size; primary: string; fallback: string; wave: string[]; escalate: string; basis: string };
+export type Row = { id: string; task: string; size: Size; primary: string; fallback: string; wave: string[]; escalate: string; basis: string; locked_by?: string };
+export type Budget = { prefer_under: number; steps: { at: number; down: number }[] };
 export type Provider = { pool: string; status: 'routable' | 'review-only' | 'disabled'; driverKind: string; cli: string; route?: string; note?: string; models: Record<string, string[]> };
 export type Table = {
   release: string; last_verified: string; stale_after_days: number; sources: string[];
   providers: Record<string, Provider>; rows: Row[];
-  review: { rule: string; chains: Record<Size, string[]> };
+  review: { rule: string; chains: Record<Size, string[]>; locked_by?: string };
+  budget?: Budget;
   replacement_pool: string[]; pending_models: { provider: string; model: string; status: string; [k: string]: string }[];
   pstack?: { rule: string; rule_note?: string; slots: { at: string; role: string }[] };
 };
@@ -107,7 +110,7 @@ export function validateTable(t: Table): string[] {
     ...t.rows.flatMap(r => nativeFirstErrors([...(r.wave.length ? r.wave : [r.primary]), ...(r.fallback === 'none' ? [] : [r.fallback])], `row ${r.id}`, t)),
     ...(Object.keys(t.review.chains) as Size[]).flatMap(k => nativeFirstErrors(t.review.chains[k], `review chain ${k}`, t)),
   ];
-  return [...errs, ...pstackSlotErrors(t), ...native];
+  return [...errs, ...pstackSlotErrors(t), ...native, ...lockErrors(t)];
 }
 
 // Primary rows per provider.
@@ -133,6 +136,16 @@ export function nativeFirstErrors(list: string[], where: string, t: Table): stri
   });
 }
 
+export function lockErrors(t: Table): string[] {
+  const bad = (v: unknown) => v !== undefined && (typeof v !== 'string' || !v.trim());
+  const b = t.budget, pctOk = (n: unknown) => typeof n === 'number' && n > 0 && n <= 100;
+  const budget = !b ? [] : [
+    ...(pctOk(b.prefer_under) ? [] : [`budget.prefer_under must be a percent from 1 to 100`]),
+    ...(Array.isArray(b.steps) && b.steps.every(x => pctOk(x.at) && Number.isInteger(x.down) && x.down > 0) ? [] : ['budget.steps: each step needs "at" (1 to 100) and "down" (a positive whole number)']),
+  ];
+  return [...budget, ...t.rows.filter(r => bad(r.locked_by)).map(r => `row ${r.id}: locked_by must name who locked it and when`), ...(bad(t.review.locked_by) ? ['review: locked_by must name who locked it and when'] : [])];
+}
+
 export function pstackSlotErrors(t: Table): string[] {
   return (t.pstack?.slots ?? []).flatMap(s => {
     const r = slotGet(t, s.at);
@@ -154,8 +167,42 @@ export function staleness(t: Table, today: Date = new Date()) {
 
 // Spread one wave across providers. For each slice, take the wave of its row, skip unavailable providers, and pick
 // the provider with the fewest slices so far (ties keep the row's order). With none left, the row's Fallback.
-export function assignWave(slices: { id: string; task: string }[], t: Table, unavailable: string[] = []) {
-  const down = unavailable.map(u => normalizeProvider(u, t)), load: Record<string, number> = {};
+// X1, pool budget (pstack's budget knob, driven by each pool's used quota). `usage` maps a provider to its highest
+// used % (quota or rate). A pool at 100% is down. Cheap and mid slices prefer pools under `prefer_under`, and a pool at
+// or above a step runs that many effort steps lower (never below low). Strong slices keep their effort: heavy work
+// is not cheapened; the reason names the busy pool instead.
+export function poolUsage(raw: unknown, t: Table): Record<string, number> {
+  const snap = parseSnapshot(raw), out: Record<string, number> = {};
+  for (const [agent, u] of Object.entries(snap.agents)) {
+    let key: string;
+    try { key = normalizeProvider(agent, t); } catch { continue; }
+    const pcts = (u.limits ?? []).filter(l => l.kind !== 'context').map(l => (l.reached ? 100 : typeof l.usedPct === 'number' ? l.usedPct : NaN)).filter(n => !Number.isNaN(n));
+    if (pcts.length) out[key] = Math.max(out[key] ?? 0, ...pcts);
+  }
+  return out;
+}
+
+const LADDER = ['low', 'medium', 'high', 'xhigh', 'max'];
+export function lowerEffort(text: string, steps: number, t: Table): string {
+  if (steps <= 0) return text;
+  const r = parseModelRef(text);
+  if (!r.effort || r.mode === 'auto') return text;
+  const key = providerOf(r)!, model = r.mode === 'tier' ? r.tier! : r.modelId!, listed = t.providers[key]?.models[model] ?? [];
+  let i = LADDER.indexOf(r.effort);
+  for (let n = 0; n < steps && i > 0; n++) { i--; while (i > 0 && !listed.includes(LADDER[i])) i--; }
+  const e = LADDER[i];
+  return !listed.includes(e) || e === r.effort ? text : text.replace(new RegExp(`/${r.effort}(?=[,)])`), `/${e}`);
+}
+
+export function budgetSteps(pct: number | undefined, t: Table): number {
+  if (pct === undefined) return 0;
+  return Math.max(0, ...(t.budget?.steps ?? []).filter(s => pct >= s.at).map(s => s.down));
+}
+
+export function assignWave(slices: { id: string; task: string }[], t: Table, unavailable: string[] = [], usage: Record<string, number> = {}) {
+  const full = Object.entries(usage).filter(([, v]) => v >= 100).map(([k]) => k);
+  const down = [...unavailable.map(u => normalizeProvider(u, t)), ...full], load: Record<string, number> = {};
+  const preferUnder = t.budget?.prefer_under ?? 101;
   return slices.map(s => {
     const row = t.rows.find(r => r.id === s.task);
     if (!row) throw new Error(`slice ${s.id}: no routing row "${s.task}". Rows: ${t.rows.map(r => r.id).join(', ')}`);
@@ -163,15 +210,21 @@ export function assignWave(slices: { id: string; task: string }[], t: Table, una
     // candidates: the row's wave (or primary), then its Fallback; each needs an available provider and, above cheap, an available reviewer
     const pool = [...(row.wave.length ? row.wave : [row.primary])];
     const options = pool.filter(w => !down.includes(providerText(w)!) && reviewer(w));
-    // strong work stays on the row's first available wave entry (heavy work is Claude, user 2026-12-13); other sizes spread by load
+    // strong work stays on the row's first available wave entry (heavy work is Claude, user 2026-12-13); other sizes
+    // prefer pools under the budget line, then spread by load
     const spread = row.size !== 'strong';
-    let pick = options.map((w, i) => ({ w, i, l: load[providerText(w)!] ?? 0 })).sort((a, b) => (spread ? a.l - b.l : 0) || a.i - b.i)[0]?.w;
+    const busy = (w: string) => ((usage[providerText(w)!] ?? 0) >= preferUnder ? 1 : 0);
+    let pick = options.map((w, i) => ({ w, i, b: busy(w), l: load[providerText(w)!] ?? 0 })).sort((a, b) => (spread ? a.b - b.b || a.l - b.l : 0) || a.i - b.i)[0]?.w;
     let fromFallback = false;
     if (!pick && row.fallback !== 'none' && !down.includes(providerText(row.fallback)!) && reviewer(row.fallback)) { pick = row.fallback; fromFallback = true; }
     if (!pick) return { slice: s.id, task: row.id, model: null, reviewer: null, reason: 'BLOCKED: no available builder with an available reviewer from another provider' };
-    const p = providerText(pick)!;
+    const p = providerText(pick)!, pct = usage[p];
     load[p] = (load[p] ?? 0) + 1;
-    return { slice: s.id, task: row.id, model: pick, reviewer: reviewer(pick), reason: fromFallback ? `no wave entry available: the row's Fallback (${p})` : spread ? `least-loaded available provider (${p})` : `strong work stays on the first available wave entry (${p})` };
+    let reason = fromFallback ? `no wave entry available: the row's Fallback (${p})` : spread ? `least-loaded available provider (${p})` : `strong work stays on the first available wave entry (${p})`;
+    const steps = spread ? budgetSteps(pct, t) : 0, model = lowerEffort(pick, steps, t);
+    if (model !== pick) reason += `; ${p} pool ${pct}% used: effort lowered ${steps} step(s)`;
+    else if (pct !== undefined && budgetSteps(pct, t) > 0) reason += `; ${p} pool ${pct}% used${spread ? '' : ' (strong work keeps its effort)'}`;
+    return { slice: s.id, task: row.id, model, reviewer: reviewer(model), reason };
   });
 }
 
@@ -272,10 +325,12 @@ export function diffTables(cur: Table, next: Table): string[] {
   for (const r of next.rows) {
     const o = cur.rows.find(x => x.id === r.id);
     if (!o) { out.push(`+ ${r.id}: ${r.primary} (new row; ${r.basis})`); continue; }
-    for (const k of keys) if (JSON.stringify(o[k]) !== JSON.stringify(r[k])) out.push(`~ ${r.id}.${k}: ${JSON.stringify(o[k])} -> ${JSON.stringify(r[k])} (${r.basis})`);
+    const lock = o.locked_by ? `! LOCKED (${o.locked_by}) ` : '';
+    for (const k of keys) if (JSON.stringify(o[k]) !== JSON.stringify(r[k])) out.push(`${lock}~ ${r.id}.${k}: ${JSON.stringify(o[k])} -> ${JSON.stringify(r[k])} (${r.basis})`);
+    if (o.locked_by && o.locked_by !== r.locked_by) out.push(`! LOCKED (${o.locked_by}) ~ ${r.id}.locked_by: ${JSON.stringify(o.locked_by)} -> ${JSON.stringify(r.locked_by ?? null)}`);
   }
-  for (const o of cur.rows) if (!next.rows.some(r => r.id === o.id)) out.push(`- ${o.id}: removed`);
-  if (JSON.stringify(cur.review) !== JSON.stringify(next.review)) out.push('~ review chains changed');
+  for (const o of cur.rows) if (!next.rows.some(r => r.id === o.id)) out.push(`${o.locked_by ? `! LOCKED (${o.locked_by}) ` : ''}- ${o.id}: removed`);
+  if (JSON.stringify(cur.review) !== JSON.stringify(next.review)) out.push(`${cur.review.locked_by ? `! LOCKED (${cur.review.locked_by}) ` : ''}~ review chains changed`);
   if (JSON.stringify(cur.replacement_pool) !== JSON.stringify(next.replacement_pool)) out.push(`~ replacement_pool: ${JSON.stringify(next.replacement_pool)}`);
   return out;
 }
@@ -297,11 +352,11 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const argv = process.argv.slice(2), cmd = argv[0], t = loadTable();
   const usage = (msg?: string): never => {
     if (msg) console.error(msg);
-    console.error('usage: routing.ts check | render [--write] | assign "1:scoped-code,2:ui" [--down Codex,Claude] | diff PROPOSED.json | pstack [--write] [--rule FILE]');
+    console.error('usage: routing.ts check | render [--write] | assign "1:scoped-code,2:ui" [--down Codex,Claude] [--usage SNAPSHOT.json] | diff PROPOSED.json | pstack [--write] [--rule FILE]');
     process.exit(2);
   };
   const flag = (name: string) => { const i = argv.indexOf(name); if (i < 0) return undefined; const v = argv[i + 1]; if (!v || v.startsWith('--')) usage(`${name} needs a value`); return v; };
-  const positional = argv.slice(1).filter((a, i, all) => !a.startsWith('--') && all[i - 1] !== '--down' && all[i - 1] !== '--rule');
+  const positional = argv.slice(1).filter((a, i, all) => !a.startsWith('--') && all[i - 1] !== '--down' && all[i - 1] !== '--rule' && all[i - 1] !== '--usage');
   if (cmd === 'check') {
     let errs = validateTable(t);
     const st = staleness(t);
@@ -324,10 +379,15 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     if (!spec) usage('assign needs a slice list such as "1:scoped-code,2:ui"');
     const down = (flag('--down') ?? '').split(',').map(x => x.trim()).filter(Boolean);
     const slices = spec.split(',').filter(Boolean).map(x => { const [id, task] = x.split(':'); if (!id || !task) usage(`bad slice "${x}": write id:row`); return { id, task }; });
-    console.log(JSON.stringify(assignWave(slices, routedTable(t).table, down), null, 2));
+    const usageFile = flag('--usage');
+    const live = routedTable(t).table;
+    const used = usageFile ? poolUsage(JSON.parse(readFileSync(usageFile, 'utf8')), live) : {};
+    console.log(JSON.stringify(assignWave(slices, live, down, used), null, 2));
   } else if (cmd === 'diff') {
     if (!positional[0]) usage('diff needs the proposed table file');
-    console.log(diffTables(t, loadTable(positional[0])).join('\n') || 'no routing change');
+    const d = diffTables(t, loadTable(positional[0]));
+    console.log(d.join('\n') || 'no routing change');
+    if (d.some(x => x.startsWith('! LOCKED'))) { console.error('a locked row or chain changes: apply only after the user approves that lock by name'); process.exit(3); }
   } else if (cmd === 'pstack') {
     const rulePath = pstackRulePath(t, flag('--rule'));
     if (!rulePath || !existsSync(rulePath)) usage(`no pstack rule at "${rulePath}": run setup-pstack in Grok Build, or pass --rule FILE`);

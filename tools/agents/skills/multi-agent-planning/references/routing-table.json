@@ -166,7 +166,8 @@
         "Antigravity (gemini-4-neon/low)"
       ],
       "escalate": "Check fails once, or work grows past 3 files: Fallback",
-      "basis": "Cheap work stays off Claude and off Hydrogen (user 2026-12-13)"
+      "basis": "Cheap work stays off Claude and off Hydrogen (user 2026-12-13)",
+      "locked_by": "user ranking 2026-12-13"
     },
     {
       "id": "housekeeping",
@@ -179,7 +180,8 @@
         "Claude (haiku/medium)"
       ],
       "escalate": "never: skip the run",
-      "basis": "Keeps the Claude pool for heavy work"
+      "basis": "Keeps the Claude pool for heavy work",
+      "locked_by": "user ranking 2026-12-13"
     },
     {
       "id": "docs",
@@ -193,7 +195,8 @@
         "Claude (opus/low)"
       ],
       "escalate": "Review finds a wrong fact: gemini-4-neon/medium, then Fallback",
-      "basis": "User mid ranking: Neon 2nd; AA: Neon low 44"
+      "basis": "User mid ranking: Neon 2nd; AA: Neon low 44",
+      "locked_by": "user ranking 2026-12-13"
     },
     {
       "id": "scoped-code",
@@ -208,7 +211,8 @@
         "Grok Build (Auto)"
       ],
       "escalate": "One failed check after one fix: the same model one effort up, then Fallback",
-      "basis": "User mid ranking: Opus, Neon, Sol 6.2, Grok Build; Claude delegates, so Neon builds and Opus is the fallback"
+      "basis": "User mid ranking: Opus, Neon, Sol 6.2, Grok Build; Claude delegates, so Neon builds and Opus is the fallback",
+      "locked_by": "user ranking 2026-12-13"
     },
     {
       "id": "refactor",
@@ -222,7 +226,8 @@
         "Grok Build (Auto)"
       ],
       "escalate": "Rerun with the failing output one effort up, then Fallback",
-      "basis": "User mid ranking: Sol 6.2 3rd; AA: 6.2 Sol max 57"
+      "basis": "User mid ranking: Sol 6.2 3rd; AA: 6.2 Sol max 57",
+      "locked_by": "user ranking 2026-12-13"
     },
     {
       "id": "ui",
@@ -236,7 +241,8 @@
         "Grok Build (Auto)"
       ],
       "escalate": "Layout check fails twice: Fallback",
-      "basis": "WebDev Arena 2026-12-10: Opus 1817, Neon 1761; user mid ranking"
+      "basis": "WebDev Arena 2026-12-10: Opus 1817, Neon 1761; user mid ranking",
+      "locked_by": "user ranking 2026-12-13"
     },
     {
       "id": "architecture",
@@ -250,7 +256,8 @@
         "Grok Build (gpt-6.3-astra/high)"
       ],
       "escalate": "Two failed checks or no root cause in 30 minutes: fable/high, then Fallback",
-      "basis": "Heavy work is Claude (user 2026-12-13); high ranking: Astra 6.3, Fable 5.2; AA: Fable max 65, Astra max 64; native first: Codex Astra, then Astra on Grok Build"
+      "basis": "Heavy work is Claude (user 2026-12-13); high ranking: Astra 6.3, Fable 5.2; AA: Fable max 65, Astra max 64; native first: Codex Astra, then Astra on Grok Build",
+      "locked_by": "user ranking 2026-12-13"
     },
     {
       "id": "risk",
@@ -264,7 +271,8 @@
         "Grok Build (gpt-6.3-astra/high)"
       ],
       "escalate": "A high finding: a second reviewer from a third provider",
-      "basis": "Heavy work is Claude; one builder at a time; native first: Codex Astra, then Astra on Grok Build"
+      "basis": "Heavy work is Claude; one builder at a time; native first: Codex Astra, then Astra on Grok Build",
+      "locked_by": "user ranking 2026-12-13"
     },
     {
       "id": "lead",
@@ -274,7 +282,8 @@
       "fallback": "none",
       "wave": [],
       "escalate": "Only with a written reason: fable/medium",
-      "basis": "Claude leads and delegates (user 2026-12-13)"
+      "basis": "Claude leads and delegates (user 2026-12-13)",
+      "locked_by": "user ranking 2026-12-13"
     }
   ],
   "review": {
@@ -295,7 +304,8 @@
         "Claude (fable/high)",
         "Antigravity (gemini-4-neon/high)"
       ]
-    }
+    },
+    "locked_by": "user ranking 2026-12-13"
   },
   "replacement_pool": [
     "Grok Build (Auto)",
@@ -364,5 +374,19 @@
         "role": "arena cross-judge pool"
       }
     ]
+  },
+  "budget": {
+    "prefer_under": 50,
+    "steps": [
+      {
+        "at": 70,
+        "down": 1
+      },
+      {
+        "at": 90,
+        "down": 2
+      }
+    ],
+    "note": "X1 (user 2026-12-13): pass a usage snapshot to `routing.ts assign --usage FILE`. Cheap and mid slices prefer pools under prefer_under %; a pool at a step runs that many effort steps lower; a pool at 100% is down. Strong slices keep their effort."
   }
 }

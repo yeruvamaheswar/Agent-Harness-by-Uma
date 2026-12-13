@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { assignWave, diffTables, routedTable, parsePstackRule, pstackPick, pstackSlugToRef, pstackSync, loadTable, primaryShares, providerOf, refErrors, render, reviewerFor, spliceTiers, staleness, validateTable } from '../tools/agents/skills/multi-agent-planning/scripts/routing.ts';
+import { assignWave, diffTables, routedTable, poolUsage, lowerEffort, parsePstackRule, pstackPick, pstackSlugToRef, pstackSync, loadTable, primaryShares, providerOf, refErrors, render, reviewerFor, spliceTiers, staleness, validateTable } from '../tools/agents/skills/multi-agent-planning/scripts/routing.ts';
 import type { Size, Table } from '../tools/agents/skills/multi-agent-planning/scripts/routing.ts';
 import { familyOf, isUnavailable, parseModelRef, resolveTarget } from '../tools/agents/skills/autonomous-engineering/scripts/dispatch.ts';
 import { DEFAULT_POLICY } from '../tools/agents/skills/autonomous-engineering/scripts/usage.ts';
@@ -156,7 +156,7 @@ test('diff shows each proposed row change with its basis, for the refresh approv
   const next = clone(); next.rows[0].primary = 'Claude (haiku/medium)'; next.rows[0].basis = 'test basis';
   next.rows.push({ ...next.rows[0], id: 'new-row' });
   const d = diffTables(T, next);
-  assert.ok(d.some(l => l.startsWith(`~ ${T.rows[0].id}.primary`) && l.includes('test basis')), d.join('\n'));
+  assert.ok(d.some(l => l.includes(`~ ${T.rows[0].id}.primary`) && l.includes('test basis')), d.join('\n'));
   assert.ok(d.some(l => l.startsWith('+ new-row')));
   assert.deepEqual(diffTables(T, clone()), []);
 });
@@ -232,4 +232,40 @@ test('pstack overlay: routing follows the rule at run time; an overlay that brea
   const live = routedTable(T, 'arena runners: grok-4.7-xhigh, gpt-6.3-astra-xhigh\n');
   assert.equal(live.table.rows.find(r => r.id === 'architecture')!.wave[2], 'Grok Build (gpt-6.3-astra/xhigh)');
   assert.match(live.status, /overrides/);
+});
+
+test('X1 pool budget: busy pools lose effort, idle pools get work first, a full pool is down, strong work keeps its effort', () => {
+  const used = poolUsage({ agents: { Claude: { limits: [{ kind: 'quota', usedPct: 75 }, { kind: 'context', usedPct: 99 }] }, Antigravity: { limits: [{ kind: 'quota', usedPct: 95 }] }, cursor: { limits: [{ kind: 'rate', usedPct: 10 }] }, Codex: { limits: [{ kind: 'quota', reached: true }] } } }, T);
+  assert.deepEqual(used, { Claude: 75, Antigravity: 95, 'Grok Build': 10, Codex: 100 }, 'context is not a pool limit; cursor is Grok Build; reached is 100');
+  assert.equal(lowerEffort('Antigravity (gemini-4-neon/medium)', 2, T), 'Antigravity (gemini-4-neon/low)', 'never below low');
+  assert.equal(lowerEffort('Grok Build (Auto)', 2, T), 'Grok Build (Auto)');
+  assert.equal(lowerEffort('Claude (opus/medium)', 1, T), 'Claude (opus/low)');
+  const a = assignWave([{ id: '1', task: 'scoped-code' }, { id: '2', task: 'docs' }, { id: '3', task: 'architecture' }], T, [], used);
+  assert.equal(a[0].model, 'Grok Build (Auto)', 'the only pool under 50% is chosen first; Codex is full, so down');
+  assert.equal(a[1].model, 'Antigravity (gemini-4-neon/low)', 'docs: Neon and Claude are both busy and Codex is down, so wave order holds; low stays low');
+  assert.match(a[1].reason, /Antigravity pool 95% used/);
+  const b = assignWave([{ id: '1', task: 'ui' }], T, ['Grok Build'], used);
+  assert.equal(b[0].model, 'Antigravity (gemini-4-neon/low)', 'ui: Neon at 95% drops two steps, medium to low');
+  assert.match(b[0].reason, /effort lowered 2 step/);
+  assert.equal(a[2].model, 'Claude (fable/medium)', 'strong keeps its effort');
+  assert.match(a[2].reason, /strong work keeps its effort/);
+  assert.equal(assignWave([{ id: '1', task: 'scoped-code' }], T)[0].model, 'Antigravity (gemini-4-neon/low)', 'no usage: unchanged');
+});
+
+test('X2 locks: every row and the review chains are locked by the user ranking; diff marks locked changes; locks are validated', () => {
+  assert.ok(T.rows.every(r => r.locked_by === 'user ranking 2026-12-13'));
+  assert.equal(T.review.locked_by, 'user ranking 2026-12-13');
+  const next: Table = JSON.parse(JSON.stringify(T));
+  next.rows.find(r => r.id === 'docs')!.primary = 'Claude (sonnet/medium)';
+  delete next.rows.find(r => r.id === 'ui')!.locked_by;
+  const d = diffTables(T, next);
+  assert.ok(d.some(x => x.startsWith('! LOCKED (user ranking 2026-12-13) ~ docs.primary')), d.join('\n'));
+  assert.ok(d.some(x => x.startsWith('! LOCKED (user ranking 2026-12-13) ~ ui.locked_by')));
+  const bad: Table = JSON.parse(JSON.stringify(T));
+  bad.rows[0].locked_by = ' ';
+  bad.budget = { prefer_under: 0, steps: [{ at: 70, down: 0 }] };
+  const errs = validateTable(bad).join('\n');
+  assert.match(errs, /locked_by must name/);
+  assert.match(errs, /prefer_under/);
+  assert.match(errs, /budget.steps/);
 });

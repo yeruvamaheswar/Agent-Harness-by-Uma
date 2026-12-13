@@ -59,7 +59,9 @@ How to read quota:
 ## Size the slice, then pick the model
 Size each slice and give it a task row from the routing table. The row's primary is the start; the size is the floor.
 
-When a wave holds two or more slices, spread them: run `routing.ts assign "1:scoped-code,2:scoped-code,3:ui" --down <providers>`. It gives each slice the least-loaded available provider from its row's wave, and a reviewer from another provider. Pass `--down` for a provider whose probe failed or whose quota is at `prepare` or worse.
+When a wave holds two or more slices, spread them: run `routing.ts assign "1:scoped-code,2:scoped-code,3:ui" --down <providers>`. It gives each slice the least-loaded available provider from its row's wave, and a reviewer from another provider. Pass `--down` for a provider whose probe failed or whose quota is at `prepare` or worse. Pass `--usage SNAPSHOT.json` (the engine's usage snapshot shape: `{"agents": {"Claude": {"limits": [{"kind": "quota", "usedPct": 75}]}}}`, read from each CLI's `/usage`) to apply the pool budget (X1): cheap and mid slices prefer pools under 50% used; a pool at 70% runs one effort step lower, at 90% two; a pool at 100% is down. Strong slices keep their effort.
+
+Locks (X2): a row or the review chains with `locked_by` is a user choice. `routing.ts diff` marks each change to it `! LOCKED (...)` and exits 3; `refresh-models` applies such a change only after the user approves that lock by name.
 
 | Size | Work |
 |---|---|
