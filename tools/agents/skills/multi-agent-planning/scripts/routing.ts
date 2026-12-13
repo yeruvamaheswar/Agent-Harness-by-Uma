@@ -103,10 +103,36 @@ export function validateTable(t: Table): string[] {
   for (const [p, v] of Object.entries(t.providers)) if (v.status === 'routable' && !t.rows.some(r => safeProvider(r.primary) === p || (r.fallback !== 'none' && safeProvider(r.fallback) === p)))
     errs.push(`routable provider ${p} is neither a primary nor a fallback in any row`);
   for (const x of t.replacement_pool) errs.push(...refErrors(x, t).map(e => `replacement_pool: ${e}`));
-  return [...errs, ...pstackSlotErrors(t)];
+  const native = [
+    ...t.rows.flatMap(r => nativeFirstErrors([...(r.wave.length ? r.wave : [r.primary]), ...(r.fallback === 'none' ? [] : [r.fallback])], `row ${r.id}`, t)),
+    ...(Object.keys(t.review.chains) as Size[]).flatMap(k => nativeFirstErrors(t.review.chains[k], `review chain ${k}`, t)),
+  ];
+  return [...errs, ...pstackSlotErrors(t), ...native];
 }
 
 // Primary rows per provider.
+// Native first (user 2026-12-13): a model with its own subscription runs there before the same model on Grok Build.
+const NATIVE: [RegExp, string][] = [[/^gpt-/, 'Codex'], [/^gemini-/, 'Antigravity'], [/^claude-/, 'Claude']];
+function nativeOf(text: string, t: Table): string | null {
+  try {
+    const r = parseModelRef(text);
+    if (providerOf(r) !== 'Grok Build' || r.mode !== 'model' || !r.modelId) return null;
+    const hit = NATIVE.find(([re]) => re.test(r.modelId!));
+    return hit && t.providers[hit[1]]?.status === 'routable' && t.providers[hit[1]].models[r.modelId] ? hit[1] : null;
+  } catch { return null; }
+}
+const modelIdOf = (text: string) => { try { return parseModelRef(text).modelId; } catch { return undefined; } };
+// Errors for one ordered candidate list: each Grok Build duplicate needs the native entry of the same model earlier.
+export function nativeFirstErrors(list: string[], where: string, t: Table): string[] {
+  return list.flatMap((x, i) => {
+    const nat = nativeOf(x, t);
+    if (!nat) return [];
+    const id = modelIdOf(x);
+    const earlier = list.slice(0, i).some(y => safeProvider(y) === nat && modelIdOf(y) === id);
+    return earlier ? [] : [`${where}: ${x} comes before ${nat} runs ${id} (native subscription first)`];
+  });
+}
+
 export function pstackSlotErrors(t: Table): string[] {
   return (t.pstack?.slots ?? []).flatMap(s => {
     const r = slotGet(t, s.at);

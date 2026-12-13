@@ -10,7 +10,8 @@
     "https://arena.ai/leaderboard/webdev, dated 2026-12-10, read 2026-12-13",
     "User ranking, 2026-12-13: mid Opus 5.5 > Gemini Neon > GPT-6.2 Sol > Grok Build; high Astra 6.3 > Fable 5.2; no Hydrogen; heavy work is Claude, which delegates",
     "T3 orchestrator_capabilities 2026-12-13: Grok Build lists gpt-6.3-astra and gpt-6.2-sol (option `reasoning`, low to max) and gemini-4-neon (low to xhigh); no Claude models",
-    "User decision 2026-12-13: lift D6; Grok Build does strong work; pstack routes Grok Build models"
+    "User decision 2026-12-13: lift D6; Grok Build does strong work; pstack routes Grok Build models",
+    "User decision 2026-12-13: a model with its own subscription (Claude, Codex, Gemini via Antigravity) runs there first; the same model on Grok Build comes after"
   ],
   "providers": {
     "Claude": {
@@ -242,25 +243,28 @@
       "task": "Architecture, hard bugs, cross-module contracts",
       "size": "strong",
       "primary": "Claude (fable/medium)",
-      "fallback": "Grok Build (gpt-6.3-astra/high)",
+      "fallback": "Codex CLI (gpt-6.3-astra/medium)",
       "wave": [
         "Claude (fable/medium)",
+        "Codex CLI (gpt-6.3-astra/medium)",
         "Grok Build (gpt-6.3-astra/high)"
       ],
       "escalate": "Two failed checks or no root cause in 30 minutes: fable/high, then Fallback",
-      "basis": "Heavy work is Claude (user 2026-12-13); high ranking: Astra 6.3, Fable 5.2; AA: Fable max 65, Astra max 64; Grok Build hosts Astra on the $30 pool, saving the $20 ChatGPT pool"
+      "basis": "Heavy work is Claude (user 2026-12-13); high ranking: Astra 6.3, Fable 5.2; AA: Fable max 65, Astra max 64; native first: Codex Astra, then Astra on Grok Build"
     },
     {
       "id": "risk",
       "task": "Auth, secrets, data deletion, installers, public release, money",
       "size": "strong",
       "primary": "Claude (fable/high)",
-      "fallback": "Grok Build (gpt-6.3-astra/high)",
+      "fallback": "Codex CLI (gpt-6.3-astra/high)",
       "wave": [
-        "Claude (fable/high)"
+        "Claude (fable/high)",
+        "Codex CLI (gpt-6.3-astra/high)",
+        "Grok Build (gpt-6.3-astra/high)"
       ],
       "escalate": "A high finding: a second reviewer from a third provider",
-      "basis": "Heavy work is Claude; Astra 6.3 reviews; one builder at a time on risk work"
+      "basis": "Heavy work is Claude; one builder at a time; native first: Codex Astra, then Astra on Grok Build"
     },
     {
       "id": "lead",
@@ -274,7 +278,7 @@
     }
   ],
   "review": {
-    "rule": "The reviewer is the first entry of the chain for the slice size whose provider differs from the builder's and whose model family differs where both are known.",
+    "rule": "The reviewer is the first entry of the chain for the slice size whose provider differs from the builder's and whose model family differs where both are known. A Grok Build entry that names a model with its own subscription comes after that subscription's entry for the same model (native first).",
     "chains": {
       "cheap": [
         "CI"
@@ -286,8 +290,8 @@
         "Grok Build (Auto)"
       ],
       "strong": [
-        "Grok Build (gpt-6.3-astra/high)",
         "Codex CLI (gpt-6.3-astra/high)",
+        "Grok Build (gpt-6.3-astra/high)",
         "Claude (fable/high)",
         "Antigravity (gemini-4-neon/high)"
       ]
@@ -344,23 +348,19 @@
         "role": "feature, refactoring"
       },
       {
-        "at": "rows.architecture.fallback",
-        "role": "arena runners"
-      },
-      {
-        "at": "rows.architecture.wave.1",
-        "role": "arena runners"
-      },
-      {
-        "at": "rows.risk.fallback",
-        "role": "interrogate reviewers"
-      },
-      {
         "at": "review.chains.mid.3",
         "role": "judgment and prose"
       },
       {
-        "at": "review.chains.strong.0",
+        "at": "rows.architecture.wave.2",
+        "role": "arena runners"
+      },
+      {
+        "at": "rows.risk.wave.2",
+        "role": "interrogate reviewers"
+      },
+      {
+        "at": "review.chains.strong.1",
         "role": "arena cross-judge pool"
       }
     ]

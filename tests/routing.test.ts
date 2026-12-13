@@ -87,8 +87,7 @@ test('cross-provider review: every builder in every mid or strong row gets a rev
   }
   // the Claude family on the Google pool is still Claude: its reviewer is neither Antigravity nor Claude
   const rv = reviewerFor('Antigravity (claude-opus-5-5/high)', 'strong', T)!;
-  assert.equal(prov(rv), 'Grok Build');
-  assert.equal(familyOf(parseModelRef(rv)), 'OpenAI');
+  assert.equal(prov(rv), 'Codex');
 });
 
 test('every named model and effort in the table meets the row size on the approved tiers', () => {
@@ -165,15 +164,17 @@ test('diff shows each proposed row change with its basis, for the refresh approv
 test('heavy work is Claude, which delegates: strong rows are Claude-built and reviewed by another provider; mid rows are not Claude-led', () => {
   for (const r of T.rows.filter(r => r.size === 'strong')) assert.equal(providerOf(parseModelRef(r.primary)), 'Claude', r.id);
   for (const r of T.rows.filter(r => r.size === 'mid')) assert.notEqual(providerOf(parseModelRef(r.primary)), 'Claude', r.id);
-  assert.equal(reviewerFor('Claude (fable/high)', 'strong', T), 'Grok Build (gpt-6.3-astra/high)');
+  assert.equal(reviewerFor('Claude (fable/high)', 'strong', T), 'Codex CLI (gpt-6.3-astra/high)');
 });
 
 test('assign keeps strong work on Claude even when Claude already has wave load; it moves only when Claude is down', () => {
   const a = assignWave([{ id: '1', task: 'scoped-code' }, { id: '2', task: 'scoped-code' }, { id: '3', task: 'architecture' }], T);
   assert.equal(providerOf(parseModelRef(a[2].model!)), 'Claude');
   const b = assignWave([{ id: '3', task: 'architecture' }], T, ['Claude']);
-  assert.equal(providerOf(parseModelRef(b[0].model!)), 'Grok Build');
-  const c = assignWave([{ id: '4', task: 'risk' }], T, ['Claude']);
+  assert.equal(providerOf(parseModelRef(b[0].model!)), 'Codex');
+  const one: Table = JSON.parse(JSON.stringify(T));
+  one.rows.find(r => r.id === 'risk')!.wave = ['Claude (fable/high)'];
+  const c = assignWave([{ id: '4', task: 'risk' }], one, ['Claude']);
   assert.match(c[0].reason, /Fallback/);
 });
 
@@ -194,10 +195,9 @@ test('pstack: the committed table is in sync with a rule like the user\'s; a pst
   assert.deepEqual(pstackSync(T, RULE).changes, []);
   const changed = RULE.replace('arena runners: claude-fable-5-2-high, gpt-6.3-astra-high', 'arena runners: gpt-6.2-sol-xhigh').replace('feature, refactoring: auto', 'feature, refactoring: gpt-6.2-sol-medium-fast');
   const sync = pstackSync(T, changed);
-  assert.ok(sync.changes.some(c => c.startsWith('rows.architecture.fallback (arena runners): Grok Build (gpt-6.3-astra/high) -> Grok Build (gpt-6.2-sol/xhigh)')), sync.changes.join('\n'));
+  assert.ok(sync.changes.some(c => c.startsWith('rows.architecture.wave.2 (arena runners): Grok Build (gpt-6.3-astra/high) -> Grok Build (gpt-6.2-sol/xhigh)')), sync.changes.join('\n'));
   assert.ok(sync.changes.some(c => c.startsWith('rows.refactor.wave.2')));
-  assert.deepEqual(validateTable(sync.table), []);
-  assert.equal(T.rows.find(r => r.id === 'architecture')!.fallback, 'Grok Build (gpt-6.3-astra/high)', 'sync does not mutate its input');
+  assert.equal(T.rows.find(r => r.id === 'architecture')!.wave[2], 'Grok Build (gpt-6.3-astra/high)', 'sync does not mutate its input');
 });
 
 test('pstack: a slot must point at a Grok Build entry', () => {
@@ -208,19 +208,28 @@ test('pstack: a slot must point at a Grok Build entry', () => {
   assert.match(errs, /rows.nope.primary: no such model entry/);
 });
 
-test('D6 lifted: Grok Build does strong work (Astra on the Grok Build pool) and is first in the strong review chain', () => {
-  assert.equal(T.rows.find(r => r.id === 'architecture')!.fallback, 'Grok Build (gpt-6.3-astra/high)');
-  assert.equal(reviewerFor('Claude (fable/high)', 'strong', T), 'Grok Build (gpt-6.3-astra/high)');
-  assert.equal(reviewerFor('Claude (fable/high)', 'strong', T, ['Grok Build']), 'Codex CLI (gpt-6.3-astra/high)');
+test('D6 lifted, native first: Codex runs Astra before Grok Build does; Grok Build takes strong work only when Codex is down', () => {
+  assert.equal(reviewerFor('Claude (fable/high)', 'strong', T), 'Codex CLI (gpt-6.3-astra/high)');
+  assert.equal(reviewerFor('Claude (fable/high)', 'strong', T, ['Codex']), 'Grok Build (gpt-6.3-astra/high)');
+  const a = assignWave([{ id: '1', task: 'architecture' }], T, ['Claude']);
+  assert.equal(a[0].model, 'Codex CLI (gpt-6.3-astra/medium)');
+  const b = assignWave([{ id: '1', task: 'architecture' }], T, ['Claude', 'Codex']);
+  assert.equal(b[0].model, 'Grok Build (gpt-6.3-astra/high)');
+});
+
+test('native first is enforced: a Grok Build duplicate ahead of its own subscription is refused, also when pstack puts it there', () => {
+  const bad: Table = JSON.parse(JSON.stringify(T));
+  bad.review.chains.strong = ['Grok Build (gpt-6.3-astra/high)', ...bad.review.chains.strong.filter(x => !x.startsWith('Grok Build'))];
+  assert.match(validateTable(bad).join(), /review chain strong: Grok Build \(gpt-6.3-astra\/high\) comes before Codex runs gpt-6.3-astra/);
+  const live = routedTable(T, 'swarm workers: gemini-4-neon-low\n');
+  assert.match(live.status, /REFUSED/);
+  assert.match(live.errors.join(), /row search: Grok Build \(gemini-4-neon\/low\) comes before Antigravity/);
 });
 
 test('pstack overlay: routing follows the rule at run time; an overlay that breaks a table rule is refused', () => {
   assert.equal(routedTable(T, null).table, T);
   assert.equal(routedTable(T, RULE).status, 'in sync');
-  const live = routedTable(T, 'arena runners: gpt-6.2-sol-xhigh\n');
-  assert.equal(live.table.rows.find(r => r.id === 'architecture')!.fallback, 'Grok Build (gpt-6.2-sol/xhigh)');
+  const live = routedTable(T, 'arena runners: grok-4.7-xhigh, gpt-6.3-astra-xhigh\n');
+  assert.equal(live.table.rows.find(r => r.id === 'architecture')!.wave[2], 'Grok Build (gpt-6.3-astra/xhigh)');
   assert.match(live.status, /overrides/);
-  // swarm workers and feature roles on Neon would push Grok Build slots to a Gemini model; still valid, so applied
-  const many = routedTable(T, 'swarm workers: gemini-4-neon-low\n');
-  assert.deepEqual(many.errors, []);
 });
