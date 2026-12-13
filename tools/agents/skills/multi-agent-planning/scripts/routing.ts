@@ -298,6 +298,9 @@ export function assignWave(slices: { id: string; task: string }[], t: Table, una
             : `${provB} is down`;
         } else if (poolBusy(provB)) {
           skipWhy = `${provB} pool ${usage[provB]}% used (>= ${skipAt}%)`;
+        } else if (famA && familyOf(parseModelRef(builderB)) === famA) {
+          // two builders of one model family (say Astra on Codex and on Grok Build) are not two opinions
+          skipWhy = `fallback ${builderB} is the same model family as builder A`;
         } else {
           const famB = familyOf(parseModelRef(builderB));
           const judgePool = (t.review.chains.strong ?? []).filter(c => {
@@ -305,7 +308,8 @@ export function assignWave(slices: { id: string; task: string }[], t: Table, una
             if (r.agent === 'CI') return false;
             const rp = providerOf(r), rf = familyOf(r);
             if (!rp || rp === provA || rp === provB) return false;
-            if ((famA && rf && famA === rf) || (famB && rf && famB === rf)) return false;
+            // a judge needs a known family that differs from both builders' (Auto has none, so it never judges)
+            if (!rf || (famA && famA === rf) || (famB && famB === rf)) return false;
             return true;
           });
           const judge = judgePool.find(c => {
