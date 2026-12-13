@@ -263,16 +263,16 @@
       "id": "risk",
       "task": "Auth, secrets, data deletion, installers, public release, money",
       "size": "strong",
-      "primary": "Claude (fable/high)",
+      "primary": "Claude (fable/medium)",
       "fallback": "Codex CLI (gpt-6.3-astra/high)",
       "wave": [
-        "Claude (fable/high)",
+        "Claude (fable/medium)",
         "Codex CLI (gpt-6.3-astra/high)",
         "Grok Build (gpt-6.3-astra/high)"
       ],
-      "escalate": "A high finding: a second reviewer from a third provider",
+      "escalate": "A high finding: a second reviewer from a third provider; two failed checks: fable/high, then Fallback",
       "basis": "Heavy work is Claude; one builder at a time; native first: Codex Astra, then Astra on Grok Build",
-      "locked_by": "user ranking 2026-12-13"
+      "locked_by": "user 2026-12-13 (risk on fable/medium)"
     },
     {
       "id": "lead",
