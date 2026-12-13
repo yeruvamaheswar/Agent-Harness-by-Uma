@@ -5,6 +5,7 @@ export type ModelRef = {
   mode: 'tier' | 'auto' | 'default' | 'model' | 'none';
   tier?: string; effort?: string; modelId?: string; unverified?: boolean; extras: string[]; label: string;
   cli?: boolean; // "Codex CLI (model/effort)": the lead runs `codex exec` by hand; the engine never starts it
+  gb?: boolean; // written "Grok Build (...)": the cursor provider under its user-facing name
 };
 export type Option = { id: string; value: string | boolean };
 export type Target = {
@@ -18,8 +19,8 @@ export type Opts = { caps?: Caps | null; host: string };
 export type Step = { ref: string; result: 'ok' | 'unavailable' | 'exhausted'; reason: string };
 
 // Agent name -> T3 driverKind. Observed in T3 orchestrator_capabilities on 2026-10-25; not a model id.
-const DRIVER: Record<string, string> = { Claude: 'claudeAgent', Codex: 'codex', Antigravity: 'antigravity', Cursor: 'cursor', Grok: 'grok' };
-const EFFORT_OPTION_IDS = ['effort', 'reasoningEffort', 'reasoning_effort', 'thought_level']; // thought_level: Antigravity (2026-12-05)
+export const DRIVER: Record<string, string> = { Claude: 'claudeAgent', Codex: 'codex', Antigravity: 'antigravity', Cursor: 'cursor', Grok: 'grok' };
+const EFFORT_OPTION_IDS = ['effort', 'reasoningEffort', 'reasoning_effort', 'reasoning', 'thought_level']; // thought_level: Antigravity (2026-12-05); reasoning: Grok Build GPT models (2026-12-13)
 const TIERS = ['haiku', 'sonnet', 'opus', 'fable'];
 const EFFORTS = ['low', 'medium', 'high', 'xhigh']; // escalation never reaches max
 // Codex models in order of strength (D8, tiers v3). A model on this list climbs its listed efforts up to max,
@@ -33,17 +34,18 @@ export function parseModelRef(text: string): ModelRef {
   const t = String(text ?? '').trim();
   if (/^user$/i.test(t)) return { agent: 'user', mode: 'none', extras: [], label: 'user' };
   if (/^ci$/i.test(t)) return { agent: 'CI', mode: 'none', extras: [], label: 'CI' };
-  const m = /^(Claude|Codex\s+CLI|Codex|Antigravity|Cursor|Grok)\s*\(([^()]*)\)$/i.exec(t);
-  if (!m) throw new Error(`Cannot parse model text "${t}". Expected "Claude (opus/high)", "Codex (gpt-6.2-sol/low)", "Codex CLI (gpt-6.1-sol/medium)", "Antigravity (gemini-4-neon/medium)", "Cursor (auto)", "Grok (default)", "user", or "CI".`);
+  const m = /^(Claude|Codex\s+CLI|Codex|Antigravity|Grok\s+Build|Cursor|Grok)\s*\(([^()]*)\)$/i.exec(t);
+  if (!m) throw new Error(`Cannot parse model text "${t}". Expected "Claude (opus/high)", "Codex (gpt-6.2-sol/low)", "Codex CLI (gpt-6.1-sol/medium)", "Antigravity (gemini-4-neon/medium)", "Grok Build (Auto)", "Cursor (auto)", "Grok (default)", "user", or "CI".`);
   const cli = /^codex\s+cli$/i.test(m[1]);
-  const agent = (cli ? 'Codex' : m[1][0].toUpperCase() + m[1].slice(1).toLowerCase()) as ModelRef['agent'];
+  const gb = /^grok\s+build$/i.test(m[1]); // Grok Build is the user-facing name of the cursor provider
+  const agent = (cli ? 'Codex' : gb ? 'Cursor' : m[1][0].toUpperCase() + m[1].slice(1).toLowerCase()) as ModelRef['agent'];
   const parts = m[2].split(',').map((s) => s.trim()).filter(Boolean);
   if (!parts.length) throw new Error(`Cannot parse model text "${t}": empty parentheses.`);
   const first = parts[0];
   const extras = parts.slice(1).filter((p) => p.toLowerCase() !== 'unverified');
   const unverified = parts.slice(1).some((p) => p.toLowerCase() === 'unverified');
-  const label = `${cli ? 'Codex CLI' : agent} (${parts.join(', ')})`;
-  const base = { agent, extras, label, ...(unverified ? { unverified } : {}), ...(cli ? { cli } : {}) };
+  const label = `${cli ? 'Codex CLI' : gb ? 'Grok Build' : agent} (${parts.join(', ')})`;
+  const base = { agent, extras, label, ...(unverified ? { unverified } : {}), ...(cli ? { cli } : {}), ...(gb ? { gb } : {}) };
   if (agent === 'Claude') {
     const [tier, effort, ...rest] = first.split('/').map((s) => s.trim().toLowerCase());
     if (!tier || rest.length || effort === '') throw new Error(`Cannot parse Claude model "${first}". Expected tier/effort, for example "opus/high".`);
@@ -156,7 +158,7 @@ export function escalate(ref: ModelRef, failures: number, caps?: Caps | null): M
       if (!next) return null;
       effort = next;
     }
-    return { ...ref, modelId, effort, label: `${ref.cli ? 'Codex CLI' : ref.agent} (${[`${modelId}/${effort}`, ...ref.extras, ...(ref.unverified ? ['unverified'] : [])].join(', ')})` };
+    return { ...ref, modelId, effort, label: `${ref.cli ? 'Codex CLI' : ref.gb ? 'Grok Build' : ref.agent} (${[`${modelId}/${effort}`, ...ref.extras, ...(ref.unverified ? ['unverified'] : [])].join(', ')})` };
   }
   if (ref.agent !== 'Claude' || ref.mode !== 'tier' || !ref.tier || !TIERS.includes(ref.tier)) return null;
   let tier = ref.tier;
@@ -241,7 +243,7 @@ export function familyOf(ref: ModelRef): Family | 'human' | undefined {
 // Model text ("Codex (gpt-6.2-sol/medium)") or a bare model id ("opus", "gemini-4-neon"), or undefined.
 export function familyOfText(text: string | undefined): Family | 'human' | undefined {
   if (!text?.trim()) return undefined;
-  try { return familyOf(parseModelRef(text)); } catch { return familyOfModelId(text); }
+  try { return familyOf(parseModelRef(text)); } catch { return /^grok\s+build\b/i.test(text.trim()) ? undefined : familyOfModelId(text); }
 }
 
 export function intensity(ref: ModelRef): { value: number; label: string } {

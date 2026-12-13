@@ -22,8 +22,8 @@ Goal: a due date shows the same calendar day that the user picked
 Rules: plan only · reproduce first · no commit without the user
 
 ## Loop
-1. Reproduce with a failing test, then fix · Codex (gpt-6.1-terra/medium)
-2. Review the diff · Claude (sonnet/medium)
+1. Reproduce with a failing test, then fix · Codex CLI (gpt-6.2-sol/medium)
+2. Review the diff · Claude (opus/medium)
 3. Approve the merge · user
 
 ## Goal
@@ -53,15 +53,15 @@ Rules: plan only · reproduce first · no commit without the user
 ## Model assignment
 | Slice | Goal | Agent | Model | Effort | Reviewer | Fallback |
 |---|---|---|---|---|---|---|
-| 1 | Due date shows the picked day | Codex | gpt-6.1-terra | medium | Claude (sonnet/medium) | Claude (opus/high) |
+| 1 | Due date shows the picked day | Codex | gpt-6.2-sol | medium | Claude (opus/medium) | Claude (opus/high) |
 
-- Slice 1: a repo-scoped bug fix with a clear repro is Codex volume work. Sonnet is enough to review a two-file diff.
+- Slice 1: a repo-scoped bug fix with a clear repro is Codex volume work. Opus, first in the mid review chain, reviews it.
 
 ## Slices
 ### Slice 1: local due date
 - Goal: a due date shows the calendar day the user picked
-- Model: Codex (gpt-6.1-terra/medium)
-- Review: Claude (sonnet/medium)
+- Model: Codex CLI (gpt-6.2-sol/medium)
+- Review: Claude (opus/medium)
 - Fallback: Claude (opus/high)
 - Wave: 1 sequential
 - Depends on: none
@@ -71,7 +71,7 @@ Rules: plan only · reproduce first · no commit without the user
 - Verify: `TZ=America/New_York npm test -- src/format-date.test.js`, and the "2026-11-03" → "Nov 3" case passes
 - State: PLANNED
 - Evidence: none
-- [ ] Write the failing test, then fix the parser · Codex (gpt-6.1-terra/medium) · Verify command passes · revert the two files
+- [ ] Write the failing test, then fix the parser · Codex CLI (gpt-6.2-sol/medium) · Verify command passes · revert the two files
 
 ## Waves
 - Wave 1 sequential: slice 1. Quick mode has no parallel wave.
@@ -86,7 +86,7 @@ Rules: plan only · reproduce first · no commit without the user
 | Other callers rely on the UTC behavior | The reviewer searches for other callers of `formatDate` in the diff review |
 
 ## First action
-- Slice 1, owner Codex (gpt-6.1-terra/medium), after the user asks for execution.
+- Slice 1, owner Codex CLI (gpt-6.2-sol/medium), after the user asks for execution.
 
 ## Model results
 | Slice | Model | Effort | Result | Evidence |
@@ -115,7 +115,7 @@ Rules: plan only · no commit or push without the user · AGENT_FINISHED is not 
 
 ## Loop
 1. Build the tracer: one tag saved and shown · Claude (opus/high)
-2. Build the filter API and the filter UI in parallel · Codex (gpt-6.1-terra/medium), Cursor (auto)
+2. Build the filter API and the filter UI in parallel · Codex CLI (gpt-6.2-sol/medium), Grok Build (Auto)
 3. Integrate and run the end-to-end test · Claude (sonnet/medium)
 4. Smoke-test and approve the merge · user
 
@@ -130,7 +130,7 @@ Rules: plan only · no commit or push without the user · AGENT_FINISHED is not 
 - Fact: the React UI is in `web/`. Tests run with `npm test`.
 - Assumption: tags belong to one user.
 - Whether CI runs `npm run e2e`: unknown
-- Host capabilities: model lists not checked in this example. A real plan lists every provider, its status, and its model ids. Only Grok Build stays `auto`.
+- Host capabilities: model lists not checked in this example. A real plan lists every provider, its status, and its model ids.
 - Omitted models: none reported. A real plan lists each provider's omitted count, what it searched, and what it found.
 - Codex limit: unknown. Not checked in this example. A real plan writes the observed limit and its reset time.
 
@@ -169,22 +169,22 @@ Rules: plan only · no commit or push without the user · AGENT_FINISHED is not 
 ## Model assignment
 | Slice | Goal | Agent | Model | Effort | Reviewer | Fallback |
 |---|---|---|---|---|---|---|
-| 1 | One tag saved and shown | Claude | opus | high | Claude (opus/high, fresh session) | Codex (gpt-6.2-sol/medium) |
-| 2 | Filter notes by tag in the API | Codex | gpt-6.1-terra | medium | Claude (sonnet/medium) | Claude (opus/high) |
-| 3 | Filter notes by tag in the UI | Cursor | auto | auto | Claude (sonnet/medium) | Codex (gpt-6.1-terra/medium) |
-| 4 | Integrate and test end to end | Claude | sonnet | medium | Claude (opus/high, fresh session) | Claude (sonnet/medium, fresh session) |
+| 1 | One tag saved and shown | Claude | opus | high | Codex CLI (gpt-6.3-astra/high) | Antigravity (gemini-4-neon/high) |
+| 2 | Filter notes by tag in the API | Codex | gpt-6.2-sol | medium | Claude (opus/medium) | Claude (opus/high) |
+| 3 | Filter notes by tag in the UI | Cursor | auto | auto | Claude (opus/medium) | Codex CLI (gpt-6.2-sol/medium) |
+| 4 | Integrate and test end to end | Claude | sonnet | medium | Antigravity (gemini-4-neon/medium) | Claude (sonnet/medium, fresh session) |
 
-- Slice 1: the schema and the API contract cross three layers. That is Claude contract work. A cross-layer tracer gets a fresh Claude session as reviewer, not Codex.
-- Slice 2: a clear spec in one folder. Codex volume work. Sonnet reviews; a separate opus session takes over if the escalation step fails.
+- Slice 1: the schema and the API contract cross three layers. That is Claude contract work. Codex Astra 6.3, first in the strong review chain, reviews it.
+- Slice 2: a clear spec in one folder. Codex volume work. Opus reviews and takes over if the escalation step fails.
 - Slice 3: UI iteration. Grok Build. Codex takes over if needed, so Claude reviews.
-- Slice 4: the integrator built neither slice 2 nor slice 3. Wiring and one test need only sonnet. Only Claude built neither slice, so the fallback is a new Claude session at the same rung, and the reviewer is another fresh session. The one-rung escalation stays out of `Fallback:`. Codex is not the fallback because it built slice 2.
+- Slice 4: the integrator built neither slice 2 nor slice 3. Wiring and one test need only sonnet. Only Claude built neither slice, so the fallback is a new Claude session at the same rung (the integration exception in `routing.md`), and the reviewer comes from another provider. The one-rung escalation stays out of `Fallback:`. Codex is not the fallback because it built slice 2.
 
 ## Slices
 ### Slice 1: tracer, one tag saved and shown
 - Goal: a tag typed on a note is saved and shows on that note after reload
 - Model: Claude (opus/high)
-- Review: Claude (opus/high, fresh session)
-- Fallback: Codex (gpt-6.2-sol/medium)
+- Review: Codex CLI (gpt-6.3-astra/high)
+- Fallback: Antigravity (gemini-4-neon/high)
 - Wave: 1 sequential
 - Depends on: none
 - Files: db/migrations/003_tags.sql, server/tags.js, server/tags.test.js, server/routes.js, web/TagInput.jsx
@@ -196,8 +196,8 @@ Rules: plan only · no commit or push without the user · AGENT_FINISHED is not 
 
 ### Slice 2: filter API
 - Goal: GET /notes?tag=food returns only the notes tagged "food"
-- Model: Codex (gpt-6.1-terra/medium)
-- Review: Claude (sonnet/medium)
+- Model: Codex CLI (gpt-6.2-sol/medium)
+- Review: Claude (opus/medium)
 - Fallback: Claude (opus/high)
 - Wave: 2 parallel
 - Depends on: slice 1
@@ -210,9 +210,9 @@ Rules: plan only · no commit or push without the user · AGENT_FINISHED is not 
 
 ### Slice 3: filter UI
 - Goal: a click on a tag chip shows only the notes with that tag
-- Model: Cursor (auto)
-- Review: Claude (sonnet/medium)
-- Fallback: Codex (gpt-6.1-terra/medium)
+- Model: Grok Build (Auto)
+- Review: Claude (opus/medium)
+- Fallback: Codex CLI (gpt-6.2-sol/medium)
 - Wave: 2 parallel
 - Depends on: slice 1
 - Files: web/TagFilter.jsx, web/TagFilter.test.jsx
@@ -225,7 +225,7 @@ Rules: plan only · no commit or push without the user · AGENT_FINISHED is not 
 ### Slice 4: integration
 - Goal: on the notes page, a user filters by tag against the real API
 - Model: Claude (sonnet/medium)
-- Review: Claude (opus/high, fresh session)
+- Review: Antigravity (gemini-4-neon/medium)
 - Fallback: Claude (sonnet/medium, fresh session)
 - Wave: 3 integration
 - Depends on: slice 2, slice 3
@@ -299,7 +299,7 @@ Rules: demo before polish · mock only the receipt reader, and say so in the dem
 
 ## Loop
 1. Build the tracer: typed items split into totals · Claude (opus/medium)
-2. Build the receipt reader and the share screen in parallel · Codex (gpt-6.1-terra/medium), Cursor (auto)
+2. Build the receipt reader and the share screen in parallel · Codex CLI (gpt-6.2-sol/medium), Grok Build (Auto)
 3. Integrate and write the demo script · Claude (sonnet/medium)
 4. Rehearse the demo · user
 
@@ -350,9 +350,9 @@ Rules: demo before polish · mock only the receipt reader, and say so in the dem
 ## Model assignment
 | Slice | Goal | Agent | Model | Effort | Reviewer | Fallback |
 |---|---|---|---|---|---|---|
-| 1 | Typed items split into totals | Claude | opus | medium | Claude (opus/high, fresh session) | Codex (gpt-6.2-sol/medium) |
-| 2 | Sample receipt fills the items | Codex | gpt-6.1-terra | medium | Claude (sonnet/medium) | Claude (opus/high) |
-| 3 | Share screen shows the totals | Cursor | auto | auto | Claude (sonnet/medium) | Codex (gpt-6.1-terra/medium) |
+| 1 | Typed items split into totals | Claude | opus | medium | Codex CLI (gpt-6.3-astra/high) | Antigravity (gemini-4-neon/high) |
+| 2 | Sample receipt fills the items | Codex | gpt-6.2-sol | medium | Claude (opus/medium) | Claude (opus/high) |
+| 3 | Share screen shows the totals | Cursor | auto | auto | Claude (opus/medium) | Codex CLI (gpt-6.2-sol/medium) |
 | 4 | Integrated demo and script | Claude | sonnet | medium | user | Claude (sonnet/medium, fresh session) |
 
 - Slice 1: sets the shared shape for all later slices. Medium effort is enough for a small app. A cross-layer tracer gets a fresh Claude session as reviewer.
@@ -364,8 +364,8 @@ Rules: demo before polish · mock only the receipt reader, and say so in the dem
 ### Slice 1: tracer, typed items to totals
 - Goal: typed items and names show per-person totals on the page
 - Model: Claude (opus/medium)
-- Review: Claude (opus/high, fresh session)
-- Fallback: Codex (gpt-6.2-sol/medium)
+- Review: Codex CLI (gpt-6.3-astra/high)
+- Fallback: Antigravity (gemini-4-neon/high)
 - Wave: 1 sequential
 - Depends on: none
 - Files: app/server.js, app/split.js, app/split.test.js, app/public/index.html
@@ -376,8 +376,8 @@ Rules: demo before polish · mock only the receipt reader, and say so in the dem
 
 ### Slice 2: receipt reader (fixture)
 - Goal: an upload of the sample receipt fills the item list
-- Model: Codex (gpt-6.1-terra/medium)
-- Review: Claude (sonnet/medium)
+- Model: Codex CLI (gpt-6.2-sol/medium)
+- Review: Claude (opus/medium)
 - Fallback: Claude (opus/high)
 - Wave: 2 parallel
 - Depends on: slice 1
@@ -390,9 +390,9 @@ Rules: demo before polish · mock only the receipt reader, and say so in the dem
 
 ### Slice 3: share screen
 - Goal: the totals show as one large card per person
-- Model: Cursor (auto)
-- Review: Claude (sonnet/medium)
-- Fallback: Codex (gpt-6.1-terra/medium)
+- Model: Grok Build (Auto)
+- Review: Claude (opus/medium)
+- Fallback: Codex CLI (gpt-6.2-sol/medium)
 - Wave: 2 parallel
 - Depends on: slice 1
 - Files: app/public/share.js, app/public/share.css, app/public/share.test.js

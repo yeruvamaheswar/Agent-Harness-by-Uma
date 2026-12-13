@@ -1,0 +1,439 @@
+{
+  "release": "1.7.1",
+  "last_verified": "2026-12-13",
+  "stale_after_days": 21,
+  "sources": [
+    "T3 orchestrator_capabilities, 2026-12-13 (providers, model ids, efforts)",
+    "CLI probes, 2026-12-13: claude 2.1.346, codex-cli 0.162.1 (probe answered ok; refused gpt-6.2-sol and gpt-6.3-astra on the ChatGPT plan), upgraded to codex-cli 0.177.4 (gpt-6.2-sol and gpt-6.3-astra answered ok), agy 1.5.30 (/usage: Gemini 100% weekly and 5-hour), cursor-agent 2026.11.19 (lists models), grok 1.0.104 (installed; no T3 provider)",
+    "https://artificialanalysis.ai/leaderboards/models (AA Intelligence Index v5.0.2), read 2026-12-13",
+    "https://artificialanalysis.ai/models/gpt-6-3-astra and /models/grok-4-7, read 2026-12-13",
+    "https://arena.ai/leaderboard/webdev, dated 2026-12-10, read 2026-12-13",
+    "User ranking, 2026-12-13: mid Opus 5.5 > Gemini Neon > GPT-6.2 Sol > Grok Build; high Astra 6.3 > Fable 5.2; no Hydrogen; heavy work is Claude, which delegates",
+    "T3 orchestrator_capabilities 2026-12-13: Grok Build lists gpt-6.3-astra and gpt-6.2-sol (option `reasoning`, low to max) and gemini-4-neon (low to xhigh); no Claude models",
+    "User decision 2026-12-13: lift D6; Grok Build does strong work; pstack routes Grok Build models",
+    "User decision 2026-12-13: a model with its own subscription (Claude, Codex, Gemini via Antigravity) runs there first; the same model on Grok Build comes after"
+  ],
+  "providers": {
+    "Claude": {
+      "pool": "Claude $100",
+      "status": "routable",
+      "driverKind": "claudeAgent",
+      "cli": "claude",
+      "route": "t3",
+      "models": {
+        "haiku": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "sonnet": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "opus": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "fable": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ]
+      }
+    },
+    "Codex": {
+      "pool": "ChatGPT $20",
+      "status": "routable",
+      "driverKind": "codex",
+      "cli": "codex",
+      "route": "cli-handoff",
+      "note": "Only through `codex exec` (1.7.0), codex-cli 0.177.4 or later (0.162.1 refuses 6.2-sol and 6.3-astra). Probe first. T3 Codex children are not started.",
+      "models": {
+        "gpt-6.2-sol": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "gpt-6.3-astra": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "gpt-6.1-sol": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ]
+      }
+    },
+    "Grok Build": {
+      "pool": "Grok Build $30",
+      "status": "routable",
+      "driverKind": "cursor",
+      "cli": "cursor-agent",
+      "route": "t3",
+      "note": "D6 lifted 2026-12-13: Grok Build may run named models. Every Grok Build slot listed under `pstack` takes its model from the pstack rule (~/.cursor/rules/pstack-models.mdc); `routing.ts pstack --write` syncs it, `check` flags drift. Only models T3 lists for Grok Build qualify; `auto` means Grok Build (Auto).",
+      "models": {
+        "auto": [],
+        "gpt-6.3-astra": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "gpt-6.2-sol": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "gemini-4-neon": [
+          "low",
+          "medium",
+          "high",
+          "xhigh"
+        ]
+      }
+    },
+    "Antigravity": {
+      "pool": "Google AI Pro $20",
+      "status": "routable",
+      "driverKind": "antigravity",
+      "cli": "agy",
+      "route": "t3",
+      "note": "The claude-* models here are the Claude family on the Google pool: never a second-family reviewer for a Claude builder. Hydrogen is not routed (user choice 2026-12-13).",
+      "models": {
+        "gemini-4-neon": [
+          "low",
+          "medium",
+          "high",
+          "xhigh"
+        ],
+        "gemini-4-carbon": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "claude-opus-5-5": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "claude-sonnet-5-5": [
+          "low",
+          "medium",
+          "high"
+        ]
+      }
+    },
+    "Grok": {
+      "pool": "Grok Build $30 (optional)",
+      "status": "disabled",
+      "driverKind": "grok",
+      "cli": "grok",
+      "note": "No T3 provider is listed (2026-12-13). Review only when enabled; never Model or Fallback.",
+      "models": {}
+    }
+  },
+  "rows": [
+    {
+      "id": "search",
+      "task": "Search, read logs, summarize, mechanical edit (up to 3 files)",
+      "size": "cheap",
+      "primary": "Grok Build (Auto)",
+      "fallback": "Claude (haiku/medium)",
+      "wave": [
+        "Grok Build (Auto)",
+        "Claude (haiku/medium)",
+        "Antigravity (gemini-4-neon/low)"
+      ],
+      "escalate": "Check fails once, or work grows past 3 files: Fallback",
+      "basis": "Cheap work stays off Claude and off Hydrogen (user 2026-12-13)",
+      "locked_by": "user ranking 2026-12-13"
+    },
+    {
+      "id": "housekeeping",
+      "task": "Scheduled housekeeping",
+      "size": "cheap",
+      "primary": "Grok Build (Auto)",
+      "fallback": "Claude (haiku/medium)",
+      "wave": [
+        "Grok Build (Auto)",
+        "Claude (haiku/medium)"
+      ],
+      "escalate": "never: skip the run",
+      "basis": "Keeps the Claude pool for heavy work",
+      "locked_by": "user ranking 2026-12-13"
+    },
+    {
+      "id": "docs",
+      "task": "Docs and multi-file prose from a clear outline",
+      "size": "mid",
+      "primary": "Antigravity (gemini-4-neon/low)",
+      "fallback": "Codex CLI (gpt-6.2-sol/low)",
+      "wave": [
+        "Antigravity (gemini-4-neon/low)",
+        "Codex CLI (gpt-6.2-sol/low)",
+        "Claude (opus/low)"
+      ],
+      "escalate": "Review finds a wrong fact: gemini-4-neon/medium, then Fallback",
+      "basis": "User mid ranking: Neon 2nd; AA: Neon low 44",
+      "locked_by": "user ranking 2026-12-13"
+    },
+    {
+      "id": "scoped-code",
+      "task": "Scoped coding and tests from a clear spec",
+      "size": "mid",
+      "primary": "Antigravity (gemini-4-neon/low)",
+      "fallback": "Claude (opus/medium)",
+      "wave": [
+        "Antigravity (gemini-4-neon/low)",
+        "Claude (opus/medium)",
+        "Codex CLI (gpt-6.2-sol/medium)",
+        "Grok Build (Auto)"
+      ],
+      "escalate": "One failed check after one fix: the same model one effort up, then Fallback",
+      "basis": "User mid ranking: Opus, Neon, Sol 6.2, Grok Build; Claude delegates, so Neon builds and Opus is the fallback",
+      "locked_by": "user ranking 2026-12-13"
+    },
+    {
+      "id": "refactor",
+      "task": "Refactors, hands-on multi-file edits, bounded merge conflicts",
+      "size": "mid",
+      "primary": "Codex CLI (gpt-6.2-sol/medium)",
+      "fallback": "Antigravity (gemini-4-neon/medium)",
+      "wave": [
+        "Codex CLI (gpt-6.2-sol/medium)",
+        "Claude (opus/medium)",
+        "Grok Build (Auto)"
+      ],
+      "escalate": "Rerun with the failing output one effort up, then Fallback",
+      "basis": "User mid ranking: Sol 6.2 3rd; AA: 6.2 Sol max 57",
+      "locked_by": "user ranking 2026-12-13"
+    },
+    {
+      "id": "ui",
+      "task": "Visual and UI work (Impeccable skill and a browser check)",
+      "size": "mid",
+      "primary": "Antigravity (gemini-4-neon/medium)",
+      "fallback": "Claude (opus/medium)",
+      "wave": [
+        "Antigravity (gemini-4-neon/medium)",
+        "Claude (opus/medium)",
+        "Grok Build (Auto)"
+      ],
+      "escalate": "Layout check fails twice: Fallback",
+      "basis": "WebDev Arena 2026-12-10: Opus 1817, Neon 1761; user mid ranking",
+      "locked_by": "user ranking 2026-12-13"
+    },
+    {
+      "id": "architecture",
+      "task": "Architecture, hard bugs, cross-module contracts",
+      "size": "strong",
+      "primary": "Claude (fable/medium)",
+      "fallback": "Codex CLI (gpt-6.3-astra/medium)",
+      "wave": [
+        "Claude (fable/medium)",
+        "Codex CLI (gpt-6.3-astra/medium)",
+        "Grok Build (gpt-6.3-astra/high)"
+      ],
+      "escalate": "Two failed checks or no root cause in 30 minutes: fable/high, then Fallback",
+      "basis": "Heavy work is Claude (user 2026-12-13); high ranking: Astra 6.3, Fable 5.2; AA: Fable max 65, Astra max 64; native first: Codex Astra, then Astra on Grok Build",
+      "locked_by": "user ranking 2026-12-13"
+    },
+    {
+      "id": "risk",
+      "task": "Auth, secrets, data deletion, installers, public release, money",
+      "size": "strong",
+      "primary": "Claude (fable/high)",
+      "fallback": "Codex CLI (gpt-6.3-astra/high)",
+      "wave": [
+        "Claude (fable/high)",
+        "Codex CLI (gpt-6.3-astra/high)",
+        "Grok Build (gpt-6.3-astra/high)"
+      ],
+      "escalate": "A high finding: a second reviewer from a third provider",
+      "basis": "Heavy work is Claude; one builder at a time; native first: Codex Astra, then Astra on Grok Build",
+      "locked_by": "user ranking 2026-12-13"
+    },
+    {
+      "id": "lead",
+      "task": "Lead of a long or many-child run",
+      "size": "strong",
+      "primary": "Claude (opus/medium)",
+      "fallback": "none",
+      "wave": [],
+      "escalate": "Only with a written reason: fable/medium",
+      "basis": "Claude leads and delegates (user 2026-12-13)",
+      "locked_by": "user ranking 2026-12-13"
+    }
+  ],
+  "review": {
+    "rule": "The reviewer is the first entry of the chain for the slice size whose provider differs from the builder's and whose model family differs where both are known. A Grok Build entry that names a model with its own subscription comes after that subscription's entry for the same model (native first).",
+    "chains": {
+      "cheap": [
+        "CI"
+      ],
+      "mid": [
+        "Claude (opus/medium)",
+        "Antigravity (gemini-4-neon/medium)",
+        "Codex CLI (gpt-6.2-sol/medium)",
+        "Grok Build (Auto)"
+      ],
+      "strong": [
+        "Codex CLI (gpt-6.3-astra/high)",
+        "Grok Build (gpt-6.3-astra/high)",
+        "Claude (fable/high)",
+        "Antigravity (gemini-4-neon/high)"
+      ]
+    },
+    "locked_by": "user ranking 2026-12-13"
+  },
+  "replacement_pool": [
+    "Grok Build (Auto)",
+    "Antigravity (gemini-4-neon/medium)",
+    "Codex CLI (gpt-6.2-sol/high)",
+    "Claude (opus/high)",
+    "Claude (sonnet/high)"
+  ],
+  "pending_models": [
+    {
+      "provider": "Grok Build",
+      "model": "grok-4.7",
+      "seen": "2026-12-13",
+      "aa": "low 31, high 35, xhigh 35; 500k context",
+      "where": "inside Grok Build (Auto)",
+      "proposed_tier": "mid",
+      "status": "informational: not tiered; route it by naming it in the pstack rule only after it gets a tier"
+    }
+  ],
+  "pstack": {
+    "rule": "~/.cursor/rules/pstack-models.mdc",
+    "rule_note": "Set by the setup-pstack skill in Grok Build. Re-run `routing.ts pstack --write` after every setup-pstack run; `routing.ts check` fails on drift.",
+    "slots": [
+      {
+        "at": "rows.search.primary",
+        "role": "swarm workers"
+      },
+      {
+        "at": "rows.search.wave.0",
+        "role": "swarm workers"
+      },
+      {
+        "at": "rows.housekeeping.primary",
+        "role": "swarm workers"
+      },
+      {
+        "at": "rows.housekeeping.wave.0",
+        "role": "swarm workers"
+      },
+      {
+        "at": "rows.scoped-code.wave.3",
+        "role": "feature, refactoring"
+      },
+      {
+        "at": "rows.refactor.wave.2",
+        "role": "feature, refactoring"
+      },
+      {
+        "at": "rows.ui.wave.2",
+        "role": "feature, refactoring"
+      },
+      {
+        "at": "review.chains.mid.3",
+        "role": "judgment and prose"
+      },
+      {
+        "at": "rows.architecture.wave.2",
+        "role": "arena runners"
+      },
+      {
+        "at": "rows.risk.wave.2",
+        "role": "interrogate reviewers"
+      },
+      {
+        "at": "review.chains.strong.1",
+        "role": "arena cross-judge pool"
+      }
+    ]
+  },
+  "budget": {
+    "prefer_under": 50,
+    "steps": [
+      {
+        "at": 70,
+        "down": 1
+      },
+      {
+        "at": 90,
+        "down": 2
+      }
+    ],
+    "note": "X1 (user 2026-12-13): pass a usage snapshot to `routing.ts assign --usage FILE`. Cheap and mid slices prefer pools under prefer_under %; a pool at a step runs that many effort steps lower; a pool at 100% is down. Strong slices keep their effort."
+  },
+  "balance": {
+    "locked_by": "user 2026-12-13",
+    "pools": {
+      "Claude": {
+        "target": 45,
+        "under": {
+          "week_below": 40,
+          "from_day": 5
+        },
+        "over": {
+          "week_at": 90
+        }
+      },
+      "Grok Build": {
+        "target": 20,
+        "under": {
+          "share_below": 10
+        },
+        "over": {
+          "week_at": 80
+        }
+      },
+      "Antigravity": {
+        "target": 20,
+        "under": {
+          "share_below": 10,
+          "week_below": 20,
+          "from_day": 5
+        },
+        "over": {
+          "week_at": 80,
+          "five_hour_caps": 2
+        }
+      },
+      "Codex": {
+        "target": 15,
+        "under": {
+          "share_below": 5
+        },
+        "over": {
+          "week_at": 70,
+          "five_hour_caps": 2
+        }
+      }
+    },
+    "note": "Share of planned slices per week by quota size, not price (user confirmed 2026-12-13). OVER limits for the $20 pools sit below X1's 90% step so the report warns before X1 lowers effort."
+  }
+}

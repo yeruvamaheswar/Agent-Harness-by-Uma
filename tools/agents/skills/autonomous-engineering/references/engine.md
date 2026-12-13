@@ -270,10 +270,10 @@ Source: `plans/usage-continuity.md`. Code: `scripts/usage.ts`. The engine never 
 {"thresholds": {"default": {"assess": 70, "prepare": 85, "transfer": 95}, "Codex": {"assess": 60, "prepare": 75, "transfer": 90}, "context": {"assess": 80, "prepare": 90, "transfer": 98}},
  "ranks": {"Claude haiku": 1, "Claude sonnet": 2, "Claude opus": 3, "Claude fable": 3, "Codex": 3, "Antigravity": 1, "Cursor": 2, "Grok": 0,
            "Antigravity gemini-4-neon/medium": 3, "Antigravity gemini-4-carbon": 3, "Antigravity claude-sonnet-5-5": 2},
- "pool": ["Cursor (auto)", "Codex (auto)", "Claude (sonnet/high)", "Claude (opus/high)"]}
+ "pool": ["Grok Build (Auto)", "Antigravity (gemini-4-neon/medium)", "Codex CLI (gpt-6.2-sol/high)", "Claude (opus/high)", "Claude (sonnet/high)"]}
 ```
 - Any key may be left out; the defaults above apply. Threshold lookup: `Agent.kind`, then `Agent`, then `kind`, then `default`. Each needs assess <= prepare <= transfer.
-- `ranks` is capability. A candidate needs a rank at least that of the slice's `Model:`. A slice `Model:` with no rank needs the highest rank. A candidate with no rank is excluded. The ranks are a judgment; change them in the policy file. An Antigravity model is ranked by `Antigravity model-id/effort`, then `Antigravity model-id`, then `Antigravity`. The defaults rank the tiers v3 rows (cheap 1, mid 2, strong 3): gemini-4-neon low 2, medium to xhigh 3; gemini-4-carbon 3; gemini-4-hydrogen low 1, medium 2, high and xhigh 3; claude-opus-5-5 3; claude-sonnet-5-5 2. Any other Antigravity model, or one with no effort where the rank depends on it, gets `Antigravity`, 1, the lowest build rank. Antigravity is not in the default pool.
+- `ranks` is capability. A candidate needs a rank at least that of the slice's `Model:`. A slice `Model:` with no rank needs the highest rank. A candidate with no rank is excluded. The ranks are a judgment; change them in the policy file. An Antigravity model is ranked by `Antigravity model-id/effort`, then `Antigravity model-id`, then `Antigravity`. The defaults rank the tiers v3 rows (cheap 1, mid 2, strong 3): gemini-4-neon low 2, medium to xhigh 3; gemini-4-carbon 3; gemini-4-hydrogen low 1, medium 2, high and xhigh 3; claude-opus-5-5 3; claude-sonnet-5-5 2. Any other Antigravity model, or one with no effort where the rank depends on it, gets `Antigravity`, 1, the lowest build rank. The default pool comes from `replacement_pool` in `multi-agent-planning/references/routing-table.json`.
 - Grok never builds: it is excluded as a candidate, and `prepare` refuses it. The planner uses Grok for review only.
 
 ### Candidates
@@ -360,7 +360,7 @@ Code: `scripts/options.ts`. `ae interrupt` and `ae recover` return the options f
 |---|---|---|---|
 | 1 | Wait for T3 auto-resume | quota, when an observed reset is 60 minutes or less away and before the charter deadline. Send nothing to the limited thread | same attempt |
 | 2 | Resume the same thread | rate, api, auth, process, tool, unknown. Only after `task_status` is terminal (never `working`). Resend, then `ae attach` the new task as an alias | same attempt |
-| 3 | The same agent's CLI in the same workspace | api or auth, after option 2 fails. `ae prepare --to` the current label plus `, fresh session`, such as `Codex (gpt-6.1-sol/low, fresh session)`; then `ae transfer --mode cli`, and attach `cli:<pid>@<host>` | handoff `cli` |
+| 3 | The same agent's CLI in the same workspace | api or auth, after option 2 fails. `ae prepare --to` the current label plus `, fresh session`, such as `Codex (gpt-6.2-sol/low, fresh session)`; then `ae transfer --mode cli`, and attach `cli:<pid>@<host>` | handoff `cli` |
 | 4 | Same thread, other provider | quota or rate, when a T3 thread is bound (probe P3 passed). `ae transfer --mode resume-cross`; send the full packet | handoff `resume-cross` |
 | 5 | New child in the same workspace | any class but refusal: a fresh session of the same agent first for context, process, and tool; then the Fallback; then the pool, cheapest capable first. `ae transfer --mode new` | handoff `new` |
 | none | Refusal | a provider change needs an approved RED decision `provider-change` for the slice, approved after the refusal | BLOCKED |

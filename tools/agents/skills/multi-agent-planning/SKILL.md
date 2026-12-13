@@ -22,7 +22,7 @@ Goal: a plan page where each slice has one owner, one reviewer, one check, and o
 - `grill-me` comes first when an essential requirement or a material design decision is open. Do not ask what the repo answers.
 - `html-explainer` owns the page format and the build. Write `plans/<slug>.md`. Build it with `~/.agents/bin/md-view.sh`. Confirm that `--check` prints `fresh`.
 - This skill owns the slices and the routing. Add `planner: multi-agent-planning` and `mode:` to the front matter.
-- `drift-check` runs by default during execution: after each `VERIFIED` or `ACCEPTED` slice, after each finished wave, and before a handoff or report. Load it; do not ask the user.
+- `drift-check` runs once during execution: before the final report or a handoff. Load it; do not ask the user.
 - `verify` does independent product acceptance. `continue-work` resumes work in a new session. The user invokes both. Do not invoke them yourself. Tell the user when to use them.
 - Until the user asks for execution, this skill overrides the core rule that runs each slice of a written plan. After that ask, the coordinator applies that rule.
 - No recursion. Do not invoke this skill from inside a plan it made.
@@ -71,8 +71,10 @@ Understand → Design → Slice → Implement → Test → Review → Integrate 
 - Discover again at every plan start. List every provider, its status, and its model ids in Existing state. `references/routing.md` gives the method per host.
 - Search for omitted models. When discovery reports any omitted models for a provider (T3 Code: `omittedModels` above 0), search for them before you route: call discovery again with `search`. Record one `- Omitted models:` line per provider in Existing state: the count, what you searched, and what you found. When discovery reports none, write `- Omitted models: none reported`. A found model with no row in `model-tiers.md` is `tier unknown`.
 - Write a Codex limit line before any Codex row. When any row of `## Model assignment` names Codex, Existing state holds `- Codex limit: <observed limit and reset time>` above that table. When the host shows no Codex limit, write `- Codex limit: unknown`. Never invent a number.
-- Route from `references/model-tiers.md`. Size each slice, then pick the cheapest listed model and effort at or above that size, from any routable provider. For Claude, start from "Claude starting points" in that file; the size is the floor. A model with no row there is `tier unknown`.
-- Never invent model IDs, quotas, usage, costs, or tiers. Only Grok Build stays `Cursor (auto)`. Codex names `Codex (model-id/effort)`. Exception: pstack panels in Grok Build use the named models in `~/.cursor/rules/pstack-models.mdc`. Record discovery results in Existing state, not in `Model:`.
+- Run `node --experimental-strip-types scripts/routing.ts check` (in this skill's folder) at plan start. When it prints `STALE`, or discovery lists a model that is not in "Known models", run the `refresh-models` skill before you route. Record the check result in Existing state.
+- Route from the routing table in `references/model-tiers.md` (source: `references/routing-table.json`). Give each slice a task row; the row's primary is the start and the size is the floor. No provider is a default. A model with no row in "Tiers" is `tier unknown`.
+- Spread each wave across providers: run `routing.ts assign` with the wave's slices and the providers that are down (failed probe, or quota at `prepare` or worse). It returns the least-loaded available provider from each row's wave and a reviewer from another provider. Add `--usage SNAPSHOT.json` when you have pool usage, so busy pools run lower effort and idle pools go first. Use its output for `Model:` and `Review:`; deviate only with a written reason.
+- Never invent model IDs, quotas, usage, costs, or tiers. Grok Build models come from the pstack rule through `routing.ts` (D6 lifted 2026-12-13); write the ref `assign` gives. Codex names `Codex CLI (gpt-6.2-sol/effort)`. Record discovery results in Existing state, not in `Model:`.
 - A subscription price is not API credit. Do not assume unlimited concurrency. Use no separately billed API without the user's authorization.
 
 ## Execution (only when authorized)
@@ -80,10 +82,10 @@ Understand → Design → Slice → Implement → Test → Review → Integrate 
 2. For a feature, confirm that `## Requirements`, `## Decisions`, and `## Evals` exist. Start no worker before they do.
 3. List the approvals under "Waiting on you" that neither the plan nor the ledger (`ae decisions --active`) already records, and ask for them in one batch. Do not re-ask a recorded approval.
 4. Run `git status` and `git worktree list`. Stop when unrelated user work is at risk.
-5. Delegate the tracer to its `Model:` worker. The coordinator does not build it.
-6. The `Review:` agent, in another session, reads the diff and runs `Verify:`. Set `REVIEWED` from that review.
-7. Set `VERIFIED` only from `Verify:` output that the reviewer, the coordinator, or CI observed. The worker's report is not evidence. Update the slice's row in `## Model results` with the model and effort that ran, the outcome, and the `Evidence:` pointer. Then run `drift-check` and write its result line in `## Execution state`.
-8. Start a slice only when all its `Depends on:` slices are `VERIFIED`, or `ACCEPTED` after a person's sign-off on a manual check. Track each worker in the Worker tracking table. When a wave finishes, run `drift-check` with a second reader from another model family.
+5. Delegate the tracer to its `Model:` worker. The coordinator does not build it. Run independent ready slices as parallel children without asking when they own disjoint files and each beats start-up cost; give each the lightest fitting model in `references/model-tiers.md`.
+6. The `Review:` agent, in another session, reads the diff and runs `Verify:`, one review per slice. Set `REVIEWED` from that review.
+7. Set `VERIFIED` only from `Verify:` output that the reviewer, the coordinator, or CI observed. The worker's report is not evidence. Update the slice's row in `## Model results` with the model and effort that ran, the outcome, and the `Evidence:` pointer.
+8. Start a slice only when all its `Depends on:` slices are `VERIFIED`, or `ACCEPTED` after a person's sign-off on a manual check. Track each worker in the Worker tracking table. Run `drift-check` once, before the final report or a handoff.
 9. Integrate under an owner who did not build the combined slices. Run the final checks. Record real evidence.
 
 Worktrees (none during planning):
@@ -101,7 +103,7 @@ Delegation:
 - States, the forward path, the attempt budget, and `BLOCKED.md` are in `references/slice-format.md`.
 - A blocker does not start the fallback. When a worker writes its blocked file, set its slice to `BLOCKED` and ask the user. Exception: a provider error in the host; see "Provider error" in `references/routing.md`.
 - `AGENT_FINISHED` is never `VERIFIED`. `VERIFIED` needs an `Evidence:` pointer to observed output.
-- Each `VERIFIED` or `ACCEPTED` slice and each finished wave gets a `Drift check` line in `## Execution state` (`drift-check` skill).
+- The run gets one `Drift check` line in `## Execution state` before the final report or a handoff (`drift-check` skill).
 - No builder reviews, approves, or merges its own work.
 
 ## Escalation after a failed check

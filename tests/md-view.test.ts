@@ -330,6 +330,8 @@ test("planner lint warns when Grok builds or is the fallback, not when it review
   assert.deepEqual(bad.warns, ["warn: Slice 1: tracer: Grok in Model:", "warn: Slice 1: tracer: Grok in Fallback:"]);
   const ok = build("grok-review.md", plannerPage("standard", sliceBody("Slice 1: tracer", "", { "Review:": "Grok (default)" })));
   assert.deepEqual(ok.warns, []);
+  const gb = build("grok-build.md", plannerPage("standard", sliceBody("Slice 1: tracer", "", { "Model:": "Grok Build (Auto)", "Fallback:": "Grok Build (gemini-4-neon/medium)" })));
+  assert.deepEqual(gb.warns, []);
 });
 
 test("a page without planner gets no planner warning", () => {

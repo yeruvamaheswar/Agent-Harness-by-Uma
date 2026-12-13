@@ -22,9 +22,9 @@ One `### Slice N: name` heading per slice. One field per line, in this order.
 ```markdown
 ### Slice 2: tag API
 - Goal: POST /tags saves a tag and returns it
-- Model: Codex (gpt-6.1-terra/medium)
-- Review: Claude (sonnet/medium)
-- Fallback: Claude (opus/high)
+- Model: Antigravity (gemini-4-neon/low)
+- Review: Codex CLI (gpt-6.2-sol/medium)
+- Fallback: Claude (sonnet/medium)
 - Wave: 2 parallel
 - Depends on: slice 1
 - Files: server/tags.js, server/tags.test.js
@@ -33,15 +33,15 @@ One `### Slice N: name` heading per slice. One field per line, in this order.
 - Verify: `npm test -- server/tags.test.js`
 - State: PLANNED
 - Evidence: none
-- [ ] Write the route and its test · Codex (gpt-6.1-terra/medium) · Verify command passes · revert the two files
+- [ ] Write the route and its test · Antigravity (gemini-4-neon/low) · Verify command passes · revert the two files
 ```
 
 | Field | Required | Value |
 |---|---|---|
 | `Goal:` | yes | One observable result: user-visible or API-visible |
 | `Covers:` | contracts only | The `REQ-n` the slice delivers |
-| `Model:` | yes | The builder: `Claude (tier/effort)`, `Codex (model-id/effort)`, `Antigravity (model-id/effort)`, or `Cursor (auto)` |
-| `Review:` | yes | The independent reviewer. Never the builder's session. `CI` is allowed for a mechanical slice. Grok is allowed only here, as an optional critic |
+| `Model:` | yes | The builder: `Claude (tier/effort)`, `Codex CLI (gpt-6.2-sol/effort)`, `Antigravity (model-id/effort)`, or `Grok Build (Auto)` |
+| `Review:` | yes | The independent reviewer, from another provider than the builder for a mid or strong slice. `CI` is allowed for a mechanical slice. Grok is allowed only here, as an optional critic |
 | `Fallback:` | yes | The new owner after the escalation step fails. Not a higher-effort rerun of the builder. A different agent or session from `Review:` |
 | `Wave:` | yes | `N sequential`, `N parallel`, or `N integration` |
 | `Depends on:` | yes | `none`, or the slices that must be `VERIFIED` (or `ACCEPTED`) first: `slice 1`, `slice 1, slice 2`, or `slices 1 and 2` |
@@ -58,14 +58,14 @@ One `### Slice N: name` heading per slice. One field per line, in this order.
 - Grok never appears in `Model:` or `Fallback:`. The lint warns when it does. In `Review:`, name a stand-in reviewer in Risks.
 
 ### Model values
-- Claude: `Claude (haiku/medium)`, `Claude (sonnet/medium)`, `Claude (opus/high)`, and so on. The rungs are in the `html-explainer` skill.
-- Codex: `Codex (model-id/effort)`, for example `Codex (gpt-6.1-terra/low)`. The effort must be one that discovery advertises for the model. The lint warns on `Codex (auto)` in `Model:`, `Review:`, and `Fallback:`. Old plans that say `Codex (auto)` still parse.
+- Claude: `Claude (haiku/medium)`, `Claude (sonnet/medium)`, `Claude (opus/high)`, and so on. The rungs and their tiers are in `model-tiers.md`.
+- Codex: `Codex CLI (gpt-6.2-sol/effort)`. Codex runs only through `codex exec` (1.7.0). The effort must be one the CLI accepts. The lint warns on `Codex (auto)` in `Model:`, `Review:`, and `Fallback:`. Old plans that name a Codex model without `CLI`, or `Codex (auto)`, still parse.
 - Antigravity: `Antigravity (model-id/effort)`, for example `Antigravity (gemini-4-neon/medium)`. The effort is the T3 option `thought_level`.
-- Grok Build: `Cursor (auto)`. Only Grok Build stays `auto`.
-- Pick each value from `model-tiers.md`. Write discovery results, such as the T3 model id used, in Existing state and in the Worker tracking table.
+- Grok Build: the ref `routing.ts assign` gives from the pstack rule, such as `Grok Build (gpt-6.3-astra/high)` or `Grok Build (Auto)`.
+- Pick each value from the routing table in `model-tiers.md` (source: `routing-table.json`). Write discovery results, such as the T3 model id used, in Existing state and in the Worker tracking table.
 - Grok: `Grok (default)`, in `Review:` only.
 - `unverified` is only for a Claude model that the host did not list. Write the rung plus `unverified`, for example `Claude (opus/high, unverified)`.
-- Add `fresh session` when a reviewer must be a new session of the builder's agent, for example `Claude (opus/high, fresh session)`.
+- Add `fresh session` for a new session of the same agent: a fallback under the integration exception in `routing.md`, for example `Claude (sonnet/medium, fresh session)`. A fresh session of the builder's provider never reviews a mid or strong slice.
 
 ## Lifecycle
 | State | Meaning | Set by |
@@ -89,7 +89,7 @@ One `### Slice N: name` heading per slice. One field per line, in this order.
 - A person's sign-off gives `ACCEPTED`, never `VERIFIED`. `ACCEPTED` satisfies a dependency and may become `INTEGRATED`. Reports list it apart from `VERIFIED`. When its files change after the sign-off, it returns to `AGENT_FINISHED`.
 - `Evidence:` for `VERIFIED` quotes `Verify:` output that the reviewer, the coordinator, or CI observed. The worker's summary is not evidence.
 - `VERIFIED`, `ACCEPTED`, and `INTEGRATED` need an `Evidence:` pointer.
-- After a slice reaches `VERIFIED` or `ACCEPTED`, and after each finished wave, the coordinator runs the `drift-check` skill. It writes `- Drift check <UTC time>: clean` or a finding in `## Execution state`. `md-view.sh` warns when a dated line (2026-12-06 or later) has no later `Drift check` line.
+- Before the final report or a handoff, the coordinator runs the `drift-check` skill once. It writes `- Drift check <UTC time>: clean` or a finding in `## Execution state`. `md-view.sh` warns when a dated line (2026-12-06 or later) has no later `Drift check` line; the final check clears those warnings.
 
 ## Waves
 - A wave is a display label. It does not gate a start. A slice is READY when every slice in its `Depends on:` is `VERIFIED`, `ACCEPTED`, or `INTEGRATED`. The engine can offer a READY `parallel` slice while an earlier wave still runs: when a slot is free, no `sequential` or `integration` slice runs or is in the batch, and its files do not overlap running or batched work.
@@ -142,7 +142,7 @@ Plan: <absolute path to plans/<slug>.md>. Read it first. Your slice: Slice N.
 Scope: <Goal>. Own only: <Files>. Do not touch: <Out of scope>.
 Do only this slice. Do not launch workers. The core rule that runs every slice of a written plan belongs to the coordinator, not to you.
 Verified state: <each dependency: state and evidence>.
-Constraints: no commit, push, merge, deploy, or package install without approval. Follow the repo's AGENTS.md or CLAUDE.md.
+Constraints: no commit, push, merge, deploy, or package install without approval. (The coordinator, not the worker, may commit `VERIFIED` work on a slice branch.) Follow the repo's AGENTS.md or CLAUDE.md.
 Acceptance: <Accept>. Run: <Verify>. Report the command output.
 Model and effort: <Model>. Identity: attempt <n>, launch key <key>; pass --launch-key <key> to ae checkpoint.
 When done: report the changed files, the check output, and anything unverified. Do not mark the slice VERIFIED.

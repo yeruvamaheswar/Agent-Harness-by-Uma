@@ -48,6 +48,8 @@ test('Codex, Cursor, Grok auto/default never override the model (DEC-8)', () => 
   const c = res('Codex (auto)'); assert.equal(c.providerInstanceId, 'codex'); assert.equal(c.model, undefined); assert.equal(c.options, undefined);
   const u = res('Cursor (auto)'); assert.equal(u.providerInstanceId, 'cursor'); assert.equal(u.model, 'default');
   const g = res('Grok (default)'); assert.equal(g.providerInstanceId, 'grok'); assert.equal(g.model, undefined);
+  const gb = res('Grok Build (Auto)'); assert.equal(gb.providerInstanceId, 'cursor'); assert.equal(gb.model, 'default'); assert.equal(gb.label, 'Grok Build (Auto)');
+  const gn = parseModelRef('Grok Build (gemini-4-neon/medium)'); assert.equal(gn.agent, 'Cursor'); assert.equal(gn.modelId, 'gemini-4-neon'); assert.equal(gn.effort, 'medium');
   assert.equal(res('user').dispatch, 'user'); assert.equal(res('CI').dispatch, 'ci');
 });
 
@@ -82,6 +84,7 @@ test('escalation ladder: effort up to high, then next tier at medium, never max'
   assert.equal(lab('Claude (sonnet/medium)', 1), 'Claude (sonnet/high)');
   assert.equal(lab('Claude (sonnet/medium)', 2), 'Claude (opus/medium)');
   assert.equal(lab('Claude (sonnet/medium)', 3), 'Claude (opus/high)');
+  assert.equal(lab('Grok Build (gemini-4-neon/medium)', 1), 'Grok Build (gemini-4-neon/high)');
   assert.equal(lab('Claude (sonnet/medium)', 4), 'Claude (fable/medium)');
   assert.equal(lab('Claude (sonnet/medium)', 5), 'Claude (fable/high)');
   assert.equal(lab('Claude (sonnet/medium)', 6), null);
