@@ -61,7 +61,9 @@ Size each slice and give it a task row from the routing table. The row's primary
 
 When a wave holds two or more slices, spread them: run `routing.ts assign "1:scoped-code,2:scoped-code,3:ui" --down <providers>`. It gives each slice the least-loaded available provider from its row's wave, and a reviewer from another provider. Pass `--down` for a provider whose probe failed or whose quota is at `prepare` or worse. Pass `--usage SNAPSHOT.json` (the engine's usage snapshot shape: `{"agents": {"Claude": {"limits": [{"kind": "quota", "usedPct": 75}]}}}`, read from each CLI's `/usage`) to apply the pool budget (X1): cheap and mid slices prefer pools under 50% used; a pool at 70% runs one effort step lower, at 90% two; a pool at 100% is down. Strong slices keep their effort.
 
-Locks (X2): a row or the review chains with `locked_by` is a user choice. `routing.ts diff` marks each change to it `! LOCKED (...)` and exits 3; `refresh-models` applies such a change only after the user approves that lock by name.
+Locks (X2): a row, the review chains, or the `balance` block with `locked_by` is a user choice. `routing.ts diff` marks each change to it `! LOCKED (...)` and exits 3; `refresh-models` applies such a change only after the user approves that lock by name.
+
+Balance (Idea 4): run `routing.ts balance [--log FILE] [--plan SPEC] [--today ISO]` to compare each pool's share against the `balance` targets in `routing-table.json` (Claude 45%, Grok Build 20%, Antigravity 20%, Codex 15%). Without `--plan`, share comes from table primaries and the output says so. With `--log`, it reads the JSONL usage log (latest `week` line per pool, highest `sub_pool` for Antigravity, and `5h` caps in the last 7 days) and flags `UNDER` (idle pool) or `OVER` (near cap). Missing usage prints `unknown` and is never flagged on usage. It prints a `proposed:` line without editing any file.
 
 | Size | Work |
 |---|---|

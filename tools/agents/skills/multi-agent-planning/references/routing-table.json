@@ -388,5 +388,52 @@
       }
     ],
     "note": "X1 (user 2026-12-13): pass a usage snapshot to `routing.ts assign --usage FILE`. Cheap and mid slices prefer pools under prefer_under %; a pool at a step runs that many effort steps lower; a pool at 100% is down. Strong slices keep their effort."
+  },
+  "balance": {
+    "locked_by": "user 2026-12-13",
+    "pools": {
+      "Claude": {
+        "target": 45,
+        "under": {
+          "week_below": 40,
+          "from_day": 5
+        },
+        "over": {
+          "week_at": 90
+        }
+      },
+      "Grok Build": {
+        "target": 20,
+        "under": {
+          "share_below": 10
+        },
+        "over": {
+          "week_at": 80
+        }
+      },
+      "Antigravity": {
+        "target": 20,
+        "under": {
+          "share_below": 10,
+          "week_below": 20,
+          "from_day": 5
+        },
+        "over": {
+          "week_at": 80,
+          "five_hour_caps": 2
+        }
+      },
+      "Codex": {
+        "target": 15,
+        "under": {
+          "share_below": 5
+        },
+        "over": {
+          "week_at": 70,
+          "five_hour_caps": 2
+        }
+      }
+    },
+    "note": "Share of planned slices per week by quota size, not price (user confirmed 2026-12-13). OVER limits for the $20 pools sit below X1's 90% step so the report warns before X1 lowers effort."
   }
 }
