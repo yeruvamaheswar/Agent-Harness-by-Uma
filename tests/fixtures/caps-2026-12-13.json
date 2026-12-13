@@ -1,21 +1,265 @@
-{"source": "T3 orchestrator_capabilities, 2026-12-13, trimmed to the four subscription providers",
- "providers": [
-  {"providerInstanceId": "codex", "driverKind": "codex", "canRunChildTask": true, "constraints": [], "models": [
-    {"id": "gpt-6.3-astra", "options": [{"id": "reasoningEffort", "values": ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"]}]},
-    {"id": "gpt-6.2-sol", "options": [{"id": "reasoningEffort", "values": ["low", "medium", "high", "xhigh", "max", "ultra"]}]},
-    {"id": "gpt-6.1-sol", "options": [{"id": "reasoningEffort", "values": ["low", "medium", "high", "xhigh", "max", "ultra"]}]}]},
-  {"providerInstanceId": "claudeAgent", "driverKind": "claudeAgent", "canRunChildTask": true, "constraints": [], "models": [
-    {"id": "claude-opus-5-5", "options": [{"id": "effort", "values": ["low", "medium", "high", "xhigh", "max", "ultrathink"]}]},
-    {"id": "claude-sonnet-5-5", "options": [{"id": "effort", "values": ["low", "medium", "high", "xhigh", "max", "ultrathink"]}]},
-    {"id": "claude-haiku-5-5", "options": [{"id": "effort", "values": ["low", "medium", "high", "xhigh", "max", "ultrathink"]}]},
-    {"id": "claude-fable-5-2", "options": [{"id": "effort", "values": ["low", "medium", "high", "xhigh", "max", "ultrathink"]}]}]},
-  {"providerInstanceId": "cursor", "driverKind": "cursor", "canRunChildTask": true, "constraints": [], "models": [
-    {"id": "default", "label": "Auto"},
-    {"id": "gemini-4-neon", "options": [{"id": "reasoning_effort", "values": ["low", "medium", "high", "xhigh"]}]}]},
-  {"providerInstanceId": "antigravity", "driverKind": "antigravity", "canRunChildTask": true, "constraints": [], "models": [
-    {"id": "gemini-4-neon", "options": [{"id": "thought_level", "values": ["low", "medium", "high", "xhigh"]}]},
-    {"id": "gemini-4-carbon", "options": [{"id": "thought_level", "values": ["low", "medium", "high"]}]},
-    {"id": "gemini-4-hydrogen", "options": [{"id": "thought_level", "values": ["low", "medium", "high", "xhigh"]}]},
-    {"id": "claude-opus-5-5", "options": [{"id": "thought_level", "values": ["low", "medium", "high"]}]},
-    {"id": "claude-sonnet-5-5", "options": [{"id": "thought_level", "values": ["low", "medium", "high"]}]}]}
- ]}
+{
+  "source": "T3 orchestrator_capabilities, 2026-12-13, trimmed to the four subscription providers",
+  "providers": [
+    {
+      "providerInstanceId": "codex",
+      "driverKind": "codex",
+      "canRunChildTask": true,
+      "constraints": [],
+      "models": [
+        {
+          "id": "gpt-6.3-astra",
+          "options": [
+            {
+              "id": "reasoningEffort",
+              "values": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max",
+                "ultra",
+                "persistent"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "gpt-6.2-sol",
+          "options": [
+            {
+              "id": "reasoningEffort",
+              "values": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max",
+                "ultra"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "gpt-6.1-sol",
+          "options": [
+            {
+              "id": "reasoningEffort",
+              "values": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max",
+                "ultra"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "providerInstanceId": "claudeAgent",
+      "driverKind": "claudeAgent",
+      "canRunChildTask": true,
+      "constraints": [],
+      "models": [
+        {
+          "id": "claude-opus-5-5",
+          "options": [
+            {
+              "id": "effort",
+              "values": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max",
+                "ultrathink"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "claude-sonnet-5-5",
+          "options": [
+            {
+              "id": "effort",
+              "values": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max",
+                "ultrathink"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "claude-haiku-5-5",
+          "options": [
+            {
+              "id": "effort",
+              "values": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max",
+                "ultrathink"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "claude-fable-5-2",
+          "options": [
+            {
+              "id": "effort",
+              "values": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max",
+                "ultrathink"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "providerInstanceId": "cursor",
+      "driverKind": "cursor",
+      "canRunChildTask": true,
+      "constraints": [],
+      "models": [
+        {
+          "id": "default",
+          "label": "Auto"
+        },
+        {
+          "id": "gemini-4-neon",
+          "options": [
+            {
+              "id": "reasoning_effort",
+              "values": [
+                "low",
+                "medium",
+                "high",
+                "xhigh"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "gpt-6.3-astra",
+          "options": [
+            {
+              "id": "reasoning",
+              "values": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "gpt-6.2-sol",
+          "options": [
+            {
+              "id": "reasoning",
+              "values": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "providerInstanceId": "antigravity",
+      "driverKind": "antigravity",
+      "canRunChildTask": true,
+      "constraints": [],
+      "models": [
+        {
+          "id": "gemini-4-neon",
+          "options": [
+            {
+              "id": "thought_level",
+              "values": [
+                "low",
+                "medium",
+                "high",
+                "xhigh"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "gemini-4-carbon",
+          "options": [
+            {
+              "id": "thought_level",
+              "values": [
+                "low",
+                "medium",
+                "high"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "gemini-4-hydrogen",
+          "options": [
+            {
+              "id": "thought_level",
+              "values": [
+                "low",
+                "medium",
+                "high",
+                "xhigh"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "claude-opus-5-5",
+          "options": [
+            {
+              "id": "thought_level",
+              "values": [
+                "low",
+                "medium",
+                "high"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "claude-sonnet-5-5",
+          "options": [
+            {
+              "id": "thought_level",
+              "values": [
+                "low",
+                "medium",
+                "high"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

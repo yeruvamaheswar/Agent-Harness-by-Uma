@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { assignWave, diffTables, loadTable, primaryShares, providerOf, refErrors, render, reviewerFor, spliceTiers, staleness, validateTable } from '../tools/agents/skills/multi-agent-planning/scripts/routing.ts';
+import { assignWave, diffTables, routedTable, parsePstackRule, pstackPick, pstackSlugToRef, pstackSync, loadTable, primaryShares, providerOf, refErrors, render, reviewerFor, spliceTiers, staleness, validateTable } from '../tools/agents/skills/multi-agent-planning/scripts/routing.ts';
 import type { Size, Table } from '../tools/agents/skills/multi-agent-planning/scripts/routing.ts';
 import { familyOf, isUnavailable, parseModelRef, resolveTarget } from '../tools/agents/skills/autonomous-engineering/scripts/dispatch.ts';
 import { DEFAULT_POLICY } from '../tools/agents/skills/autonomous-engineering/scripts/usage.ts';
@@ -87,7 +87,8 @@ test('cross-provider review: every builder in every mid or strong row gets a rev
   }
   // the Claude family on the Google pool is still Claude: its reviewer is neither Antigravity nor Claude
   const rv = reviewerFor('Antigravity (claude-opus-5-5/high)', 'strong', T)!;
-  assert.equal(prov(rv), 'Codex');
+  assert.equal(prov(rv), 'Grok Build');
+  assert.equal(familyOf(parseModelRef(rv)), 'OpenAI');
 });
 
 test('every named model and effort in the table meets the row size on the approved tiers', () => {
@@ -164,14 +165,62 @@ test('diff shows each proposed row change with its basis, for the refresh approv
 test('heavy work is Claude, which delegates: strong rows are Claude-built and reviewed by another provider; mid rows are not Claude-led', () => {
   for (const r of T.rows.filter(r => r.size === 'strong')) assert.equal(providerOf(parseModelRef(r.primary)), 'Claude', r.id);
   for (const r of T.rows.filter(r => r.size === 'mid')) assert.notEqual(providerOf(parseModelRef(r.primary)), 'Claude', r.id);
-  assert.equal(reviewerFor('Claude (fable/high)', 'strong', T), 'Codex CLI (gpt-6.3-astra/high)');
+  assert.equal(reviewerFor('Claude (fable/high)', 'strong', T), 'Grok Build (gpt-6.3-astra/high)');
 });
 
 test('assign keeps strong work on Claude even when Claude already has wave load; it moves only when Claude is down', () => {
   const a = assignWave([{ id: '1', task: 'scoped-code' }, { id: '2', task: 'scoped-code' }, { id: '3', task: 'architecture' }], T);
   assert.equal(providerOf(parseModelRef(a[2].model!)), 'Claude');
   const b = assignWave([{ id: '3', task: 'architecture' }], T, ['Claude']);
-  assert.equal(providerOf(parseModelRef(b[0].model!)), 'Codex');
+  assert.equal(providerOf(parseModelRef(b[0].model!)), 'Grok Build');
   const c = assignWave([{ id: '4', task: 'risk' }], T, ['Claude']);
   assert.match(c[0].reason, /Fallback/);
+});
+
+const RULE = `---\nalwaysApply: true\n---\n# comment\nfeature, refactoring: auto\nswarm workers: auto\njudgment and prose: inherit-parent\narena runners: claude-fable-5-2-high, gpt-6.3-astra-high, gemini-4-neon-xhigh\narena cross-judge pool: gpt-6.3-astra-high-fast, gemini-4-neon-xhigh\ninterrogate reviewers: gpt-6.3-astra-high, claude-opus-5-5-high-fast\n`;
+
+test('pstack: slugs map to Grok Build refs; Claude slugs, which T3 does not list for Grok Build, are skipped', () => {
+  assert.equal(pstackSlugToRef('gpt-6.3-astra-high-fast'), 'Grok Build (gpt-6.3-astra/high)');
+  assert.equal(pstackSlugToRef('inherit-parent'), 'Grok Build (Auto)');
+  assert.equal(pstackSlugToRef('composer-2.5'), null);
+  const rule = parsePstackRule(RULE);
+  assert.deepEqual(rule['arena runners'], ['claude-fable-5-2-high', 'gpt-6.3-astra-high', 'gemini-4-neon-xhigh']);
+  assert.equal(pstackPick('arena runners', rule, T).ref, 'Grok Build (gpt-6.3-astra/high)');
+  assert.match(pstackPick('hillclimb', rule, T).note!, /not in the rule/);
+  assert.match(pstackPick('x', parsePstackRule('x: claude-opus-5-5-high-fast'), T).note!, /names no model/);
+});
+
+test('pstack: the committed table is in sync with a rule like the user\'s; a pstack change shows as drift and syncs to a valid table', () => {
+  assert.deepEqual(pstackSync(T, RULE).changes, []);
+  const changed = RULE.replace('arena runners: claude-fable-5-2-high, gpt-6.3-astra-high', 'arena runners: gpt-6.2-sol-xhigh').replace('feature, refactoring: auto', 'feature, refactoring: gpt-6.2-sol-medium-fast');
+  const sync = pstackSync(T, changed);
+  assert.ok(sync.changes.some(c => c.startsWith('rows.architecture.fallback (arena runners): Grok Build (gpt-6.3-astra/high) -> Grok Build (gpt-6.2-sol/xhigh)')), sync.changes.join('\n'));
+  assert.ok(sync.changes.some(c => c.startsWith('rows.refactor.wave.2')));
+  assert.deepEqual(validateTable(sync.table), []);
+  assert.equal(T.rows.find(r => r.id === 'architecture')!.fallback, 'Grok Build (gpt-6.3-astra/high)', 'sync does not mutate its input');
+});
+
+test('pstack: a slot must point at a Grok Build entry', () => {
+  const bad: Table = JSON.parse(JSON.stringify(T));
+  bad.pstack!.slots.push({ at: 'rows.lead.primary', role: 'arena runners' }, { at: 'rows.nope.primary', role: 'x' });
+  const errs = validateTable(bad).join('\n');
+  assert.match(errs, /rows.lead.primary: holds Claude/);
+  assert.match(errs, /rows.nope.primary: no such model entry/);
+});
+
+test('D6 lifted: Grok Build does strong work (Astra on the Grok Build pool) and is first in the strong review chain', () => {
+  assert.equal(T.rows.find(r => r.id === 'architecture')!.fallback, 'Grok Build (gpt-6.3-astra/high)');
+  assert.equal(reviewerFor('Claude (fable/high)', 'strong', T), 'Grok Build (gpt-6.3-astra/high)');
+  assert.equal(reviewerFor('Claude (fable/high)', 'strong', T, ['Grok Build']), 'Codex CLI (gpt-6.3-astra/high)');
+});
+
+test('pstack overlay: routing follows the rule at run time; an overlay that breaks a table rule is refused', () => {
+  assert.equal(routedTable(T, null).table, T);
+  assert.equal(routedTable(T, RULE).status, 'in sync');
+  const live = routedTable(T, 'arena runners: gpt-6.2-sol-xhigh\n');
+  assert.equal(live.table.rows.find(r => r.id === 'architecture')!.fallback, 'Grok Build (gpt-6.2-sol/xhigh)');
+  assert.match(live.status, /overrides/);
+  // swarm workers and feature roles on Neon would push Grok Build slots to a Gemini model; still valid, so applied
+  const many = routedTable(T, 'swarm workers: gemini-4-neon-low\n');
+  assert.deepEqual(many.errors, []);
 });

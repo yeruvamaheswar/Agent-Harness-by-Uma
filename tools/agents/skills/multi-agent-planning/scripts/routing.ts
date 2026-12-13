@@ -1,7 +1,8 @@
 // The routing table: one JSON file (references/routing-table.json) is the single source of truth.
 // model-tiers.md shows it as a generated block; the planner, subagent-budget, and the engine read it from here.
-// Usage: node --experimental-strip-types routing.ts check|render [--write]|assign SPEC|diff PROPOSED.json
-import { readFileSync, writeFileSync } from 'node:fs';
+// Usage: node --experimental-strip-types routing.ts check|render [--write]|assign SPEC|diff PROPOSED.json|pstack [--write] [--rule FILE]
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { DRIVER, familyOf, parseModelRef } from '../../autonomous-engineering/scripts/dispatch.ts';
 import type { ModelRef } from '../../autonomous-engineering/scripts/dispatch.ts';
 
@@ -13,6 +14,7 @@ export type Table = {
   providers: Record<string, Provider>; rows: Row[];
   review: { rule: string; chains: Record<Size, string[]> };
   replacement_pool: string[]; pending_models: { provider: string; model: string; status: string; [k: string]: string }[];
+  pstack?: { rule: string; rule_note?: string; slots: { at: string; role: string }[] };
 };
 
 export const TABLE_URL = new URL('../references/routing-table.json', import.meta.url);
@@ -101,10 +103,18 @@ export function validateTable(t: Table): string[] {
   for (const [p, v] of Object.entries(t.providers)) if (v.status === 'routable' && !t.rows.some(r => safeProvider(r.primary) === p || (r.fallback !== 'none' && safeProvider(r.fallback) === p)))
     errs.push(`routable provider ${p} is neither a primary nor a fallback in any row`);
   for (const x of t.replacement_pool) errs.push(...refErrors(x, t).map(e => `replacement_pool: ${e}`));
-  return errs;
+  return [...errs, ...pstackSlotErrors(t)];
 }
 
 // Primary rows per provider.
+export function pstackSlotErrors(t: Table): string[] {
+  return (t.pstack?.slots ?? []).flatMap(s => {
+    const r = slotGet(t, s.at);
+    if (!r) return [`pstack slot ${s.at}: no such model entry`];
+    return safeProvider(r.get() as string) === 'Grok Build' ? [] : [`pstack slot ${s.at}: holds ${r.get()}, not a Grok Build model`];
+  });
+}
+
 export function primaryShares(t: Table): Record<string, number> {
   const out: Record<string, number> = {};
   for (const r of t.rows) { const p = safeProvider(r.primary); if (p) out[p] = (out[p] ?? 0) + 1; }
@@ -137,6 +147,75 @@ export function assignWave(slices: { id: string; task: string }[], t: Table, una
     load[p] = (load[p] ?? 0) + 1;
     return { slice: s.id, task: row.id, model: pick, reviewer: reviewer(pick), reason: fromFallback ? `no wave entry available: the row's Fallback (${p})` : spread ? `least-loaded available provider (${p})` : `strong work stays on the first available wave entry (${p})` };
   });
+}
+
+// ---- pstack: Grok Build slots take their model from the pstack rule (D6 lifted 2026-12-13) ----
+// The rule is `role: value` lines; a value is one slug, a comma list (a panel, in preference order), `auto`, or `inherit-parent`.
+export function parsePstackRule(text: string): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  const body = text.replace(/^---\n[\s\S]*?\n---\n/, '');
+  for (const line of body.split('\n')) {
+    if (!line.trim() || line.trimStart().startsWith('#')) continue;
+    const i = line.indexOf(':');
+    if (i < 0) continue;
+    out[line.slice(0, i).trim()] = line.slice(i + 1).split(',').map(v => v.trim()).filter(Boolean);
+  }
+  return out;
+}
+
+const EFFORT_WORDS = ['low', 'medium', 'high', 'xhigh', 'max'];
+// A pstack slug as a Grok Build ref: `gpt-6.3-astra-high-fast` -> `Grok Build (gpt-6.3-astra/high)`; `auto` and
+// `inherit-parent` -> `Grok Build (Auto)`. Null when the slug has no effort token.
+export function pstackSlugToRef(slug: string): string | null {
+  if (slug === 'auto' || slug === 'inherit-parent') return 'Grok Build (Auto)';
+  const parts = slug.replace(/-fast$/, '').split('-'), effort = parts.pop()!;
+  return EFFORT_WORDS.includes(effort) && parts.length ? `Grok Build (${parts.join('-')}/${effort})` : null;
+}
+
+// The ref a slot gets: the first entry of its role that the table can route through Grok Build. A role that is
+// missing, or names nothing routable, gets Grok Build (Auto) with a note.
+export function pstackPick(role: string, rule: Record<string, string[]>, t: Table): { ref: string; note?: string } {
+  const values = rule[role];
+  if (!values?.length) return { ref: 'Grok Build (Auto)', note: `pstack role "${role}" is not in the rule: Grok Build (Auto)` };
+  for (const v of values) {
+    const ref = pstackSlugToRef(v);
+    if (ref && !refErrors(ref, t).length) return { ref };
+  }
+  return { ref: 'Grok Build (Auto)', note: `pstack role "${role}" (${values.join(', ')}) names no model T3 lists for Grok Build: Grok Build (Auto)` };
+}
+
+function slotGet(t: Table, at: string): { get: () => unknown; set: (v: string) => void } | null {
+  const k = at.split('.');
+  let holder: Record<string, unknown> | unknown[] | undefined;
+  let key: string | number;
+  if (k[0] === 'rows' && k.length >= 3) {
+    const row = t.rows.find(r => r.id === k[1]) as unknown as Record<string, unknown> | undefined;
+    if (!row) return null;
+    if (k.length === 3) { holder = row; key = k[2]; } else { holder = row[k[2]] as unknown[]; key = Number(k[3]); }
+  } else if (k[0] === 'review' && k[1] === 'chains' && k.length === 4) {
+    holder = t.review.chains[k[2] as Size]; key = Number(k[3]);
+  } else return null;
+  if (!holder || (Array.isArray(holder) && (!Number.isInteger(key) || (key as number) >= holder.length))) return null;
+  const h = holder as Record<string | number, unknown>;
+  if (typeof h[key] !== 'string') return null;
+  return { get: () => h[key], set: (v: string) => { h[key] = v; } };
+}
+
+// What the pstack rule wants in each slot. `changes` lists the slots whose ref differs from the table.
+export function pstackSync(t: Table, ruleText: string): { table: Table; changes: string[]; notes: string[] } {
+  const next: Table = JSON.parse(JSON.stringify(t)), rule = parsePstackRule(ruleText), changes: string[] = [], notes: string[] = [];
+  for (const slot of next.pstack?.slots ?? []) {
+    const ref = slotGet(next, slot.at);
+    if (!ref) { notes.push(`pstack slot ${slot.at}: no such model entry`); continue; }
+    const pick = pstackPick(slot.role, rule, next);
+    if (pick.note) notes.push(`${slot.at}: ${pick.note}`);
+    if (ref.get() !== pick.ref) { changes.push(`${slot.at} (${slot.role}): ${ref.get()} -> ${pick.ref}`); ref.set(pick.ref); }
+  }
+  return { table: next, changes, notes };
+}
+
+export function pstackRulePath(t: Table, override?: string): string {
+  return (override ?? process.env.PSTACK_RULE ?? t.pstack?.rule ?? '').replace(/^~(?=\/)/, homedir());
 }
 
 export function render(t: Table): string {
@@ -175,22 +254,38 @@ export function diffTables(cur: Table, next: Table): string[] {
   return out;
 }
 
+// The table the planner routes from: the committed JSON with the pstack rule applied to its Grok Build slots, so a
+// setup-pstack run takes effect at once with no edit here. An overlay that breaks a table rule is refused: the
+// committed values stay and check reports why. `pstack --write` refreshes the committed snapshot and the docs block.
+export function routedTable(t: Table, ruleText?: string | null): { table: Table; status: string; changes: string[]; errors: string[] } {
+  if (ruleText === undefined) { const p = pstackRulePath(t); ruleText = p && existsSync(p) ? readFileSync(p, 'utf8') : null; }
+  if (ruleText === null) return { table: t, status: 'no pstack rule on this machine: Grok Build slots keep their table values', changes: [], errors: [] };
+  const sync = pstackSync(t, ruleText);
+  if (!sync.changes.length) return { table: t, status: 'in sync', changes: [], errors: [] };
+  const errs = validateTable(sync.table);
+  if (errs.length) return { table: t, status: 'REFUSED: the pstack rule breaks a table rule; committed values used', changes: sync.changes, errors: errs.map(e => `pstack overlay: ${e}`) };
+  return { table: sync.table, status: `pstack overrides ${sync.changes.length} Grok Build slot(s) at run time; run routing.ts pstack --write to refresh the committed snapshot`, changes: sync.changes, errors: [] };
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
   const argv = process.argv.slice(2), cmd = argv[0], t = loadTable();
   const usage = (msg?: string): never => {
     if (msg) console.error(msg);
-    console.error('usage: routing.ts check | render [--write] | assign "1:scoped-code,2:ui" [--down Codex,Claude] | diff PROPOSED.json');
+    console.error('usage: routing.ts check | render [--write] | assign "1:scoped-code,2:ui" [--down Codex,Claude] | diff PROPOSED.json | pstack [--write] [--rule FILE]');
     process.exit(2);
   };
   const flag = (name: string) => { const i = argv.indexOf(name); if (i < 0) return undefined; const v = argv[i + 1]; if (!v || v.startsWith('--')) usage(`${name} needs a value`); return v; };
-  const positional = argv.slice(1).filter((a, i, all) => !a.startsWith('--') && all[i - 1] !== '--down');
+  const positional = argv.slice(1).filter((a, i, all) => !a.startsWith('--') && all[i - 1] !== '--down' && all[i - 1] !== '--rule');
   if (cmd === 'check') {
     let errs = validateTable(t);
     const st = staleness(t);
     let tiersFresh = false;
     try { tiersFresh = readFileSync(TIERS_URL, 'utf8') === spliceTiers(readFileSync(TIERS_URL, 'utf8'), render(t)); } catch (e) { errs = [...errs, `render: ${(e as Error).message}`]; }
+    const live = routedTable(t);
+    errs = [...errs, ...live.errors];
+    const pstack = live.status;
     console.log(JSON.stringify({ ok: !errs.length && tiersFresh, stale: st.stale, days_since_verified: st.days, stale_after_days: st.stale_after_days,
-      next: st.stale ? 'STALE: run the refresh-models skill before you route' : 'fresh', model_tiers_block: tiersFresh ? 'fresh' : 'out of date: run routing.ts render --write',
+      next: st.stale ? 'STALE: run the refresh-models skill before you route' : 'fresh', model_tiers_block: tiersFresh ? 'fresh' : 'out of date: run routing.ts render --write', pstack, pstack_changes: live.changes,
       shares: primaryShares(t), pending_models: t.pending_models.map(m => `${m.provider} ${m.model}: ${m.status}`), errors: errs }, null, 2));
     process.exit(errs.length || !tiersFresh ? 1 : 0);
   } else if (cmd === 'render') {
@@ -203,9 +298,20 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     if (!spec) usage('assign needs a slice list such as "1:scoped-code,2:ui"');
     const down = (flag('--down') ?? '').split(',').map(x => x.trim()).filter(Boolean);
     const slices = spec.split(',').filter(Boolean).map(x => { const [id, task] = x.split(':'); if (!id || !task) usage(`bad slice "${x}": write id:row`); return { id, task }; });
-    console.log(JSON.stringify(assignWave(slices, t, down), null, 2));
+    console.log(JSON.stringify(assignWave(slices, routedTable(t).table, down), null, 2));
   } else if (cmd === 'diff') {
     if (!positional[0]) usage('diff needs the proposed table file');
     console.log(diffTables(t, loadTable(positional[0])).join('\n') || 'no routing change');
+  } else if (cmd === 'pstack') {
+    const rulePath = pstackRulePath(t, flag('--rule'));
+    if (!rulePath || !existsSync(rulePath)) usage(`no pstack rule at "${rulePath}": run setup-pstack in Grok Build, or pass --rule FILE`);
+    const sync = pstackSync(t, readFileSync(rulePath, 'utf8'));
+    const errs = validateTable(sync.table);
+    console.log(JSON.stringify({ rule: rulePath, changes: sync.changes, notes: sync.notes, errors: errs }, null, 2));
+    if (errs.length) process.exit(1);
+    if (argv.includes('--write') && sync.changes.length) {
+      writeFileSync(TABLE_URL, JSON.stringify(sync.table, null, 2) + '\n');
+      writeFileSync(TIERS_URL, spliceTiers(readFileSync(TIERS_URL, 'utf8'), render(sync.table)));
+    }
   } else usage();
 }

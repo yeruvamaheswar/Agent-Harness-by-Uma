@@ -20,5 +20,5 @@ Goal: the routing table (`multi-agent-planning/references/routing-table.json`) m
 
 ## Rules
 - Subscription quota only: no paid API or paid connector for lookups.
-- Grok Build stays `Grok Build (Auto)` (D6). Codex runs only through `codex exec` (1.7.0). A model reachable only through a barred route can get a tier but no route.
+- Grok Build slots follow the pstack rule (D6 lifted 2026-12-13): do not hand-edit them; run `routing.ts pstack --write`. A new Grok Build model routes only after T3 lists it and it is added to the Grok Build `models` in the JSON. Codex runs only through `codex exec` (1.7.0). A model reachable only through a barred route can get a tier but no route.
 - Staleness threshold: `stale_after_days` in the JSON (21 days). The planner runs `routing.ts check` at every plan start and calls this skill when it prints `STALE`.

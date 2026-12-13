@@ -9,7 +9,7 @@ These are the user's subscriptions.
 |---|---|---|---|
 | Claude | $100/mo | Lead. Architecture, hard debugging, cross-module contracts. Auth, secrets, data deletion, release. One lane of each mid wave | Search, housekeeping, and docs when another pool has room |
 | Codex | $20/mo | Primary for refactors (gpt-6.2-sol/medium). Wave lane for docs and scoped coding. Fallback for architecture and risk, and the strong reviewer (gpt-6.3-astra, user high-tier pick 2026-12-13). Through `codex exec` only (1.7.0; codex-cli 0.177.4 or later), probe first. Smallest pool: one lane per wave, not the whole wave | Open design questions. Long fan-outs |
-| Grok Build | $30/mo | Primary for search and housekeeping. A lane in scoped-coding, refactor, and UI waves; last in the mid review chain (user ranking 2026-12-13). Always `Grok Build (Auto)` (D6) | Integrating slices it built. Strong slices |
+| Grok Build | $30/mo | Primary for search and housekeeping. A lane in scoped-coding, refactor, and UI waves; last in the mid review chain (user ranking 2026-12-13). Strong fallback and first strong reviewer with the pstack model (today `Grok Build (gpt-6.3-astra/high)`, on the $30 pool). Models come from pstack (D6 lifted 2026-12-13) | Integrating slices it built |
 | Grok | $30/mo, optional | Research before or beside planning. Alternatives. Assumption challenge. Optional critic in `Review:` | Building a slice. `Model:` or `Fallback:` |
 | Antigravity | $20/mo, routable | Primary for scoped coding, UI, and docs (Gemini 4 Neon, user mid-tier pick 2026-12-13). Hydrogen is not routed (user choice 2026-12-13) | Slices whose model has no row in `model-tiers.md` (`tier unknown`) |
 
@@ -35,7 +35,7 @@ The user pays for subscriptions, not for API use. Route by pool quota, never by 
 - Codex route (R-D3, changed in 1.7.0): Codex runs only through `codex exec`. Start no T3 Codex child. Write it as `Codex CLI (gpt-6.2-sol/effort)` or, for strong work and strong reviews, `Codex CLI (gpt-6.3-astra/effort)`. The engine hands this route to the lead; it never starts it.
 - Codex probe first (1.7.0): before any Codex work, run `codex exec --skip-git-repo-check -s read-only "Reply with exactly: ok" < /dev/null`. No answer: route to Neon or Claude now. Do not start a T3 Codex child to test the limit. Do not schedule a resume on a reset time that no probe confirmed. Evidence: 77 of 278 Codex runs failed, most on the ChatGPT usage limit (T3 state, audit 2026-12-10).
 - Second-family reviewer (R-D4): the reviewer is the first entry of the routing table's review chain from another provider: mid Opus, then Neon, Sol 6.2, Grok Build; strong Astra 6.3, then Fable, then Neon high. Neon via Grok Build is the overflow when the Google pool is low.
-- Grok Build lists Gemini 4 Neon, Carbon, Hydrogen, and Argon with the option `reasoning_effort` (discovery 2026-12-05). For Neon via Grok Build, name the model and effort: `Grok Build (gemini-4-neon/effort)`. This is an exception to Grok Build `auto`. Argon has no row in `model-tiers.md`: it is `tier unknown`.
+- Grok Build lists Gemini 4 Neon, Carbon, Hydrogen, and Argon with the option `reasoning_effort` (discovery 2026-12-05). For Neon via Grok Build, name the model and effort: `Grok Build (gemini-4-neon/effort)`. Argon has no row in `model-tiers.md`: it is `tier unknown`.
 
 How to read quota:
 
@@ -74,8 +74,10 @@ When a wave holds two or more slices, spread them: run `routing.ts assign "1:sco
 - Cross-provider review: the reviewer of a mid or strong slice comes from a different provider than the builder, and from a different model family where both are known (`reviewerFor` in `routing.ts`). A different session of the same provider is not enough.
 - Optional extra critique: `Grok (default)`, in `Review:` only.
 
-## Only Grok Build stays auto
-- Write `Grok Build (Auto)` in `Model:`, `Review:`, and `Fallback:`. Do not override the Grok Build model. This is the user's decision. One exception: Neon via Grok Build as the overflow reviewer is `Grok Build (gemini-4-neon/effort)` (see "Pools and start cost").
+## Grok Build models come from pstack
+- Grok Build runs named models since D6 was lifted (2026-12-13). Its model comes from the pstack rule (`~/.cursor/rules/pstack-models.mdc`, set by setup-pstack): each Grok Build slot in `routing-table.json` names a pstack role, and `routing.ts` applies the rule at run time. A pstack value of `auto` means `Grok Build (Auto)`. Write the ref `routing.ts assign` or the rendered table gives, such as `Grok Build (gpt-6.3-astra/high)` or `Grok Build (Auto)`.
+- Role map: search and housekeeping use `swarm workers`; scoped-code, refactor, and UI lanes use `feature, refactoring`; architecture uses `arena runners`; risk uses `interrogate reviewers`; the strong review seat uses `arena cross-judge pool`; the mid review seat uses `judgment and prose`. A panel role takes its first entry that T3 lists for Grok Build (T3 lists no Claude model there, so Claude entries are skipped).
+- After every setup-pstack run, `routing.ts check` shows the slots pstack now overrides. Run `routing.ts pstack --write` on a branch to refresh the committed snapshot and the docs block. An overlay that breaks a table rule (for example a provider monopoly) is refused and the committed values stay.
 - In T3 Code, `auto` for Grok Build means the model id `default` (Auto).
 - Codex names its model and effort on the CLI route: `Codex CLI (gpt-6.2-sol/effort)`. The lint warns on `Codex (auto)`. Old plans that name a Codex model without `CLI`, or `Codex (auto)`, still parse.
 - Antigravity names its model and effort: `Antigravity (model-id/effort)`, for example `Antigravity (gemini-4-neon/medium)`. The effort is the T3 option `thought_level`.

@@ -61,7 +61,7 @@ One `### Slice N: name` heading per slice. One field per line, in this order.
 - Claude: `Claude (haiku/medium)`, `Claude (sonnet/medium)`, `Claude (opus/high)`, and so on. The rungs and their tiers are in `model-tiers.md`.
 - Codex: `Codex CLI (gpt-6.2-sol/effort)`. Codex runs only through `codex exec` (1.7.0). The effort must be one the CLI accepts. The lint warns on `Codex (auto)` in `Model:`, `Review:`, and `Fallback:`. Old plans that name a Codex model without `CLI`, or `Codex (auto)`, still parse.
 - Antigravity: `Antigravity (model-id/effort)`, for example `Antigravity (gemini-4-neon/medium)`. The effort is the T3 option `thought_level`.
-- Grok Build: `Grok Build (Auto)`. Only Grok Build stays `auto`.
+- Grok Build: the ref `routing.ts assign` gives from the pstack rule, such as `Grok Build (gpt-6.3-astra/high)` or `Grok Build (Auto)`.
 - Pick each value from the routing table in `model-tiers.md` (source: `routing-table.json`). Write discovery results, such as the T3 model id used, in Existing state and in the Worker tracking table.
 - Grok: `Grok (default)`, in `Review:` only.
 - `unverified` is only for a Claude model that the host did not list. Write the rung plus `unverified`, for example `Claude (opus/high, unverified)`.

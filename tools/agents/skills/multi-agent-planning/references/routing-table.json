@@ -8,7 +8,9 @@
     "https://artificialanalysis.ai/leaderboards/models (AA Intelligence Index v5.0.2), read 2026-12-13",
     "https://artificialanalysis.ai/models/gpt-6-3-astra and /models/grok-4-7, read 2026-12-13",
     "https://arena.ai/leaderboard/webdev, dated 2026-12-10, read 2026-12-13",
-    "User ranking, 2026-12-13: mid Opus 5.5 > Gemini Neon > GPT-6.2 Sol > Grok Build; high Astra 6.3 > Fable 5.2; no Hydrogen; heavy work is Claude, which delegates"
+    "User ranking, 2026-12-13: mid Opus 5.5 > Gemini Neon > GPT-6.2 Sol > Grok Build; high Astra 6.3 > Fable 5.2; no Hydrogen; heavy work is Claude, which delegates",
+    "T3 orchestrator_capabilities 2026-12-13: Grok Build lists gpt-6.3-astra and gpt-6.2-sol (option `reasoning`, low to max) and gemini-4-neon (low to xhigh); no Claude models",
+    "User decision 2026-12-13: lift D6; Grok Build does strong work; pstack routes Grok Build models"
   ],
   "providers": {
     "Claude": {
@@ -85,9 +87,23 @@
       "driverKind": "cursor",
       "cli": "cursor-agent",
       "route": "t3",
-      "note": "Auto only (D6). Named Neon only as the overflow reviewer.",
+      "note": "D6 lifted 2026-12-13: Grok Build may run named models. Every Grok Build slot listed under `pstack` takes its model from the pstack rule (~/.cursor/rules/pstack-models.mdc); `routing.ts pstack --write` syncs it, `check` flags drift. Only models T3 lists for Grok Build qualify; `auto` means Grok Build (Auto).",
       "models": {
         "auto": [],
+        "gpt-6.3-astra": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "gpt-6.2-sol": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
         "gemini-4-neon": [
           "low",
           "medium",
@@ -226,20 +242,20 @@
       "task": "Architecture, hard bugs, cross-module contracts",
       "size": "strong",
       "primary": "Claude (fable/medium)",
-      "fallback": "Codex CLI (gpt-6.3-astra/medium)",
+      "fallback": "Grok Build (gpt-6.3-astra/high)",
       "wave": [
         "Claude (fable/medium)",
-        "Codex CLI (gpt-6.3-astra/medium)"
+        "Grok Build (gpt-6.3-astra/high)"
       ],
       "escalate": "Two failed checks or no root cause in 30 minutes: fable/high, then Fallback",
-      "basis": "Heavy work is Claude (user 2026-12-13); high ranking: Astra 6.3, Fable 5.2; AA: Fable max 65, Astra max 64"
+      "basis": "Heavy work is Claude (user 2026-12-13); high ranking: Astra 6.3, Fable 5.2; AA: Fable max 65, Astra max 64; Grok Build hosts Astra on the $30 pool, saving the $20 ChatGPT pool"
     },
     {
       "id": "risk",
       "task": "Auth, secrets, data deletion, installers, public release, money",
       "size": "strong",
       "primary": "Claude (fable/high)",
-      "fallback": "Codex CLI (gpt-6.3-astra/high)",
+      "fallback": "Grok Build (gpt-6.3-astra/high)",
       "wave": [
         "Claude (fable/high)"
       ],
@@ -270,6 +286,7 @@
         "Grok Build (Auto)"
       ],
       "strong": [
+        "Grok Build (gpt-6.3-astra/high)",
         "Codex CLI (gpt-6.3-astra/high)",
         "Claude (fable/high)",
         "Antigravity (gemini-4-neon/high)"
@@ -291,7 +308,61 @@
       "aa": "low 31, high 35, xhigh 35; 500k context",
       "where": "inside Grok Build (Auto)",
       "proposed_tier": "mid",
-      "status": "informational: Grok Build stays Auto (D6)"
+      "status": "informational: not tiered; route it by naming it in the pstack rule only after it gets a tier"
     }
-  ]
+  ],
+  "pstack": {
+    "rule": "~/.cursor/rules/pstack-models.mdc",
+    "rule_note": "Set by the setup-pstack skill in Grok Build. Re-run `routing.ts pstack --write` after every setup-pstack run; `routing.ts check` fails on drift.",
+    "slots": [
+      {
+        "at": "rows.search.primary",
+        "role": "swarm workers"
+      },
+      {
+        "at": "rows.search.wave.0",
+        "role": "swarm workers"
+      },
+      {
+        "at": "rows.housekeeping.primary",
+        "role": "swarm workers"
+      },
+      {
+        "at": "rows.housekeeping.wave.0",
+        "role": "swarm workers"
+      },
+      {
+        "at": "rows.scoped-code.wave.3",
+        "role": "feature, refactoring"
+      },
+      {
+        "at": "rows.refactor.wave.2",
+        "role": "feature, refactoring"
+      },
+      {
+        "at": "rows.ui.wave.2",
+        "role": "feature, refactoring"
+      },
+      {
+        "at": "rows.architecture.fallback",
+        "role": "arena runners"
+      },
+      {
+        "at": "rows.architecture.wave.1",
+        "role": "arena runners"
+      },
+      {
+        "at": "rows.risk.fallback",
+        "role": "interrogate reviewers"
+      },
+      {
+        "at": "review.chains.mid.3",
+        "role": "judgment and prose"
+      },
+      {
+        "at": "review.chains.strong.0",
+        "role": "arena cross-judge pool"
+      }
+    ]
+  }
 }

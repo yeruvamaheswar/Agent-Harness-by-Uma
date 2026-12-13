@@ -130,7 +130,7 @@ Rules: plan only · no commit or push without the user · AGENT_FINISHED is not 
 - Fact: the React UI is in `web/`. Tests run with `npm test`.
 - Assumption: tags belong to one user.
 - Whether CI runs `npm run e2e`: unknown
-- Host capabilities: model lists not checked in this example. A real plan lists every provider, its status, and its model ids. Only Grok Build stays `auto`.
+- Host capabilities: model lists not checked in this example. A real plan lists every provider, its status, and its model ids.
 - Omitted models: none reported. A real plan lists each provider's omitted count, what it searched, and what it found.
 - Codex limit: unknown. Not checked in this example. A real plan writes the observed limit and its reset time.
 
