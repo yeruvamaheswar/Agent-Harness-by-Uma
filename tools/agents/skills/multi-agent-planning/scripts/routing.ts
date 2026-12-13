@@ -432,19 +432,18 @@ export function balanceReport(
 
   const rows: PoolBalanceRow[] = [];
   for (const [pool, cfg] of Object.entries(t.balance.pools)) {
-    const share = total > 0 ? Math.round(((counts[pool] ?? 0) / total) * 100) : 0;
+    const shareRaw = total > 0 ? ((counts[pool] ?? 0) / total) * 100 : 0; // compare unrounded; round only for display
+    const share = Math.round(shareRaw);
     const entries = byPool[pool] ?? [];
     const weekEntries = entries.filter(e => e.window === 'week');
     let weekUsed: number | null = null;
     let weekDay: number | null = null;
     let observedAt: string | null = null;
     if (weekEntries.length) {
-      let latestAt = '';
-      for (const e of weekEntries) {
-        const ts = e.at ?? e.observed_at ?? '';
-        if (ts >= latestAt) latestAt = ts;
-      }
-      const latestBatch = latestAt ? weekEntries.filter(e => (e.at ?? e.observed_at ?? '') === latestAt) : [weekEntries[weekEntries.length - 1]];
+      // latest capture by time, not by string order: ISO texts with other offsets do not sort as times
+      const msOf = (e: BalanceLogEntry) => { const v = Date.parse(e.at ?? e.observed_at ?? ''); return Number.isNaN(v) ? -Infinity : v; };
+      const latestMs = Math.max(...weekEntries.map(msOf));
+      const latestBatch = latestMs > -Infinity ? weekEntries.filter(e => msOf(e) === latestMs) : [weekEntries[weekEntries.length - 1]];
       const readable = latestBatch.filter(e => e.status === 'read' && typeof e.used_pct === 'number' && Number.isFinite(e.used_pct));
       if (readable.length) {
         const best = readable.reduce((a, b) => ((b.used_pct as number) > (a.used_pct as number) ? b : a));
@@ -457,20 +456,22 @@ export function balanceReport(
       }
     }
 
-    const fiveHourCaps = entries.filter(e => {
-      if (e.window !== '5h') return false;
+    // one cap per 5-hour window: readings that share a reset time are the same cap; an unknown reading is no cap
+    const capKeys = new Set(entries.filter(e => {
+      if (e.window !== '5h' || e.status !== 'read') return false;
       const capped = e.reached === true || (typeof e.used_pct === 'number' && e.used_pct >= 100);
       if (!capped) return false;
       const rawTs = e.observed_at ?? e.at;
       if (!rawTs) return false;
       const ts = Date.parse(rawTs);
       return !Number.isNaN(ts) && ts <= todayMs && ts >= weekAgoMs;
-    }).length;
+    }).map(e => `${e.sub_pool ?? ''}|${e.resets_at ?? e.observed_at ?? e.at}`));
+    const fiveHourCaps = capKeys.size;
 
     const under: string[] = [];
     const over: string[] = [];
-    if (cfg.under?.share_below !== undefined && share < cfg.under.share_below)
-      under.push(`share ${share}% < ${cfg.under.share_below}%`);
+    if (cfg.under?.share_below !== undefined && shareRaw < cfg.under.share_below)
+      under.push(`share ${Number(shareRaw.toFixed(1))}% < ${cfg.under.share_below}%`);
     if (cfg.under?.week_below !== undefined && weekUsed !== null && weekDay !== null && weekDay >= (cfg.under.from_day ?? 1) && weekUsed < cfg.under.week_below)
       under.push(`week ${weekUsed}% < ${cfg.under.week_below}% on day ${weekDay}`);
     if (cfg.over?.week_at !== undefined && weekUsed !== null && weekUsed >= cfg.over.week_at)

@@ -92,3 +92,33 @@ test('routing.ts check passes on the real table', () => {
   assert.equal(parsed.ok, true);
   assert.deepEqual(parsed.errors, []);
 });
+
+// Regressions from the Codex Astra review of bc44c75.
+const e = (o: Partial<BalanceLogEntry>): BalanceLogEntry => ({ at: '2026-12-13T17:00:00Z', pool: 'Codex', sub_pool: null, window: '5h', used_pct: 100, reached: true, resets_at: null, week_day: null, status: 'read', source: 'codex', observed_at: '2026-12-13T17:00:00Z', note: null, ...o });
+
+test('unknown 5h readings are never caps', () => {
+  const log = [e({ status: 'unknown', used_pct: null, observed_at: '2026-12-12T10:00:00Z' }), e({ status: 'unknown', used_pct: null })];
+  const codex = balanceReport(T, { logLines: log, today: TODAY }).rows.find(x => x.pool === 'Codex')!;
+  assert.equal(codex.over.length, 0);
+});
+
+test('two readings of one 5h window count as one cap', () => {
+  const log = [e({ resets_at: '2026-12-13T20:00:00Z', observed_at: '2026-12-13T16:55:00Z' }), e({ resets_at: '2026-12-13T20:00:00Z' })];
+  const codex = balanceReport(T, { logLines: log, today: TODAY }).rows.find(x => x.pool === 'Codex')!;
+  assert.equal(codex.over.length, 0);
+});
+
+test('the latest week reading is chosen by time, not by text order', () => {
+  const log = [
+    e({ window: 'week', used_pct: 75, reached: false, at: '2026-12-13T17:00:00Z' }),
+    e({ window: 'week', used_pct: 20, reached: false, at: '2026-12-13T12:30:00-06:00' }), // 18:30Z, the newer one
+  ];
+  const codex = balanceReport(T, { logLines: log, today: new Date('2026-12-13T19:00:00Z') }).rows.find(x => x.pool === 'Codex')!;
+  assert.equal(codex.over.length, 0);
+});
+
+test('a share just under the limit is not rounded up to it', () => {
+  const plan = [{ id: '1', task: 'refactor' }, ...Array.from({ length: 20 }, (_, i) => ({ id: String(i + 2), task: 'lead' }))];
+  const codex = balanceReport(T, { plan, today: TODAY }).rows.find(x => x.pool === 'Codex')!;
+  assert.match(codex.under.join(), /share 4\.8% < 5%/);
+});
