@@ -167,6 +167,10 @@ pstack, tStack, and Matt Pocock's skills live in their own repos (matt-skills, p
 - The harness never commits or pushes for you. `SECURITY.md` explains how to report a vulnerability.
 - Instructions guide models. They cannot force behavior, and `status` never claims it.
 
+**Subscription balance (weekly).** Run both from the repo root; they spend no model quota.
+- `node --experimental-strip-types tools/agents/skills/multi-agent-planning/scripts/usage-capture.ts [--grok PCT]` reads each pool's used %: Claude and Antigravity from their `/usage` print commands, Codex from the newest `~/.codex/sessions` rollout. It appends to `.state/usage-log.jsonl` and writes `.state/usage-snapshot.json`, which `routing.ts assign --usage` reads. Grok Build has no readable number from its CLI, so it stays `unknown` unless you pass `--grok` with the figure from `/usage` in Grok Build.
+- `node --experimental-strip-types tools/agents/skills/multi-agent-planning/scripts/routing.ts balance --log .state/usage-log.jsonl [--plan SPEC]` compares each pool's share and weekly use with the `balance` targets in the routing table. It flags UNDER (a big pool idle) and OVER (a $20 pool near its cap). It only proposes changes; the targets carry a `locked_by` lock.
+
 Put secret values only in your shell or in the ignored env files (`.env.local`, `.env.runtime`). Never commit them or paste them into chat.
 
 ## Troubleshooting

@@ -1,6 +1,6 @@
 // The routing table: one JSON file (references/routing-table.json) is the single source of truth.
 // model-tiers.md shows it as a generated block; the planner, subagent-budget, and the engine read it from here.
-// Usage: node --experimental-strip-types routing.ts check|render [--write]|assign SPEC [--usage FILE]|diff PROPOSED.json|pstack [--write] [--rule FILE]
+// Usage: node --experimental-strip-types routing.ts check|render [--write]|assign SPEC [--usage FILE]|diff PROPOSED.json|pstack [--write] [--rule FILE]|balance [--log FILE] [--plan SPEC] [--today ISO]
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { DRIVER, familyOf, parseModelRef } from '../../autonomous-engineering/scripts/dispatch.ts';
@@ -11,11 +11,25 @@ export type Size = 'cheap' | 'mid' | 'strong';
 export type Row = { id: string; task: string; size: Size; primary: string; fallback: string; wave: string[]; escalate: string; basis: string; locked_by?: string };
 export type Budget = { prefer_under: number; steps: { at: number; down: number }[] };
 export type Provider = { pool: string; status: 'routable' | 'review-only' | 'disabled'; driverKind: string; cli: string; route?: string; note?: string; models: Record<string, string[]> };
+export type PoolBalance = { target: number; under?: { share_below?: number; week_below?: number; from_day?: number }; over?: { week_at?: number; five_hour_caps?: number } };
+export type Balance = { locked_by?: string; pools: Record<string, PoolBalance>; note?: string };
+export type BalanceLogEntry = {
+  at?: string; pool: string; sub_pool?: string | null; window: '5h' | 'week' | 'week-fable' | string;
+  used_pct: number | null; reached?: boolean; resets_at?: string | null; week_day?: number | null;
+  status: 'read' | 'unknown' | string; source?: string; observed_at?: string | null; note?: string | null;
+};
+export type PoolBalanceRow = {
+  pool: string; target: number; share: number; week_used: number | null; week_day: number | null;
+  observed_at: string | null; five_hour_caps: number; status: 'OK' | 'UNDER' | 'OVER' | 'UNDER+OVER';
+  under: string[]; over: string[];
+};
+export type BalanceReport = { share_source: 'plan' | 'primaries'; rows: PoolBalanceRow[]; proposed: string[] };
 export type Table = {
   release: string; last_verified: string; stale_after_days: number; sources: string[];
   providers: Record<string, Provider>; rows: Row[];
   review: { rule: string; chains: Record<Size, string[]>; locked_by?: string };
   budget?: Budget;
+  balance?: Balance;
   replacement_pool: string[]; pending_models: { provider: string; model: string; status: string; [k: string]: string }[];
   pstack?: { rule: string; rule_note?: string; slots: { at: string; role: string }[] };
 };
@@ -110,7 +124,7 @@ export function validateTable(t: Table): string[] {
     ...t.rows.flatMap(r => nativeFirstErrors([...(r.wave.length ? r.wave : [r.primary]), ...(r.fallback === 'none' ? [] : [r.fallback])], `row ${r.id}`, t)),
     ...(Object.keys(t.review.chains) as Size[]).flatMap(k => nativeFirstErrors(t.review.chains[k], `review chain ${k}`, t)),
   ];
-  return [...errs, ...pstackSlotErrors(t), ...native, ...lockErrors(t)];
+  return [...errs, ...pstackSlotErrors(t), ...native, ...lockErrors(t), ...balanceErrors(t)];
 }
 
 // Primary rows per provider.
@@ -143,7 +157,27 @@ export function lockErrors(t: Table): string[] {
     ...(pctOk(b.prefer_under) ? [] : [`budget.prefer_under must be a percent from 1 to 100`]),
     ...(Array.isArray(b.steps) && b.steps.every(x => pctOk(x.at) && Number.isInteger(x.down) && x.down > 0) ? [] : ['budget.steps: each step needs "at" (1 to 100) and "down" (a positive whole number)']),
   ];
-  return [...budget, ...t.rows.filter(r => bad(r.locked_by)).map(r => `row ${r.id}: locked_by must name who locked it and when`), ...(bad(t.review.locked_by) ? ['review: locked_by must name who locked it and when'] : [])];
+  return [
+    ...budget,
+    ...t.rows.filter(r => bad(r.locked_by)).map(r => `row ${r.id}: locked_by must name who locked it and when`),
+    ...(bad(t.review.locked_by) ? ['review: locked_by must name who locked it and when'] : []),
+    ...(bad(t.balance?.locked_by) ? ['balance: locked_by must name who locked it and when'] : []),
+  ];
+}
+
+export function balanceErrors(t: Table): string[] {
+  if (!t.balance) return [];
+  const errs: string[] = [];
+  const pools = t.balance.pools;
+  if (!pools || typeof pools !== 'object' || !Object.keys(pools).length) return ['balance.pools: list at least one pool'];
+  let sum = 0;
+  for (const [k, cfg] of Object.entries(pools)) {
+    if (!t.providers[k]) errs.push(`balance.pools.${k}: provider "${k}" is not in the table`);
+    if (typeof cfg?.target !== 'number' || !Number.isFinite(cfg.target) || cfg.target < 0) errs.push(`balance.pools.${k}: target must be a non-negative number`);
+    else sum += cfg.target;
+  }
+  if (sum !== 100) errs.push(`balance.pools: targets sum to ${sum}, must sum to 100`);
+  return errs;
 }
 
 export function pstackSlotErrors(t: Table): string[] {
@@ -339,6 +373,7 @@ export function diffTables(cur: Table, next: Table): string[] {
   }
   for (const o of cur.rows) if (!next.rows.some(r => r.id === o.id)) out.push(`${o.locked_by ? `! LOCKED (${o.locked_by}) ` : ''}- ${o.id}: removed`);
   if (JSON.stringify(cur.review) !== JSON.stringify(next.review)) out.push(`${cur.review.locked_by ? `! LOCKED (${cur.review.locked_by}) ` : ''}~ review chains changed`);
+  if (JSON.stringify(cur.balance) !== JSON.stringify(next.balance)) out.push(`${cur.balance?.locked_by ? `! LOCKED (${cur.balance.locked_by}) ` : ''}~ balance targets changed`);
   if (JSON.stringify(cur.replacement_pool) !== JSON.stringify(next.replacement_pool)) out.push(`~ replacement_pool: ${JSON.stringify(next.replacement_pool)}`);
   return out;
 }
@@ -356,15 +391,134 @@ export function routedTable(t: Table, ruleText?: string | null): { table: Table;
   return { table: sync.table, status: `pstack overrides ${sync.changes.length} Grok Build slot(s) at run time; run routing.ts pstack --write to refresh the committed snapshot`, changes: sync.changes, errors: [] };
 }
 
+// ---- Idea 4: balance report (pool share against target, plus weekly usage and 5-hour caps from the JSONL log) ----
+export function parseBalanceLog(text: string): BalanceLogEntry[] {
+  const out: BalanceLogEntry[] = [];
+  for (const raw of text.split('\n')) {
+    const line = raw.trim();
+    if (!line) continue;
+    out.push(JSON.parse(line) as BalanceLogEntry);
+  }
+  return out;
+}
+
+export function balanceReport(
+  t: Table,
+  opts: { logLines?: BalanceLogEntry[]; plan?: { id: string; task: string }[]; today?: Date } = {},
+): BalanceReport {
+  if (!t.balance?.pools) throw new Error('routing table has no balance block');
+  const todayMs = (opts.today ?? new Date()).getTime();
+  const weekAgoMs = todayMs - 7 * 86_400_000;
+  const shareSource: 'plan' | 'primaries' = opts.plan?.length ? 'plan' : 'primaries';
+  const counts: Record<string, number> = {};
+  let total = 0;
+  if (opts.plan?.length) {
+    for (const pick of assignWave(opts.plan, t)) {
+      if (!pick.model) continue;
+      const p = safeProvider(pick.model);
+      if (p) { counts[p] = (counts[p] ?? 0) + 1; total++; }
+    }
+  } else {
+    const shares = primaryShares(t);
+    for (const [p, n] of Object.entries(shares)) { counts[p] = n; total += n; }
+  }
+
+  const byPool: Record<string, BalanceLogEntry[]> = {};
+  for (const entry of opts.logLines ?? []) {
+    let key: string;
+    try { key = normalizeProvider(entry.pool, t); } catch { continue; }
+    (byPool[key] ??= []).push(entry);
+  }
+
+  const rows: PoolBalanceRow[] = [];
+  for (const [pool, cfg] of Object.entries(t.balance.pools)) {
+    const shareRaw = total > 0 ? ((counts[pool] ?? 0) / total) * 100 : 0; // compare unrounded; round only for display
+    const share = Math.round(shareRaw);
+    const entries = byPool[pool] ?? [];
+    const weekEntries = entries.filter(e => e.window === 'week');
+    let weekUsed: number | null = null;
+    let weekDay: number | null = null;
+    let observedAt: string | null = null;
+    if (weekEntries.length) {
+      // latest capture by time, not by string order: ISO texts with other offsets do not sort as times
+      const msOf = (e: BalanceLogEntry) => { const v = Date.parse(e.at ?? e.observed_at ?? ''); return Number.isNaN(v) ? -Infinity : v; };
+      const latestMs = Math.max(...weekEntries.map(msOf));
+      const latestBatch = latestMs > -Infinity ? weekEntries.filter(e => msOf(e) === latestMs) : [weekEntries[weekEntries.length - 1]];
+      const readable = latestBatch.filter(e => e.status === 'read' && typeof e.used_pct === 'number' && Number.isFinite(e.used_pct));
+      if (readable.length) {
+        const best = readable.reduce((a, b) => ((b.used_pct as number) > (a.used_pct as number) ? b : a));
+        weekUsed = best.used_pct as number;
+        weekDay = typeof best.week_day === 'number' ? best.week_day : null;
+        observedAt = best.observed_at ?? best.at ?? null;
+      } else {
+        const last = latestBatch[latestBatch.length - 1];
+        observedAt = last.observed_at ?? last.at ?? null;
+      }
+    }
+
+    // one cap per 5-hour window: readings that share a reset time are the same cap; an unknown reading is no cap
+    const capKeys = new Set(entries.filter(e => {
+      if (e.window !== '5h' || e.status !== 'read') return false;
+      const capped = e.reached === true || (typeof e.used_pct === 'number' && e.used_pct >= 100);
+      if (!capped) return false;
+      const rawTs = e.observed_at ?? e.at;
+      if (!rawTs) return false;
+      const ts = Date.parse(rawTs);
+      return !Number.isNaN(ts) && ts <= todayMs && ts >= weekAgoMs;
+    }).map(e => `${e.sub_pool ?? ''}|${e.resets_at ?? e.observed_at ?? e.at}`));
+    const fiveHourCaps = capKeys.size;
+
+    const under: string[] = [];
+    const over: string[] = [];
+    if (cfg.under?.share_below !== undefined && shareRaw < cfg.under.share_below)
+      under.push(`share ${Number(shareRaw.toFixed(1))}% < ${cfg.under.share_below}%`);
+    if (cfg.under?.week_below !== undefined && weekUsed !== null && weekDay !== null && weekDay >= (cfg.under.from_day ?? 1) && weekUsed < cfg.under.week_below)
+      under.push(`week ${weekUsed}% < ${cfg.under.week_below}% on day ${weekDay}`);
+    if (cfg.over?.week_at !== undefined && weekUsed !== null && weekUsed >= cfg.over.week_at)
+      over.push(`week ${weekUsed}% >= ${cfg.over.week_at}%`);
+    if (cfg.over?.five_hour_caps !== undefined && fiveHourCaps >= cfg.over.five_hour_caps)
+      over.push(`${fiveHourCaps} 5h caps in 7d >= ${cfg.over.five_hour_caps}`);
+
+    const status: PoolBalanceRow['status'] = under.length && over.length ? 'UNDER+OVER' : over.length ? 'OVER' : under.length ? 'UNDER' : 'OK';
+    rows.push({ pool, target: cfg.target, share, week_used: weekUsed, week_day: weekDay, observed_at: observedAt, five_hour_caps: fiveHourCaps, status, under, over });
+  }
+
+  const underPools = rows.filter(r => r.under.length).map(r => r.pool);
+  const overPools = rows.filter(r => r.over.length).map(r => r.pool);
+  const proposed: string[] = [];
+  if (overPools.length && underPools.length) {
+    proposed.push(`shift work off ${overPools.join(', ')} toward ${underPools.join(', ')}`);
+  } else {
+    for (const p of overPools) proposed.push(`shift a row or wave lane off ${p}`);
+    for (const p of underPools) proposed.push(p === 'Claude' ? `route more strong or mid work to ${p}` : `move a mid row's primary toward ${p}`);
+  }
+  return { share_source: shareSource, rows, proposed };
+}
+
+export function formatBalanceReport(report: BalanceReport): string {
+  const lines: string[] = [];
+  if (report.share_source === 'primaries') lines.push('share = table primaries, not planned work');
+  for (const r of report.rows) {
+    const obs = r.observed_at ? ` (${r.observed_at.slice(0, 10)})` : '';
+    const usage = r.week_used === null ? `unknown${obs}` : `${r.week_used}%${obs}`;
+    const flags: string[] = [];
+    if (r.under.length) flags.push(`UNDER: ${r.under.join(', ')}`);
+    if (r.over.length) flags.push(`OVER: ${r.over.join(', ')}`);
+    lines.push(`${r.pool}: target ${r.target}%, share ${r.share}%, week ${usage}, ${flags.length ? flags.join('; ') : 'OK'}`);
+  }
+  lines.push(`proposed: ${report.proposed.length ? report.proposed.join('; ') : 'none (no pool flagged)'}`);
+  return lines.join('\n');
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
   const argv = process.argv.slice(2), cmd = argv[0], t = loadTable();
   const usage = (msg?: string): never => {
     if (msg) console.error(msg);
-    console.error('usage: routing.ts check | render [--write] | assign "1:scoped-code,2:ui" [--down Codex,Claude] [--usage SNAPSHOT.json] | diff PROPOSED.json | pstack [--write] [--rule FILE]');
+    console.error('usage: routing.ts check | render [--write] | assign "1:scoped-code,2:ui" [--down Codex,Claude] [--usage SNAPSHOT.json] | diff PROPOSED.json | pstack [--write] [--rule FILE] | balance [--log FILE] [--plan SPEC] [--today ISO]');
     process.exit(2);
   };
   const flag = (name: string) => { const i = argv.indexOf(name); if (i < 0) return undefined; const v = argv[i + 1]; if (!v || v.startsWith('--')) usage(`${name} needs a value`); return v; };
-  const positional = argv.slice(1).filter((a, i, all) => !a.startsWith('--') && all[i - 1] !== '--down' && all[i - 1] !== '--rule' && all[i - 1] !== '--usage');
+  const positional = argv.slice(1).filter((a, i, all) => !a.startsWith('--') && !['--down', '--rule', '--usage', '--log', '--plan', '--today'].includes(all[i - 1]));
   if (cmd === 'check') {
     let errs = validateTable(t);
     const st = staleness(t);
@@ -407,5 +561,15 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       writeFileSync(TABLE_URL, JSON.stringify(sync.table, null, 2) + '\n');
       writeFileSync(TIERS_URL, spliceTiers(readFileSync(TIERS_URL, 'utf8'), render(sync.table)));
     }
+  } else if (cmd === 'balance') {
+    const logFile = flag('--log');
+    const planSpec = flag('--plan');
+    const todayRaw = flag('--today');
+    const today = todayRaw ? new Date(todayRaw) : new Date();
+    if (Number.isNaN(today.getTime())) usage(`bad --today date "${todayRaw}"`);
+    const plan = planSpec ? planSpec.split(',').filter(Boolean).map(x => { const [id, task] = x.split(':'); if (!id || !task) usage(`bad slice "${x}": write id:row`); return { id, task }; }) : undefined;
+    const logLines = logFile ? parseBalanceLog(readFileSync(logFile, 'utf8')) : [];
+    const live = routedTable(t).table;
+    console.log(formatBalanceReport(balanceReport(live, { logLines, plan, today })));
   } else usage();
 }
