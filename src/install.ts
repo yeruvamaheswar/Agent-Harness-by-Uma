@@ -8,8 +8,10 @@ const MARKERS={instructions:['<!-- BEGIN AGENTIC HARNESS -->','<!-- END AGENTIC 
 const MCP_KEY='agentic_harness';
 const HOOK_SCRIPT='src/policy-hook.ts';
 type Hook={command?:string};
-const isOurHook=(h:Hook)=>!!h.command?.includes(HOOK_SCRIPT);
 const sh=(s:string)=>`'${s.replaceAll("'",`'\\''`)}'`;
+// Only the exact command shape this installer writes is ours. A user's wrapper that mentions the script is not.
+const WORD=String.raw`'(?:[^']|'\\'')*'`, OURS=new RegExp(String.raw`^${WORD} --experimental-strip-types ${WORD.slice(0,-1)}${HOOK_SCRIPT.replace('.',String.raw`\.`)}' --root ${WORD}$`);
+const isOurHook=(h:Hook)=>OURS.test(h.command??'');
 // Installs before the User Rules decision wrote the policy to ~/.cursor/rules/ under this name. Cursor then loaded the policy twice: from this file and from User Rules.
 const RETIRED_RULE='pragmatic-engineer.mdc';
 // process.execPath resolves symlinks, so a versioned Homebrew path breaks on upgrade; prefer a PATH entry that points at the running binary.
@@ -84,7 +86,8 @@ async function retiredRule(root:string):Promise<{path:string;text?:string}|undef
 const INSTALLERS=['codex','claude','antigravity','cursor-files','generic'];
 // The first file each installer writes. generic keeps the path in its receipt, so it has no fixed target.
 const primaryTarget=(platform:string,home:string)=>platform==='codex'?join(codexHome(home),'AGENTS.md'):platform==='claude'?join(claudeHome(home),'CLAUDE.md'):platform==='antigravity'?join(home,'.gemini','GEMINI.md'):platform==='cursor-files'?join(home,'.cursor','mcp.json'):undefined;
-export async function install(root:string,platform:string, home=homedir(), selected?:string):Promise<InstallResult> {
+// keepOriginal: an automatic sync must not move the uninstall point. Uninstall still returns to the state before the harness.
+export async function install(root:string,platform:string, home=homedir(), selected?:string, keepOriginal=false):Promise<InstallResult> {
   if(!INSTALLERS.includes(platform))throw new Error('Supported installers: codex, claude, antigravity, cursor-files, generic. Grok Bot requires profile setup; see docs/platforms.md.');
   const r=selected?await readRelease(root,selected):await current(root), output=render(r);
   const files:{path:string;text:string}[]=[];
@@ -127,7 +130,7 @@ export async function install(root:string,platform:string, home=homedir(), selec
     const before=await safeRead(hooksPath);
     const settings=before.text?JSON.parse(before.text):{};
     const starts:Hook[]=settings.hooks?.sessionStart??[];
-    if(starts.some(h=>isOurHook(h)&&![CODE_ROOT,root].some(d=>h.command!.includes(join(d,HOOK_SCRIPT)))))throw new Error('Existing harness session hook points elsewhere.');
+    if(starts.some(h=>isOurHook(h)&&![CODE_ROOT,root].some(d=>h.command!.includes(sh(join(d,HOOK_SCRIPT))))))throw new Error('Existing harness session hook points elsewhere.');
     const hook={command:`${sh(command.command)} --experimental-strip-types ${sh(join(CODE_ROOT,HOOK_SCRIPT))} --root ${sh(root)}`};
     files.push({path:hooksPath,text:JSON.stringify({...settings,version:settings.version??1,hooks:{...settings.hooks,sessionStart:[...starts.filter(h=>!isOurHook(h)),hook]}},null,2)+'\n'});
   } else {
@@ -138,12 +141,16 @@ export async function install(root:string,platform:string, home=homedir(), selec
   const id=new Date().toISOString().replace(/[:.]/g,'-');
   const receipt:Receipt={platform,version:r.version,files:[],installedAt:id,verification:platform==='cursor-files'?'MCP entry and session hook installed; delete the old User Rule once (status lists it under manualSteps); fresh-session behavior not yet verified':'files installed; fresh-session behavior not yet verified'};
   const rule=platform==='cursor-files'?await retiredRule(root):undefined, ruleBackup=join('.state','backups',platform,id,RETIRED_RULE);
+  const earlier=keepOriginal?await previousReceipt(root,platform):null, before:{text:string;existed:boolean}[]=[];
   // Back up every target before making the first change.
   for(const [i,file] of files.entries()){
     const old=await safeRead(file.path),backup=join('.state','backups',platform,id,`${i}.txt`);
     await atomic(join(root,backup),old.text);
+    before.push(old);
+    // The first backup is carried forward only while the file is exactly what the harness last wrote. After a user edit, the new backup holds that edit.
+    const kept=earlier?.files.find(f=>f.path===file.path), origin=kept&&old.existed&&hash(old.text)===kept.hash?{backup:kept.backup,existed:kept.existed}:{backup,existed:old.existed};
     const scope=platform==='codex'?(i===0?'instructions':'codex-mcp'):platform==='claude'||platform==='antigravity'?'instructions':platform==='cursor-files'?(i===0?'cursor-mcp':'cursor-hooks'):undefined;
-    receipt.files.push({path:file.path,hash:hash(file.text),backup,existed:old.existed,scope,ownedHash:hash(owned(file.text,scope))});
+    receipt.files.push({path:file.path,hash:hash(file.text),...origin,scope,ownedHash:hash(owned(file.text,scope))});
   }
   if(rule?.text!==undefined)await atomic(join(root,ruleBackup),rule.text);
   const written:number[]=[];let removed=false;
@@ -153,7 +160,7 @@ export async function install(root:string,platform:string, home=homedir(), selec
     await saveJSON(join(root,'.state','installations',platform+'.json'),receipt);
   } catch(e) {
     if(removed)await atomic(rule!.path,rule!.text!);
-    for(const i of written.reverse()){const f=receipt.files[i];if(f.existed)await atomic(f.path,await readFile(join(root,f.backup),'utf8'));else await unlink(f.path);}
+    for(const i of written.reverse()){const f=files[i];if(before[i].existed)await atomic(f.path,before[i].text);else await unlink(f.path);}
     throw e;
   }
   if(!rule)return receipt;
@@ -171,7 +178,7 @@ export async function syncInstalls(root:string,home=homedir()):Promise<Synced[]>
       const listed=(await previousReceipt(root,platform))!.files.map(f=>f.path), target=primaryTarget(platform,home);
       // A shell with another CODEX_HOME or CLAUDE_CONFIG_DIR must not create a second copy somewhere else.
       if(target&&!listed.includes(target)){results.push({platform,skipped:`Installed at ${listed.join(', ')}, but this shell resolves ${target}. Run install ${platform} to move it.`});continue;}
-      const r=await install(root,platform,home);
+      const r=await install(root,platform,home,undefined,true);
       results.push({platform,version:r.version,...(r.warnings?{warnings:r.warnings}:{})});
     } catch(e) { results.push({platform,error:(e as Error).message}); }
   }

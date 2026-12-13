@@ -4,7 +4,7 @@ import {mkdtemp,mkdir,readFile,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {publish,loadSnapshot,digest} from '../src/core.ts';
-import {install,syncInstalls} from '../src/install.ts';
+import {install,syncInstalls,uninstall} from '../src/install.ts';
 
 async function fixture(){
   const root=await mkdtemp(join(tmpdir(),'harness-sync-')),home=await mkdtemp(join(tmpdir(),'harness-home-'));
@@ -40,4 +40,13 @@ test('a shell that resolves another config folder skips that platform and writes
   assert.match(r[0].skipped!,/Run install claude to move it/);
   await assert.rejects(readFile(join(elsewhere,'.claude/CLAUDE.md'),'utf8'),/ENOENT/);
   assert.match(await readFile(f.claude,'utf8'),/Harness release 1\.0\.0\./);
+});
+test('uninstall after a sync returns to the state before the harness; a user edit between releases is kept',async()=>{
+  const f=await fixture();await mkdir(join(f.home,'.gemini'));await writeFile(f.gemini,'# My own rules\n');
+  for(const p of ['claude','antigravity'])await install(f.root,p,f.home);
+  await writeFile(f.gemini,(await readFile(f.gemini,'utf8'))+'# Added later\n');
+  await second(f);await syncInstalls(f.root,f.home);
+  await uninstall(f.root,'claude');await uninstall(f.root,'antigravity');
+  await assert.rejects(readFile(f.claude,'utf8'),/ENOENT/);
+  assert.match(await readFile(f.gemini,'utf8'),/# Added later/);
 });

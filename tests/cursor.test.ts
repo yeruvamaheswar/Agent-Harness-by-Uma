@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,writeFile,readFile,mkdir,readdir,access,symlink,rm,chmod} from 'node:fs/promises';
+import {mkdtemp,writeFile,readFile,mkdir,readdir,access,symlink,rm,chmod,cp} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -142,13 +142,18 @@ test('CLI: the paste reminder shows until the hook is installed; then the old ru
 });
 
 test('install cursor-files keeps other hooks, replaces its own, and refuses a harness hook from another folder',async()=>{
- const f=await fixture(),other={command:'./mine.sh'};
+ const f=await fixture(),other={command:"./mine.sh && node src/policy-hook.ts --root x"};
  await writeFile(f.hooks,JSON.stringify({version:1,hooks:{sessionStart:[other],stop:[other]}}));
  await install(f.root,'cursor-files',f.home);await install(f.root,'cursor-files',f.home);
  const {hooks}=JSON.parse(await readFile(f.hooks,'utf8'));
  assert.deepEqual([hooks.sessionStart.length,hooks.sessionStart[0],hooks.stop],[2,other,[other]]);
- const foreign=JSON.stringify({version:1,hooks:{sessionStart:[{command:"node '/elsewhere/src/policy-hook.ts'"}]}});
+ const foreign=JSON.stringify({version:1,hooks:{sessionStart:[{command:"'node' --experimental-strip-types '/elsewhere/src/policy-hook.ts' --root '/elsewhere'"}]}});
  await writeFile(f.hooks,foreign);
  await assert.rejects(install(f.root,'cursor-files',f.home),/session hook points elsewhere/);
  assert.equal(await readFile(f.hooks,'utf8'),foreign);
+});
+test('a harness folder with an apostrophe in its path installs its hook twice without refusing itself',async()=>{
+ const f=await fixture(),root=join(f.home,"dev's harness");await cp(f.root,root,{recursive:true});
+ await install(root,'cursor-files',f.home);await install(root,'cursor-files',f.home);
+ assert.equal(JSON.parse(await readFile(f.hooks,'utf8')).hooks.sessionStart.length,1);
 });
