@@ -8,10 +8,10 @@ These are the user's subscriptions.
 | Agent | Plan | Use for | Not for |
 |---|---|---|---|
 | Claude | $100/mo | Lead. Architecture, hard debugging, cross-module contracts. Auth, secrets, data deletion, release. One lane of each mid wave | Search, housekeeping, and docs when another pool has room |
-| Codex | $20/mo | Fallback and a wave lane for scoped coding (gpt-6.1-sol/medium, AA 46). Docs and refactor lanes. Mid and strong reviews. Through `codex exec` only (1.7.0), probe first. Smallest pool: one lane per wave, not the whole wave | Open design questions. Long fan-outs |
+| Codex | $20/mo | Primary for refactors (gpt-6.2-sol/medium). Wave lane for docs and scoped coding. Fallback for architecture and risk, and the strong reviewer (gpt-6.3-astra, user high-tier pick 2026-12-13). Through `codex exec` only (1.7.0; codex-cli 0.177.4 or later), probe first. Smallest pool: one lane per wave, not the whole wave | Open design questions. Long fan-outs |
 | Grok Build | $30/mo | Primary for UI and refactors. Hands-on edits, bounded merge conflicts. One lane of search and scoped-coding waves. Always `Grok Build (Auto)` (D6) | Integrating slices it built. Strong slices |
 | Grok | $30/mo, optional | Research before or beside planning. Alternatives. Assumption challenge. Optional critic in `Review:` | Building a slice. `Model:` or `Fallback:` |
-| Antigravity | $20/mo, routable | Primary for scoped coding (Gemini 4 Neon low, user choice 2026-12-13), search, housekeeping, and docs (Gemini 4 Hydrogen). Default second-family reviewer (Neon). Strong fallback (Carbon) | Slices whose model has no row in `model-tiers.md` (`tier unknown`) |
+| Antigravity | $20/mo, routable | Primary for scoped coding, UI, and docs (Gemini 4 Neon, user mid-tier pick 2026-12-13). Hydrogen is not routed (user choice 2026-12-13) | Slices whose model has no row in `model-tiers.md` (`tier unknown`) |
 
 - Default active stack: Claude, Codex, Grok Build, and Antigravity, $170/mo. With Grok: $200/mo.
 - These are subscription prices. They are not API credit and not a quota.
@@ -31,8 +31,8 @@ The user pays for subscriptions, not for API use. Route by pool quota, never by 
 - Put the work in the pool with the most free quota that has a capable model. The Claude pool is the largest. The ChatGPT pool is the smallest.
 - An API price in `model-tiers.md` is a tier hint only. It is not the cost of a slice.
 - Start cost: a Codex child started through T3 sends about 345k to 372k more input tokens in its first request than the same task through `codex exec` (about 28k). Count this cost against the ChatGPT pool for every T3 Codex child.
-- gpt-6.2-sol and gpt-6.2-astra exist only through T3. Plain `codex exec` on the ChatGPT account rejects them. The CLI has gpt-6.1-sol.
-- Codex route (R-D3, changed in 1.7.0): Codex runs only through `codex exec`. Start no T3 Codex child. Send a mid Codex review through `codex exec` with gpt-6.1-sol. Write it as `Codex CLI (gpt-6.1-sol/low)` or `Codex CLI (gpt-6.1-sol/medium)`; high and above are strong efforts. The engine hands this route to the lead; it never starts it. D8 (the gpt-6.2 ladder) is suspended while Codex runs only through `codex exec`.
+- codex-cli 0.162.1 refused gpt-6.2-sol and gpt-6.3-astra on the ChatGPT account; 0.177.4 runs both (probe 2026-12-13). There is no gpt-6.3-sol.
+- Codex route (R-D3, changed in 1.7.0): Codex runs only through `codex exec`. Start no T3 Codex child. Write it as `Codex CLI (gpt-6.2-sol/effort)` or, for strong work and strong reviews, `Codex CLI (gpt-6.3-astra/effort)`. The engine hands this route to the lead; it never starts it.
 - Codex probe first (1.7.0): before any Codex work, run `codex exec --skip-git-repo-check -s read-only "Reply with exactly: ok" < /dev/null`. No answer: route to Neon or Claude now. Do not start a T3 Codex child to test the limit. Do not schedule a resume on a reset time that no probe confirmed. Evidence: 77 of 278 Codex runs failed, most on the ChatGPT usage limit (T3 state, audit 2026-12-10).
 - Second-family reviewer (R-D4): the default is Neon via Antigravity, for example `Antigravity (gemini-4-neon/low)` for a mid slice. Neon via Grok Build is the overflow when the Google pool is low or Antigravity fails.
 - Grok Build lists Gemini 4 Neon, Carbon, Hydrogen, and Argon with the option `reasoning_effort` (discovery 2026-12-05). For Neon via Grok Build, name the model and effort: `Grok Build (gemini-4-neon/effort)`. This is an exception to Grok Build `auto`. Argon has no row in `model-tiers.md`: it is `tier unknown`.
@@ -77,7 +77,7 @@ When a wave holds two or more slices, spread them: run `routing.ts assign "1:sco
 ## Only Grok Build stays auto
 - Write `Grok Build (Auto)` in `Model:`, `Review:`, and `Fallback:`. Do not override the Grok Build model. This is the user's decision. One exception: Neon via Grok Build as the overflow reviewer is `Grok Build (gemini-4-neon/effort)` (see "Pools and start cost").
 - In T3 Code, `auto` for Grok Build means the model id `default` (Auto).
-- Codex names its model and effort on the CLI route: `Codex CLI (gpt-6.1-sol/effort)`. The lint warns on `Codex (auto)`. Old plans that name a Codex model without `CLI`, or `Codex (auto)`, still parse.
+- Codex names its model and effort on the CLI route: `Codex CLI (gpt-6.2-sol/effort)`. The lint warns on `Codex (auto)`. Old plans that name a Codex model without `CLI`, or `Codex (auto)`, still parse.
 - Antigravity names its model and effort: `Antigravity (model-id/effort)`, for example `Antigravity (gemini-4-neon/medium)`. The effort is the T3 option `thought_level`.
 - Write discovery results, such as the T3 model id used, in Existing state and in the Worker tracking table.
 
@@ -107,7 +107,7 @@ Rules:
 - The reviewer's tier is at or above the slice size.
 - The default second-family reviewer is Neon via Antigravity. Neon via Grok Build is the overflow. See "Pools and start cost".
 - When Codex is unavailable, the fallback reviewer for a strong slice is `Antigravity (gemini-4-neon/medium)`. Never use a mid-tier reviewer on a strong slice.
-- A Claude-built cross-layer tracer is reviewed by `Antigravity (gemini-4-neon/medium)`, or by `Codex CLI (gpt-6.1-sol/high)` when the Google pool is low.
+- A Claude-built cross-layer tracer is reviewed by `Codex CLI (gpt-6.3-astra/high)`, or by `Antigravity (gemini-4-neon/high)` when the ChatGPT pool is low.
 - The reviewer reads the actual diff and runs `Verify:`. A summary is not a diff.
 - The reviewer never weakens a test or a requirement to make a slice pass.
 - The reviewer reports findings. The builder fixes them.
@@ -122,9 +122,9 @@ Rules:
 
 | Builder | Escalation step | Typical `Fallback:` |
 |---|---|---|
-| Codex CLI (gpt-6.1-sol/effort) | Raise the effort one level, up to `xhigh`; never `ultra`. Then go to `Fallback:`. (D8, the gpt-6.2 ladder, is suspended while Codex runs only through `codex exec`.) | The row's fallback in the routing table: another provider at or above the slice size |
+| Codex CLI (gpt-6.2-sol/effort) | Raise the effort one level, up to `xhigh`; never `ultra`. Then go to `Fallback:`. | The row's fallback in the routing table: another provider at or above the slice size |
 | Antigravity (model-id/effort) | The same model at the next `thought_level` that the host lists. With no step left, go to `Fallback:` | A model in another family at or above the slice size |
-| Grok Build (Auto) | Grok Build rerun with the failing output and the review findings | The row's fallback in the routing table, for example `Codex CLI (gpt-6.1-sol/medium)` or `Claude (sonnet/high)` |
+| Grok Build (Auto) | Grok Build rerun with the failing output and the review findings | The row's fallback in the routing table, for example `Codex CLI (gpt-6.2-sol/medium)` or `Claude (opus/medium)` |
 | Claude (rung) | Raise effort one level, up to `high`. Past `high`, go to the next model up at `medium`: haiku/high to sonnet/medium, sonnet/high to opus/medium, opus/high to fable/medium. Past fable/high, go to `Fallback:` | The row's fallback in the routing table: another provider at or above the slice size. A new Claude session only under the integration exception |
 
 ### Attempt budget

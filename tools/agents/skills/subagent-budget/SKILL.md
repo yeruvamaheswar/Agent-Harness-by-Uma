@@ -25,9 +25,9 @@ The user pays for subscriptions, not for API use. The pools are Claude $100, Gro
 
 - Put the child in the pool with the most free quota that has a capable model.
 - A Codex child started through T3 costs about 345k to 372k more input tokens at start. The same task through `codex exec` sent about 28k.
-- gpt-6.2-sol and gpt-6.2-astra exist only through T3. Plain `codex exec` on the ChatGPT account rejects them. It has gpt-6.1-sol.
-- Reach Codex only through `codex exec` (1.7.0); start no T3 Codex child. Run a mid Codex review through `codex exec` with gpt-6.1-sol, in the background with a log file.
-- D8 (the gpt-6.2 ladder, Astra last) is suspended while Codex runs only through `codex exec`.
+- `codex exec` (codex-cli 0.177.4 or later) runs gpt-6.2-sol and gpt-6.3-astra. Older CLIs reject them.
+- Reach Codex only through `codex exec` (1.7.0); start no T3 Codex child. Run Codex work and reviews through `codex exec` (gpt-6.2-sol, or gpt-6.3-astra for strong work), in the background with a log file.
+- Heavy work stays with Claude, which delegates. User ranking 2026-12-13: mid Opus, Neon, Sol 6.2, Grok Build; high Astra 6.3, Fable 5.2. The routing table encodes it.
 - The default second-family reviewer is Neon via Antigravity, for example `Antigravity (gemini-4-neon/low)` for a mid review. Neon via Grok Build is the overflow.
 - Read quota before a fan-out: `agy -p "/usage"` for Antigravity, and the `token_count` events in the Codex session log for Codex. Label any number that is not shown `unknown`.
 

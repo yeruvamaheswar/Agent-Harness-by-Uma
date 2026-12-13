@@ -37,7 +37,7 @@ Add a mode word when you want one: `quick`, `standard`, `sprint`, or `deep`. Wit
 
 - One table decides: `references/routing-table.json`. `model-tiers.md` shows it as a generated block, and `scripts/routing.ts` reads it. Each task row names a primary by fit, a fallback from another provider, a parallel wave across providers, and the escalation step.
 - No provider and no model is a default. A test fails when one provider holds half the primaries, when a fallback shares its primary's provider, or when a doc keeps an old default.
-- Today's primaries (2026-12-13): Gemini 4 Neon for scoped coding; Gemini 4 Hydrogen for search, housekeeping, and docs; Grok Build (Auto) for UI and refactors; Claude Opus for architecture, risk work, and the lead. Codex runs only through `codex exec` and is a fallback, a wave lane, and a reviewer.
+- Today's primaries (2026-12-13, user ranking): Claude does heavy work and delegates: Fable 5.2 for architecture and risk, Opus for the lead. Gemini 4 Neon for scoped coding, UI, and docs; Codex gpt-6.2-sol for refactors; Grok Build (Auto) for search and housekeeping. Opus is the mid fallback and mid reviewer; Codex gpt-6.3-astra is the strong fallback and strong reviewer. Hydrogen is not routed. Codex runs only through `codex exec`.
 - Waves spread: `routing.ts assign "1:scoped-code,2:scoped-code,3:ui" --down Codex` gives each slice the least-loaded available provider from its row's wave.
 - Cross-provider review: the reviewer of a mid or strong slice comes from another provider and, where known, another model family.
 - Grok: optional reviewer and critic only, never a builder or fallback. The Grok provider is disabled on this host.

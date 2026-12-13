@@ -68,10 +68,10 @@ test('EVAL-5: Fallback first; same agent, exhausted, and incapable agents are ex
   // default ranks: Cursor (2) cannot take an opus-level slice; the cheapest capable pool entry follows the Fallback
   const hard = rankCandidates({ model: 'Claude (opus/high)', fallback: 'Cursor (auto)' }, 'Claude (opus/high)', false, snap({}), P, NO_HOST);
   // the 1.7.1 pool spreads across providers: Neon via Antigravity and the Codex CLI qualify for an opus-level slice
-  assert.deepEqual(hard.candidates.map(c => c.label), ['Antigravity (gemini-4-neon/medium)', 'Codex CLI (gpt-6.1-sol/high)']);
+  assert.deepEqual(hard.candidates.map(c => c.label), ['Antigravity (gemini-4-neon/medium)', 'Codex CLI (gpt-6.2-sol/high)']);
   const easy = rankCandidates({ model: 'Claude (sonnet/medium)', fallback: 'Codex (auto)' }, 'Claude (sonnet/medium)', false, snap({}), P, NO_HOST);
   // equal cost ranks the stronger first: Neon (3) and the Codex CLI (3) before Grok Build (2)
-  assert.deepEqual(easy.candidates.map(c => c.label), ['Codex (auto)', 'Antigravity (gemini-4-neon/medium)', 'Codex CLI (gpt-6.1-sol/high)', 'Grok Build (Auto)'], 'Fallback first, then the cheapest');
+  assert.deepEqual(easy.candidates.map(c => c.label), ['Codex (auto)', 'Antigravity (gemini-4-neon/medium)', 'Codex CLI (gpt-6.2-sol/high)', 'Grok Build (Auto)'], 'Fallback first, then the cheapest');
 });
 
 test('EVAL-5: a context limit suggests a fresh session of the same agent first; caps exclude a missing provider', () => {
@@ -433,7 +433,7 @@ test('review 8: Grok never builds, and an unranked slice Model needs the highest
   const r = rankCandidates({ model: 'Claude (mythos/high)', fallback: 'Grok (default)' }, 'Claude (mythos/high)', false, snap({}), P, NO_HOST);
   assert.ok(!r.candidates.some(c => c.label.startsWith('Grok')));
   assert.equal(r.need, 3);
-  assert.deepEqual(r.candidates.map(c => c.label), ['Antigravity (gemini-4-neon/medium)', 'Codex CLI (gpt-6.1-sol/high)']);
+  assert.deepEqual(r.candidates.map(c => c.label), ['Antigravity (gemini-4-neon/medium)', 'Codex CLI (gpt-6.2-sol/high)']);
 });
 
 test('review 8: prepare refuses Grok', async () => {

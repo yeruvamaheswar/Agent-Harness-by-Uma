@@ -74,7 +74,7 @@ Understand → Design → Slice → Implement → Test → Review → Integrate 
 - Run `node --experimental-strip-types scripts/routing.ts check` (in this skill's folder) at plan start. When it prints `STALE`, or discovery lists a model that is not in "Known models", run the `refresh-models` skill before you route. Record the check result in Existing state.
 - Route from the routing table in `references/model-tiers.md` (source: `references/routing-table.json`). Give each slice a task row; the row's primary is the start and the size is the floor. No provider is a default. A model with no row in "Tiers" is `tier unknown`.
 - Spread each wave across providers: run `routing.ts assign` with the wave's slices and the providers that are down (failed probe, or quota at `prepare` or worse). It returns the least-loaded available provider from each row's wave and a reviewer from another provider. Use its output for `Model:` and `Review:`; deviate only with a written reason.
-- Never invent model IDs, quotas, usage, costs, or tiers. Only Grok Build stays `Grok Build (Auto)`. Codex names `Codex CLI (gpt-6.1-sol/effort)`. Exception: pstack panels in Grok Build use the named models in `~/.cursor/rules/pstack-models.mdc`. Record discovery results in Existing state, not in `Model:`.
+- Never invent model IDs, quotas, usage, costs, or tiers. Only Grok Build stays `Grok Build (Auto)`. Codex names `Codex CLI (gpt-6.2-sol/effort)`. Exception: pstack panels in Grok Build use the named models in `~/.cursor/rules/pstack-models.mdc`. Record discovery results in Existing state, not in `Model:`.
 - A subscription price is not API credit. Do not assume unlimited concurrency. Use no separately billed API without the user's authorization.
 
 ## Execution (only when authorized)

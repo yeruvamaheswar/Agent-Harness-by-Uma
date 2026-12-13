@@ -4,10 +4,11 @@
   "stale_after_days": 21,
   "sources": [
     "T3 orchestrator_capabilities, 2026-12-13 (providers, model ids, efforts)",
-    "CLI probes, 2026-12-13: claude 2.1.346, codex-cli 0.162.1 (probe answered ok), agy 1.5.30 (/usage: Gemini 100% weekly and 5-hour), cursor-agent 2026.11.19 (lists models), grok 1.0.104 (installed; no T3 provider)",
+    "CLI probes, 2026-12-13: claude 2.1.346, codex-cli 0.162.1 (probe answered ok; refused gpt-6.2-sol and gpt-6.3-astra on the ChatGPT plan), upgraded to codex-cli 0.177.4 (gpt-6.2-sol and gpt-6.3-astra answered ok), agy 1.5.30 (/usage: Gemini 100% weekly and 5-hour), cursor-agent 2026.11.19 (lists models), grok 1.0.104 (installed; no T3 provider)",
     "https://artificialanalysis.ai/leaderboards/models (AA Intelligence Index v5.0.2), read 2026-12-13",
     "https://artificialanalysis.ai/models/gpt-6-3-astra and /models/grok-4-7, read 2026-12-13",
-    "https://arena.ai/leaderboard/webdev, dated 2026-12-10, read 2026-12-13"
+    "https://arena.ai/leaderboard/webdev, dated 2026-12-10, read 2026-12-13",
+    "User ranking, 2026-12-13: mid Opus 5.5 > Gemini Neon > GPT-6.2 Sol > Grok Build; high Astra 6.3 > Fable 5.2; no Hydrogen; heavy work is Claude, which delegates"
   ],
   "providers": {
     "Claude": {
@@ -53,8 +54,22 @@
       "driverKind": "codex",
       "cli": "codex",
       "route": "cli-handoff",
-      "note": "Only through `codex exec` (1.7.0). Probe first. The CLI has gpt-6.1-sol only; T3 Codex children are not started.",
+      "note": "Only through `codex exec` (1.7.0), codex-cli 0.177.4 or later (0.162.1 refuses 6.2-sol and 6.3-astra). Probe first. T3 Codex children are not started.",
       "models": {
+        "gpt-6.2-sol": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "gpt-6.3-astra": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
         "gpt-6.1-sol": [
           "low",
           "medium",
@@ -87,7 +102,7 @@
       "driverKind": "antigravity",
       "cli": "agy",
       "route": "t3",
-      "note": "The claude-* models here are the Claude family on the Google pool: never a second-family reviewer for a Claude builder.",
+      "note": "The claude-* models here are the Claude family on the Google pool: never a second-family reviewer for a Claude builder. Hydrogen is not routed (user choice 2026-12-13).",
       "models": {
         "gemini-4-neon": [
           "low",
@@ -99,12 +114,6 @@
           "low",
           "medium",
           "high"
-        ],
-        "gemini-4-hydrogen": [
-          "low",
-          "medium",
-          "high",
-          "xhigh"
         ],
         "claude-opus-5-5": [
           "low",
@@ -132,110 +141,110 @@
       "id": "search",
       "task": "Search, read logs, summarize, mechanical edit (up to 3 files)",
       "size": "cheap",
-      "primary": "Antigravity (gemini-4-hydrogen/low)",
+      "primary": "Grok Build (Auto)",
       "fallback": "Claude (haiku/medium)",
       "wave": [
-        "Antigravity (gemini-4-hydrogen/low)",
+        "Grok Build (Auto)",
         "Claude (haiku/medium)",
-        "Grok Build (Auto)"
+        "Antigravity (gemini-4-neon/low)"
       ],
-      "escalate": "Check fails once, or work grows past 3 files: gemini-4-hydrogen/medium",
-      "basis": "AA: Hydrogen low 27, Haiku medium 25; Google pool 100% free"
+      "escalate": "Check fails once, or work grows past 3 files: Fallback",
+      "basis": "Cheap work stays off Claude and off Hydrogen (user 2026-12-13)"
     },
     {
       "id": "housekeeping",
       "task": "Scheduled housekeeping",
       "size": "cheap",
-      "primary": "Antigravity (gemini-4-hydrogen/low)",
+      "primary": "Grok Build (Auto)",
       "fallback": "Claude (haiku/medium)",
       "wave": [
-        "Antigravity (gemini-4-hydrogen/low)",
+        "Grok Build (Auto)",
         "Claude (haiku/medium)"
       ],
       "escalate": "never: skip the run",
-      "basis": "AA: Hydrogen low 27; keeps the Claude pool for judgment work"
+      "basis": "Keeps the Claude pool for heavy work"
     },
     {
       "id": "docs",
       "task": "Docs and multi-file prose from a clear outline",
       "size": "mid",
-      "primary": "Antigravity (gemini-4-hydrogen/medium)",
-      "fallback": "Claude (sonnet/medium)",
+      "primary": "Antigravity (gemini-4-neon/low)",
+      "fallback": "Codex CLI (gpt-6.2-sol/low)",
       "wave": [
-        "Antigravity (gemini-4-hydrogen/medium)",
-        "Claude (sonnet/medium)",
-        "Codex CLI (gpt-6.1-sol/low)"
+        "Antigravity (gemini-4-neon/low)",
+        "Codex CLI (gpt-6.2-sol/low)",
+        "Claude (opus/low)"
       ],
-      "escalate": "Review finds a wrong fact: gemini-4-hydrogen/high",
-      "basis": "AA: Hydrogen medium 41, Sonnet medium 31, Sol low 35"
+      "escalate": "Review finds a wrong fact: gemini-4-neon/medium, then Fallback",
+      "basis": "User mid ranking: Neon 2nd; AA: Neon low 44"
     },
     {
       "id": "scoped-code",
       "task": "Scoped coding and tests from a clear spec",
       "size": "mid",
       "primary": "Antigravity (gemini-4-neon/low)",
-      "fallback": "Codex CLI (gpt-6.1-sol/medium)",
+      "fallback": "Claude (opus/medium)",
       "wave": [
         "Antigravity (gemini-4-neon/low)",
-        "Codex CLI (gpt-6.1-sol/medium)",
-        "Grok Build (Auto)",
-        "Claude (sonnet/medium)"
+        "Claude (opus/medium)",
+        "Codex CLI (gpt-6.2-sol/medium)",
+        "Grok Build (Auto)"
       ],
       "escalate": "One failed check after one fix: the same model one effort up, then Fallback",
-      "basis": "User choice 2026-12-13: Neon over Sol and Hydrogen; AA: Neon low 44, Sol medium 46, Sonnet medium 31; Codex probe first"
+      "basis": "User mid ranking: Opus, Neon, Sol 6.2, Grok Build; Claude delegates, so Neon builds and Opus is the fallback"
     },
     {
       "id": "refactor",
       "task": "Refactors, hands-on multi-file edits, bounded merge conflicts",
       "size": "mid",
-      "primary": "Grok Build (Auto)",
-      "fallback": "Codex CLI (gpt-6.1-sol/medium)",
+      "primary": "Codex CLI (gpt-6.2-sol/medium)",
+      "fallback": "Antigravity (gemini-4-neon/medium)",
       "wave": [
-        "Grok Build (Auto)",
-        "Codex CLI (gpt-6.1-sol/medium)",
-        "Claude (sonnet/medium)"
+        "Codex CLI (gpt-6.2-sol/medium)",
+        "Claude (opus/medium)",
+        "Grok Build (Auto)"
       ],
-      "escalate": "Grok Build rerun with the failing output, then Fallback",
-      "basis": "Portfolio fit: Grok Build does hands-on edits (D6)"
+      "escalate": "Rerun with the failing output one effort up, then Fallback",
+      "basis": "User mid ranking: Sol 6.2 3rd; AA: 6.2 Sol max 57"
     },
     {
       "id": "ui",
       "task": "Visual and UI work (Impeccable skill and a browser check)",
       "size": "mid",
-      "primary": "Grok Build (Auto)",
-      "fallback": "Claude (sonnet/high)",
+      "primary": "Antigravity (gemini-4-neon/medium)",
+      "fallback": "Claude (opus/medium)",
       "wave": [
-        "Grok Build (Auto)",
         "Antigravity (gemini-4-neon/medium)",
-        "Claude (sonnet/high)"
+        "Claude (opus/medium)",
+        "Grok Build (Auto)"
       ],
-      "escalate": "Layout check fails twice: Claude (opus/medium)",
-      "basis": "WebDev Arena 2026-12-10: Opus, Fable, Sonnet, Neon, Carbon in the top 8; Grok Build reads ~/.claude/skills"
+      "escalate": "Layout check fails twice: Fallback",
+      "basis": "WebDev Arena 2026-12-10: Opus 1817, Neon 1761; user mid ranking"
     },
     {
       "id": "architecture",
       "task": "Architecture, hard bugs, cross-module contracts",
       "size": "strong",
-      "primary": "Claude (opus/medium)",
-      "fallback": "Antigravity (gemini-4-carbon/low)",
+      "primary": "Claude (fable/medium)",
+      "fallback": "Codex CLI (gpt-6.3-astra/medium)",
       "wave": [
-        "Claude (opus/medium)",
-        "Antigravity (gemini-4-carbon/low)"
+        "Claude (fable/medium)",
+        "Codex CLI (gpt-6.3-astra/medium)"
       ],
-      "escalate": "Two failed checks or no root cause in 30 minutes: opus/high, then fable/medium",
-      "basis": "D7: Opus first for terminal-heavy work; AA: Opus medium 48, Carbon low 54"
+      "escalate": "Two failed checks or no root cause in 30 minutes: fable/high, then Fallback",
+      "basis": "Heavy work is Claude (user 2026-12-13); high ranking: Astra 6.3, Fable 5.2; AA: Fable max 65, Astra max 64"
     },
     {
       "id": "risk",
       "task": "Auth, secrets, data deletion, installers, public release, money",
       "size": "strong",
-      "primary": "Claude (opus/high)",
-      "fallback": "Antigravity (gemini-4-carbon/medium)",
+      "primary": "Claude (fable/high)",
+      "fallback": "Codex CLI (gpt-6.3-astra/high)",
       "wave": [
-        "Claude (opus/high)"
+        "Claude (fable/high)"
       ],
       "escalate": "A high finding: a second reviewer from a third provider",
-      "basis": "AA: Opus high 52, Carbon medium 58; one builder at a time on risk work"
+      "basis": "Heavy work is Claude; Astra 6.3 reviews; one builder at a time on risk work"
     },
     {
       "id": "lead",
@@ -245,7 +254,7 @@
       "fallback": "none",
       "wave": [],
       "escalate": "Only with a written reason: fable/medium",
-      "basis": "Claude lead decides fallback (user decision)"
+      "basis": "Claude leads and delegates (user 2026-12-13)"
     }
   ],
   "review": {
@@ -255,34 +264,26 @@
         "CI"
       ],
       "mid": [
-        "Antigravity (gemini-4-neon/low)",
-        "Codex CLI (gpt-6.1-sol/medium)",
-        "Claude (sonnet/medium)"
+        "Claude (opus/medium)",
+        "Antigravity (gemini-4-neon/medium)",
+        "Codex CLI (gpt-6.2-sol/medium)",
+        "Grok Build (Auto)"
       ],
       "strong": [
-        "Antigravity (gemini-4-neon/medium)",
-        "Codex CLI (gpt-6.1-sol/high)",
-        "Claude (opus/medium)"
+        "Codex CLI (gpt-6.3-astra/high)",
+        "Claude (fable/high)",
+        "Antigravity (gemini-4-neon/high)"
       ]
     }
   },
   "replacement_pool": [
     "Grok Build (Auto)",
     "Antigravity (gemini-4-neon/medium)",
-    "Codex CLI (gpt-6.1-sol/high)",
-    "Claude (sonnet/high)",
-    "Claude (opus/high)"
+    "Codex CLI (gpt-6.2-sol/high)",
+    "Claude (opus/high)",
+    "Claude (sonnet/high)"
   ],
   "pending_models": [
-    {
-      "provider": "Codex",
-      "model": "gpt-6.3-astra",
-      "seen": "2026-12-13",
-      "aa": "low 43, medium 57, high 61, xhigh 62, max 64; 1M context; released 2026-12-11",
-      "where": "T3 only; T3 Codex children are not started in 1.7.0",
-      "proposed_tier": "mid at low, strong from medium",
-      "status": "tier approved 2026-12-13 (mid at low, strong from medium); not routed while Codex is CLI-only"
-    },
     {
       "provider": "Grok Build",
       "model": "grok-4.7",

@@ -30,7 +30,7 @@ export const DEFAULT_POLICY: Policy = {
   // A copy of `replacement_pool` in multi-agent-planning/references/routing-table.json, the single routing source.
   // The engine stays self-contained (an installed scripts folder alone must run), so tests/routing.test.ts pins the two equal.
   // One entry per provider, so a quota stop never leaves only Claude.
-  pool: ['Grok Build (Auto)', 'Antigravity (gemini-4-neon/medium)', 'Codex CLI (gpt-6.1-sol/high)', 'Claude (sonnet/high)', 'Claude (opus/high)'],
+  pool: ['Grok Build (Auto)', 'Antigravity (gemini-4-neon/medium)', 'Codex CLI (gpt-6.2-sol/high)', 'Claude (opus/high)', 'Claude (sonnet/high)'],
 };
 
 const ORDER: Level[] = ['normal', 'unknown', 'assess', 'prepare', 'transfer', 'exhausted'];

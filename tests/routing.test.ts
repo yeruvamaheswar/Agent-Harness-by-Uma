@@ -21,7 +21,8 @@ test('the table is valid: every routed model maps to a routable provider, its ad
 test('adapter check rejects what the host cannot run', () => {
   assert.match(refErrors('Grok (default)', T).join(), /disabled/);
   assert.match(refErrors('Codex (gpt-6.1-sol/medium)', T).join(), /only through the CLI route/);
-  assert.match(refErrors('Codex CLI (gpt-6.2-sol/medium)', T).join(), /not configured/);
+  assert.match(refErrors('Codex CLI (gpt-6-luna/medium)', T).join(), /not configured/);
+  assert.match(refErrors('Antigravity (gemini-4-hydrogen/low)', T).join(), /not configured/, 'Hydrogen is not routed (user 2026-12-13)');
   assert.match(refErrors('Antigravity (gemini-4-carbon/xhigh)', T).join(), /effort "xhigh" is not listed/);
   assert.match(refErrors('Antigravity (gemini-4-neon)', T).join(), /name an effort/);
   assert.deepEqual(refErrors('Grok Build (Auto)', T), []);
@@ -158,4 +159,10 @@ test('diff shows each proposed row change with its basis, for the refresh approv
   assert.ok(d.some(l => l.startsWith(`~ ${T.rows[0].id}.primary`) && l.includes('test basis')), d.join('\n'));
   assert.ok(d.some(l => l.startsWith('+ new-row')));
   assert.deepEqual(diffTables(T, clone()), []);
+});
+
+test('heavy work is Claude, which delegates: strong rows are Claude-built and reviewed by another provider; mid rows are not Claude-led', () => {
+  for (const r of T.rows.filter(r => r.size === 'strong')) assert.equal(providerOf(parseModelRef(r.primary)), 'Claude', r.id);
+  for (const r of T.rows.filter(r => r.size === 'mid')) assert.notEqual(providerOf(parseModelRef(r.primary)), 'Claude', r.id);
+  assert.equal(reviewerFor('Claude (fable/high)', 'strong', T), 'Codex CLI (gpt-6.3-astra/high)');
 });
