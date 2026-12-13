@@ -248,3 +248,42 @@ test('readCodex returns unknown when no rollout file exists', () => {
     rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+// Regressions from the Codex Astra review of c946750.
+test('computeWeekDay gives no day for a reset already past', () => {
+  assert.equal(computeWeekDay('2026-12-12T00:00:00Z', '2026-12-13T00:00:00Z'), null);
+});
+
+test('a Claude week day outside 1..7 is recorded as null', () => {
+  const e = parseClaudeUsage('Current week (all models): 11% used · day 9 of 7 · resets Dec 17 at 11pm (UTC)', '2026-12-13T00:00:00Z');
+  assert.equal(e.find(x => x.window === 'week')?.week_day, null);
+});
+
+test('a Codex line without timestamp says so in the note', () => {
+  const line = JSON.stringify({ payload: { rate_limits: { primary: { used_percent: 5, window_minutes: 300 } } } });
+  const [e] = parseCodexRollout(line, '2026-12-13T00:00:00Z');
+  assert.equal(e.status, 'read');
+  assert.match(e.note ?? '', /no timestamp/);
+});
+
+test('readCodex skips a newer rollout whose rate_limits is null and reads the older real one', () => {
+  const root = mkdtempSync(join(tmpdir(), 'codex-sessions-'));
+  try {
+    const today = join(root, '2026', '12', '13'), older = join(root, '2026', '12', '12');
+    mkdirSync(today, { recursive: true }); mkdirSync(older, { recursive: true });
+    writeFileSync(join(today, 'rollout-new.jsonl'), JSON.stringify({ timestamp: '2026-12-13T10:00:00Z', payload: { rate_limits: null } }) + '\n');
+    writeFileSync(join(older, 'rollout-old.jsonl'), JSON.stringify({ timestamp: '2026-12-12T10:00:00Z', payload: { rate_limits: { secondary: { used_percent: 90, window_minutes: 10080 } } } }) + '\n');
+    const e = readCodex('2026-12-13T12:00:00Z', root);
+    assert.equal(e.find(x => x.window === 'week')?.used_pct, 90);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('readCodex survives an unreadable date folder', () => {
+  const root = mkdtempSync(join(tmpdir(), 'codex-sessions-'));
+  try {
+    mkdirSync(join(root, '2026', '12'), { recursive: true });
+    writeFileSync(join(root, '2026', '12', '13'), 'not a folder'); // readdirSync throws ENOTDIR
+    const e = readCodex('2026-12-13T12:00:00Z', root);
+    assert.equal(e[0].status, 'unknown');
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});

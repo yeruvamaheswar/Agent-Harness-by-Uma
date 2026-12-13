@@ -52,7 +52,7 @@ export function computeWeekDay(resetsAtIso: string | null, nowIso: string): numb
   if (!resetsAtIso) return null;
   const resetMs = Date.parse(resetsAtIso);
   const nowMs = Date.parse(nowIso);
-  if (!Number.isFinite(resetMs) || !Number.isFinite(nowMs)) return null;
+  if (!Number.isFinite(resetMs) || !Number.isFinite(nowMs) || resetMs <= nowMs) return null;
   const raw = 7 - Math.ceil((resetMs - nowMs) / DAY_MS) + 1;
   return Math.max(1, Math.min(7, raw));
 }
@@ -134,7 +134,8 @@ export function parseClaudeUsage(text: string, nowIso: string): LogEntry[] {
       const usedPct = Number(weekAll[1]);
       const dayMatch = line.match(/day\s+(\d+)\s+of\s+7/i);
       const resetsAt = parseClaudeReset(line, nowIso);
-      const weekDay = dayMatch ? Number(dayMatch[1]) : computeWeekDay(resetsAt, nowIso);
+      const day = dayMatch ? Number(dayMatch[1]) : NaN;
+      const weekDay = dayMatch ? (day >= 1 && day <= 7 ? day : null) : computeWeekDay(resetsAt, nowIso);
       entries.push({
         at: nowIso,
         pool: 'Claude',
@@ -254,7 +255,7 @@ type CodexRateLimits = {
 
 export function parseCodexRollout(text: string, nowIso: string): LogEntry[] {
   const lines = text.split(/\r?\n/);
-  let found: { rl: CodexRateLimits; timestamp: string } | null = null;
+  let found: { rl: CodexRateLimits; timestamp: string; stamped: boolean } | null = null;
 
   for (let i = lines.length - 1; i >= 0; i--) {
     const line = lines[i];
@@ -263,10 +264,8 @@ export function parseCodexRollout(text: string, nowIso: string): LogEntry[] {
       const obj = JSON.parse(line);
       const rl: CodexRateLimits | undefined = obj?.payload?.rate_limits ?? obj?.rate_limits;
       if (rl && typeof rl === 'object' && (rl.primary || rl.secondary)) {
-        const ts = typeof obj?.timestamp === 'string' && !Number.isNaN(Date.parse(obj.timestamp))
-          ? obj.timestamp
-          : nowIso;
-        found = { rl, timestamp: ts };
+        const stamped = typeof obj?.timestamp === 'string' && !Number.isNaN(Date.parse(obj.timestamp));
+        found = { rl, timestamp: stamped ? obj.timestamp : nowIso, stamped };
         break;
       }
     } catch {
@@ -278,7 +277,7 @@ export function parseCodexRollout(text: string, nowIso: string): LogEntry[] {
     return [unknownEntry('Codex', 'codex rollout', nowIso, 'no rate_limits entry found')];
   }
 
-  const { rl, timestamp } = found;
+  const { rl, timestamp, stamped } = found;
   const reachedFlag = rl.rate_limit_reached_type !== null && rl.rate_limit_reached_type !== undefined;
   const entries: LogEntry[] = [];
 
@@ -305,7 +304,7 @@ export function parseCodexRollout(text: string, nowIso: string): LogEntry[] {
       status: 'read',
       source: 'codex rollout',
       observed_at: timestamp,
-      note: null,
+      note: stamped ? null : 'rollout line has no timestamp; observed_at is the capture time',
     });
   }
 
@@ -329,7 +328,9 @@ export function findNewestCodexRollout(
     const dir = join(sessionsRoot, yyyy, mm, dd);
     if (!existsSync(dir)) continue;
 
-    const files = readdirSync(dir)
+    let names: string[];
+    try { names = readdirSync(dir); } catch { continue; }
+    const files = names
       .filter(f => f.startsWith('rollout-') && f.endsWith('.jsonl'))
       .map(f => {
         const full = join(dir, f);
@@ -342,7 +343,7 @@ export function findNewestCodexRollout(
     for (const file of files) {
       try {
         const content = readFileSync(file.full, 'utf8');
-        if (content.includes('"rate_limits"')) return file.full;
+        if (parseCodexRollout(content, nowIso).some(e => e.status === 'read')) return file.full;
       } catch {
         continue;
       }
@@ -454,7 +455,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   const grokRaw = flag('--grok');
   let grokPct: number | null = null;
   if (grokRaw !== undefined) {
-    const n = Number(grokRaw);
+    const n = /^\d+(\.\d+)?$/.test(grokRaw.trim()) ? Number(grokRaw) : NaN;
     if (!Number.isFinite(n) || n < 0 || n > 100) usage(`--grok must be a number 0..100, got "${grokRaw}"`);
     grokPct = n;
   }
