@@ -30,7 +30,8 @@ export function providerOf(ref: ModelRef): string | null {
 export function refErrors(text: string, t: Table, { allowCI = false } = {}): string[] {
   let ref: ModelRef;
   try { ref = parseModelRef(text); } catch (e) { return [(e as Error).message]; }
-  if (ref.agent === 'CI' || ref.agent === 'user') return allowCI ? [] : [`${text}: not an agent`];
+  if (ref.agent === 'user') return [`${text}: a person is not a routed model`];
+  if (ref.agent === 'CI') return allowCI ? [] : [`${text}: CI reviews only cheap slices`];
   const key = providerOf(ref)!, p = t.providers[key], errs: string[] = [];
   if (!p) return [`${text}: provider "${key}" is not in the table`];
   if (p.status !== 'routable') errs.push(`${text}: provider "${key}" is ${p.status}`);
@@ -45,14 +46,27 @@ export function refErrors(text: string, t: Table, { allowCI = false } = {}): str
 }
 
 const providerText = (text: string) => { const r = parseModelRef(text); return providerOf(r); };
+// The provider of a model text, or null when it does not parse: validation reports the parse error itself.
+const safeProvider = (text: string) => { try { return providerText(text); } catch { return null; } };
+const parses = (text: string) => { try { parseModelRef(text); return true; } catch { return false; } };
+
+// Provider names as the user may type them for --down: the table key, the engine agent id, or the CLI route.
+export function normalizeProvider(name: string, t: Table): string {
+  const n = name.trim().toLowerCase();
+  const alias: Record<string, string> = { cursor: 'Grok Build', 'grok build': 'Grok Build', 'codex cli': 'Codex', google: 'Antigravity', gemini: 'Antigravity', anthropic: 'Claude', openai: 'Codex' };
+  const hit = Object.keys(t.providers).find(k => k.toLowerCase() === n) ?? alias[n];
+  if (!hit) throw new Error(`unknown provider "${name}". Use one of: ${Object.keys(t.providers).join(', ')}`);
+  return hit;
+}
 
 // The reviewer for a builder: first chain entry from another provider and, where both are known, another family.
 export function reviewerFor(builder: string, size: Size, t: Table, down: string[] = []): string | null {
   const b = parseModelRef(builder), bp = providerOf(b), bf = familyOf(b);
   for (const c of t.review.chains[size]) {
     const r = parseModelRef(c);
-    if (r.agent === 'CI') return 'CI';
-    const rf = familyOf(r), rp = providerOf(r)!;
+    if (r.agent === 'CI') { if (size === 'cheap') return 'CI'; continue; } // CI never stands in for a model review of mid or strong work
+    const rf = familyOf(r), rp = providerOf(r);
+    if (!rp) continue; // a person is not a routed reviewer
     if (rp !== bp && !down.includes(rp) && !(bf && rf && bf === rf)) return c;
   }
   return null;
@@ -61,19 +75,31 @@ export function reviewerFor(builder: string, size: Size, t: Table, down: string[
 export function validateTable(t: Table): string[] {
   const errs: string[] = [];
   const ids = new Set<string>();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(t.last_verified ?? '') || Number.isNaN(Date.parse(`${t.last_verified}T00:00:00Z`)) || new Date(`${t.last_verified}T00:00:00Z`).toISOString().slice(0, 10) !== t.last_verified)
+    errs.push(`last_verified "${t.last_verified}" is not a real YYYY-MM-DD date`);
+  if (!(Number.isFinite(t.stale_after_days) && t.stale_after_days > 0)) errs.push(`stale_after_days must be a positive number`);
+  if (!t.sources?.length) errs.push('sources: list at least one dated source');
   for (const row of t.rows) {
     if (ids.has(row.id)) errs.push(`row ${row.id}: duplicate id`);
     ids.add(row.id);
     errs.push(...refErrors(row.primary, t).map(e => `row ${row.id} primary: ${e}`));
+    if (!['cheap', 'mid', 'strong'].includes(row.size)) errs.push(`row ${row.id}: size "${row.size}" must be cheap, mid, or strong`);
     if (row.fallback !== 'none') {
       errs.push(...refErrors(row.fallback, t).map(e => `row ${row.id} fallback: ${e}`));
-      if (providerText(row.fallback) === providerText(row.primary)) errs.push(`row ${row.id}: the fallback shares the primary's provider (a quota stop would strand it)`);
+      if (parses(row.fallback) && parses(row.primary) && providerText(row.fallback) === providerText(row.primary)) errs.push(`row ${row.id}: the fallback shares the primary's provider (a quota stop would strand it)`);
     }
     for (const w of row.wave) errs.push(...refErrors(w, t).map(e => `row ${row.id} wave: ${e}`));
     if (row.wave.length && row.wave[0] !== row.primary) errs.push(`row ${row.id}: the wave must start with the primary`);
-    if (row.size !== 'cheap' && !reviewerFor(row.primary, row.size, t)) errs.push(`row ${row.id}: no reviewer from another provider`);
+    if (row.size !== 'cheap' && t.review.chains[row.size])
+      for (const b of new Set([row.primary, ...row.wave, ...(row.fallback === 'none' ? [] : [row.fallback])]))
+        if (parses(b) && !reviewerFor(b, row.size, t)) errs.push(`row ${row.id}: no reviewer from another provider for ${b}`);
   }
-  for (const [size, chain] of Object.entries(t.review.chains)) for (const c of chain) errs.push(...refErrors(c, t, { allowCI: true }).map(e => `review ${size}: ${e}`));
+  for (const [size, chain] of Object.entries(t.review.chains)) for (const c of chain) errs.push(...refErrors(c, t, { allowCI: size === 'cheap' }).map(e => `review ${size}: ${e}`));
+  // no monopoly: no provider leads half the rows, and every routable provider has work somewhere
+  const shares = primaryShares(t);
+  for (const [p, n] of Object.entries(shares)) if (n / t.rows.length >= 0.5) errs.push(`monopoly: ${p} is the primary in ${n} of ${t.rows.length} rows (must be under half)`);
+  for (const [p, v] of Object.entries(t.providers)) if (v.status === 'routable' && !t.rows.some(r => safeProvider(r.primary) === p || (r.fallback !== 'none' && safeProvider(r.fallback) === p)))
+    errs.push(`routable provider ${p} is neither a primary nor a fallback in any row`);
   for (const x of t.replacement_pool) errs.push(...refErrors(x, t).map(e => `replacement_pool: ${e}`));
   return errs;
 }
@@ -81,29 +107,32 @@ export function validateTable(t: Table): string[] {
 // Primary rows per provider.
 export function primaryShares(t: Table): Record<string, number> {
   const out: Record<string, number> = {};
-  for (const r of t.rows) { const p = providerText(r.primary)!; out[p] = (out[p] ?? 0) + 1; }
+  for (const r of t.rows) { const p = safeProvider(r.primary); if (p) out[p] = (out[p] ?? 0) + 1; }
   return out;
 }
 
 export function staleness(t: Table, today: Date = new Date()) {
   const days = Math.floor((today.getTime() - Date.parse(`${t.last_verified}T00:00:00Z`)) / 86_400_000);
-  return { days, stale: days > t.stale_after_days, last_verified: t.last_verified, stale_after_days: t.stale_after_days };
+  return { days, stale: Number.isNaN(days) || !(days <= t.stale_after_days), last_verified: t.last_verified, stale_after_days: t.stale_after_days };
 }
 
 // Spread one wave across providers. For each slice, take the wave of its row, skip unavailable providers, and pick
 // the provider with the fewest slices so far (ties keep the row's order). With none left, the row's Fallback.
 export function assignWave(slices: { id: string; task: string }[], t: Table, unavailable: string[] = []) {
-  const load: Record<string, number> = {}, down = new Set(unavailable);
+  const down = unavailable.map(u => normalizeProvider(u, t)), load: Record<string, number> = {};
   return slices.map(s => {
     const row = t.rows.find(r => r.id === s.task);
     if (!row) throw new Error(`slice ${s.id}: no routing row "${s.task}". Rows: ${t.rows.map(r => r.id).join(', ')}`);
-    const options = (row.wave.length ? row.wave : [row.primary]).filter(w => !down.has(providerText(w)!));
+    const reviewer = (m: string) => (row.size === 'cheap' ? 'CI' : reviewerFor(m, row.size, t, down));
+    // candidates: the row's wave (or primary), then its Fallback; each needs an available provider and, above cheap, an available reviewer
+    const pool = [...(row.wave.length ? row.wave : [row.primary])];
+    const options = pool.filter(w => !down.includes(providerText(w)!) && reviewer(w));
     let pick = options.map((w, i) => ({ w, i, l: load[providerText(w)!] ?? 0 })).sort((a, b) => a.l - b.l || a.i - b.i)[0]?.w;
-    if (!pick && row.fallback !== 'none' && !down.has(providerText(row.fallback)!)) pick = row.fallback;
-    if (!pick) return { slice: s.id, task: row.id, model: null, reviewer: null, reason: 'every provider in the wave and the Fallback is unavailable: BLOCKED' };
+    if (!pick && row.fallback !== 'none' && !down.includes(providerText(row.fallback)!) && reviewer(row.fallback)) pick = row.fallback;
+    if (!pick) return { slice: s.id, task: row.id, model: null, reviewer: null, reason: 'BLOCKED: no available builder with an available reviewer from another provider' };
     const p = providerText(pick)!;
     load[p] = (load[p] ?? 0) + 1;
-    return { slice: s.id, task: row.id, model: pick, reviewer: reviewerFor(pick, row.size, t, unavailable), reason: `least-loaded available provider (${p})` };
+    return { slice: s.id, task: row.id, model: pick, reviewer: reviewer(pick), reason: `least-loaded available provider (${p})` };
   });
 }
 
@@ -144,25 +173,36 @@ export function diffTables(cur: Table, next: Table): string[] {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const [cmd, arg] = process.argv.slice(2), t = loadTable();
+  const argv = process.argv.slice(2), cmd = argv[0], t = loadTable();
+  const usage = (msg?: string): never => {
+    if (msg) console.error(msg);
+    console.error('usage: routing.ts check | render [--write] | assign "1:scoped-code,2:ui" [--down Codex,Claude] | diff PROPOSED.json');
+    process.exit(2);
+  };
+  const flag = (name: string) => { const i = argv.indexOf(name); if (i < 0) return undefined; const v = argv[i + 1]; if (!v || v.startsWith('--')) usage(`${name} needs a value`); return v; };
+  const positional = argv.slice(1).filter((a, i, all) => !a.startsWith('--') && all[i - 1] !== '--down');
   if (cmd === 'check') {
-    const errs = validateTable(t), st = staleness(t);
-    const tiersFresh = readFileSync(TIERS_URL, 'utf8') === spliceTiers(readFileSync(TIERS_URL, 'utf8'), render(t));
+    let errs = validateTable(t);
+    const st = staleness(t);
+    let tiersFresh = false;
+    try { tiersFresh = readFileSync(TIERS_URL, 'utf8') === spliceTiers(readFileSync(TIERS_URL, 'utf8'), render(t)); } catch (e) { errs = [...errs, `render: ${(e as Error).message}`]; }
     console.log(JSON.stringify({ ok: !errs.length && tiersFresh, stale: st.stale, days_since_verified: st.days, stale_after_days: st.stale_after_days,
       next: st.stale ? 'STALE: run the refresh-models skill before you route' : 'fresh', model_tiers_block: tiersFresh ? 'fresh' : 'out of date: run routing.ts render --write',
       shares: primaryShares(t), pending_models: t.pending_models.map(m => `${m.provider} ${m.model}: ${m.status}`), errors: errs }, null, 2));
     process.exit(errs.length || !tiersFresh ? 1 : 0);
   } else if (cmd === 'render') {
-    if (process.argv.includes('--write')) writeFileSync(TIERS_URL, spliceTiers(readFileSync(TIERS_URL, 'utf8'), render(t)));
+    const errs = validateTable(t);
+    if (errs.length) usage(`the table is invalid; fix it first:\n${errs.join('\n')}`);
+    if (argv.includes('--write')) writeFileSync(TIERS_URL, spliceTiers(readFileSync(TIERS_URL, 'utf8'), render(t)));
     else console.log(render(t));
   } else if (cmd === 'assign') {
-    // SPEC: "1:scoped-code,2:scoped-code,3:ui" with optional --down "Codex,Claude"
-    const i = process.argv.indexOf('--down'), down = i > 0 ? process.argv[i + 1].split(',').map(s => s.trim()) : [];
-    console.log(JSON.stringify(assignWave((arg ?? '').split(',').filter(Boolean).map(x => { const [id, task] = x.split(':'); return { id, task }; }), t, down), null, 2));
+    const spec = positional[0];
+    if (!spec) usage('assign needs a slice list such as "1:scoped-code,2:ui"');
+    const down = (flag('--down') ?? '').split(',').map(x => x.trim()).filter(Boolean);
+    const slices = spec.split(',').filter(Boolean).map(x => { const [id, task] = x.split(':'); if (!id || !task) usage(`bad slice "${x}": write id:row`); return { id, task }; });
+    console.log(JSON.stringify(assignWave(slices, t, down), null, 2));
   } else if (cmd === 'diff') {
-    console.log(diffTables(t, loadTable(arg)).join('\n') || 'no routing change');
-  } else {
-    console.error('usage: routing.ts check | render [--write] | assign "1:scoped-code,2:ui" [--down Codex] | diff PROPOSED.json');
-    process.exit(2);
-  }
+    if (!positional[0]) usage('diff needs the proposed table file');
+    console.log(diffTables(t, loadTable(positional[0])).join('\n') || 'no routing change');
+  } else usage();
 }

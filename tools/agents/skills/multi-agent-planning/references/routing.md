@@ -53,7 +53,7 @@ How to read quota:
 - Record in the plan whether Grok added value.
 - A plan never depends on Grok. When Grok is unavailable or excluded, the plan is complete without it.
 - Grok never appears in `Model:` or `Fallback:`. It may appear only in `Review:`, as an optional critic.
-- When a slice's `Review:` is Grok, write the stand-in reviewer in Risks, for example Claude (opus/high, fresh session).
+- When a slice's `Review:` is Grok, write the stand-in reviewer in Risks, for example `Antigravity (gemini-4-neon/medium)`.
 - Grok research happens before or beside planning. Record it in Existing state, not as a building slice.
 
 ## Size the slice, then pick the model
@@ -77,7 +77,7 @@ When a wave holds two or more slices, spread them: run `routing.ts assign "1:sco
 ## Only Grok Build stays auto
 - Write `Grok Build (Auto)` in `Model:`, `Review:`, and `Fallback:`. Do not override the Grok Build model. This is the user's decision. One exception: Neon via Grok Build as the overflow reviewer is `Grok Build (gemini-4-neon/effort)` (see "Pools and start cost").
 - In T3 Code, `auto` for Grok Build means the model id `default` (Auto).
-- Codex names its model and effort on the CLI route: `Codex CLI (gpt-6.1-sol/effort)`. The lint warns on `Codex (auto)`. Old plans that say `Codex (model-id/effort)` or `Codex (auto)` still parse.
+- Codex names its model and effort on the CLI route: `Codex CLI (gpt-6.1-sol/effort)`. The lint warns on `Codex (auto)`. Old plans that name a Codex model without `CLI`, or `Codex (auto)`, still parse.
 - Antigravity names its model and effort: `Antigravity (model-id/effort)`, for example `Antigravity (gemini-4-neon/medium)`. The effort is the T3 option `thought_level`.
 - Write discovery results, such as the T3 model id used, in Existing state and in the Worker tracking table.
 
@@ -122,10 +122,10 @@ Rules:
 
 | Builder | Escalation step | Typical `Fallback:` |
 |---|---|---|
-| Codex (model-id/effort) | Suspended in 1.7.0: Codex runs only through `codex exec` with gpt-6.1-sol, so raise its effort, then move to Claude. Old text: raise effort one level within the efforts the host advertises. Never use `ultra`. gpt-6.2-sol climbs low, medium, high, xhigh, max (D8). Go to gpt-6.2-astra/medium only after gpt-6.2-sol/max fails, or when no other strong model is free; state the reason. Astra then climbs to max; past gpt-6.2-astra/max, go to `Fallback:`. Other Codex models climb to `xhigh`, then go to `Fallback:` | A model in another family at or above the slice size, or Claude at the rung the risk needs |
+| Codex CLI (gpt-6.1-sol/effort) | Raise the effort one level, up to `xhigh`; never `ultra`. Then go to `Fallback:`. (D8, the gpt-6.2 ladder, is suspended while Codex runs only through `codex exec`.) | The row's fallback in the routing table: another provider at or above the slice size |
 | Antigravity (model-id/effort) | The same model at the next `thought_level` that the host lists. With no step left, go to `Fallback:` | A model in another family at or above the slice size |
-| Grok Build (Auto) | Grok Build rerun with the failing output and the review findings | Codex (model-id/effort), or Claude at the rung the risk needs |
-| Claude (rung) | Raise effort one level, up to `high`. Past `high`, go to the next model up at `medium`: haiku/high to sonnet/medium, sonnet/high to opus/medium, opus/high to fable/medium. Past fable/high, go to `Fallback:` | A model at or above the slice size from another provider, or a new Claude session when the slice needs Claude judgment |
+| Grok Build (Auto) | Grok Build rerun with the failing output and the review findings | The row's fallback in the routing table, for example `Codex CLI (gpt-6.1-sol/medium)` or `Claude (sonnet/high)` |
+| Claude (rung) | Raise effort one level, up to `high`. Past `high`, go to the next model up at `medium`: haiku/high to sonnet/medium, sonnet/high to opus/medium, opus/high to fable/medium. Past fable/high, go to `Fallback:` | The row's fallback in the routing table: another provider at or above the slice size. A new Claude session only under the integration exception |
 
 ### Attempt budget
 - Three attempts per slice. First, one bounded fix by the builder. Second, the escalation step. Third, the `Fallback:` owner.

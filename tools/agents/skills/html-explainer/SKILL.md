@@ -56,7 +56,7 @@ Rules: <rule> · <rule>
 - `kind`: plan, audit, review, report, comparison, or explainer.
 - `Label: value` lines before the first `##` render as a fact table. A value split by ` · ` renders as a list. Extra front matter keys render there too.
 - `## Loop` items `N. Step · owner` render as owner lanes. Owners: `Claude`, `user`, or an agent name such as `Codex` or `Cursor`.
-- Each Claude step names its subagent's model and effort in the owner field, e.g. `Claude (opus/high)`. Codex steps name `Codex (model-id/effort)`, Antigravity steps name `Antigravity (model-id/effort)`, and Grok Build steps say `Cursor (auto)`. Pick the model from `model-tiers.md` in the `multi-agent-planning` skill.
+- Each Claude step names its subagent's model and effort in the owner field, e.g. `Claude (opus/high)`. Codex steps name `Codex CLI (gpt-6.1-sol/effort)`, Antigravity steps name `Antigravity (model-id/effort)`, and Grok Build steps say `Grok Build (Auto)`. Pick the model from `model-tiers.md` in the `multi-agent-planning` skill.
 - Take each step's owner from the routing table in `multi-agent-planning/references/model-tiers.md` (source: `routing-table.json`); the approved tier of every model and effort is there too. No provider is a default. `fable/high` only with a written reason.
 - Each slice lists `Depends on:` and `Files:` so independent slices can run in parallel.
 - Task items `- [ ] text · owner · check · rollback` from every section form one progress board. Separator: space, middle dot, space. Open `user` steps also list under "Waiting on you".

@@ -49,11 +49,23 @@ test('no monopoly: no provider holds half the primaries, three or more providers
   }
 });
 
-test('a monopoly table fails the share rule', () => {
-  const t = clone();
-  for (const r of t.rows) { r.primary = 'Claude (opus/medium)'; r.wave = []; }
-  const top = Math.max(...Object.values(primaryShares(t)));
-  assert.ok(top / t.rows.length >= 0.5);
+test('validateTable refuses a monopoly, a provider with no work, a bad date, CI or a person on a mid chain, and a typo', () => {
+  const mono = clone();
+  for (const r of mono.rows) { r.primary = 'Claude (opus/medium)'; r.wave = []; r.fallback = 'Antigravity (gemini-4-carbon/low)'; }
+  const errs = validateTable(mono).join('\n');
+  assert.match(errs, /monopoly: Claude/);
+  assert.match(errs, /routable provider (Codex|Grok Build) is neither a primary nor a fallback/);
+  const date = clone(); date.last_verified = '2026-12-32';
+  assert.match(validateTable(date).join(), /not a real YYYY-MM-DD date/);
+  assert.equal(staleness(date).stale, true, 'an unreadable date counts as stale');
+  for (const who of ['CI', 'user']) {
+    const t = clone(); t.review.chains.mid = [who, ...t.review.chains.mid];
+    assert.ok(validateTable(t).some(e => e.startsWith('review mid')), `${who} on the mid chain must be refused`);
+    assert.notEqual(reviewerFor('Grok Build (Auto)', 'mid', t), who, `${who} never reviews a mid slice`);
+  }
+  const typo = clone(); typo.rows[0].fallback = 'Claude (opus/high';
+  assert.match(validateTable(typo).join(), /Cannot parse model text/);
+  assert.doesNotThrow(() => primaryShares(typo));
 });
 
 test('every fallback comes from another provider than its primary', () => {
@@ -101,8 +113,8 @@ test('no contradictions: model-tiers.md shows exactly the generated table, and n
   const tiers = read('multi-agent-planning/references/model-tiers.md');
   assert.equal(tiers, spliceTiers(tiers, render(T)), 'model-tiers.md is out of date: run routing.ts render --write');
   const docs = ['multi-agent-planning/SKILL.md', 'multi-agent-planning/references/routing.md', 'multi-agent-planning/references/model-tiers.md',
-    'multi-agent-planning/references/slice-format.md', 'subagent-budget/SKILL.md', 'html-explainer/SKILL.md'];
-  const banned = [/Claude starting points/, /Cross-provider starting points/, /Main volume worker/, /Routing table \(release/, /\| Task \| Default \|/,
+    'multi-agent-planning/references/slice-format.md', 'multi-agent-planning/references/examples.md', 'subagent-budget/SKILL.md', 'html-explainer/SKILL.md'];
+  const banned = [/`Codex \(model-id\/effort\)`/, /Codex \(gpt-6\.[12]-(?:terra|sol)\//, /Cursor \(auto\)`\./, /Claude \(opus\/high, fresh session\)/,/Claude starting points/, /Cross-provider starting points/, /Main volume worker/, /Routing table \(release/, /\| Task \| Default \|/,
     /start(?:s)? at `Claude \((?:opus|sonnet|haiku)/, /Lead architect/];
   for (const d of docs) for (const b of banned) assert.doesNotMatch(read(d), b, `${d} still says ${b}`);
   for (const d of ['multi-agent-planning/SKILL.md', 'multi-agent-planning/references/routing.md', 'subagent-budget/SKILL.md'])
@@ -121,6 +133,11 @@ test('a wave of same-type slices spreads across providers and skips a provider t
   for (const x of a) assert.notEqual(prov(x.reviewer!), prov(x.model!));
   const down = assignWave(wave, T, ['Antigravity']);
   assert.ok(down.every(x => prov(x.model!) !== 'Antigravity' && prov(x.reviewer!) !== 'Antigravity'), JSON.stringify(down));
+  // a builder whose only reviewers are down is skipped, never returned with reviewer null
+  const noReviewer = assignWave([{ id: '1', task: 'scoped-code' }], T, ['Codex', 'Claude']);
+  assert.ok(noReviewer[0].model && noReviewer[0].reviewer, JSON.stringify(noReviewer));
+  assert.equal(prov(assignWave([{ id: '1', task: 'ui' }], T, ['cursor'])[0].model!) === 'Grok Build', false, 'aliases such as cursor name Grok Build');
+  assert.throws(() => assignWave(wave, T, ['Nobody']), /unknown provider/);
   const none = assignWave([{ id: '1', task: 'risk' }], T, ['Claude', 'Antigravity']);
   assert.equal(none[0].model, null);
   assert.match(none[0].reason, /BLOCKED/);

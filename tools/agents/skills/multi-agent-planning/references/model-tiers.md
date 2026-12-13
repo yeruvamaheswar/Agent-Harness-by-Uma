@@ -56,7 +56,7 @@ Known models (checked 2026-12-13):
 | Provider | Plan line |
 |---|---|
 | Claude | `Claude (sonnet/medium)`. The name is the tier: haiku, sonnet, opus, fable |
-| Codex CLI | `Codex CLI (gpt-6.1-sol/effort)`. Codex runs only through `codex exec` (1.7.0): the lead runs it in the background with a log file; the engine hands it off and never starts it. Old plans that say `Codex (model-id/effort)` still parse |
+| Codex CLI | `Codex CLI (gpt-6.1-sol/effort)`. Codex runs only through `codex exec` (1.7.0): the lead runs it in the background with a log file; the engine hands it off and never starts it. Old plans that name a Codex model without `CLI` still parse |
 | Antigravity | `Antigravity (model-id/effort)`, for example `Antigravity (gemini-4-neon/medium)`. The effort is the T3 option `thought_level`. Use only the efforts that discovery lists for that model |
 | Grok Build | `Grok Build (Auto)`. Exception: `Grok Build (gemini-4-neon/effort)` for the overflow reviewer |
 

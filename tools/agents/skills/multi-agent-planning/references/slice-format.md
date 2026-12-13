@@ -33,15 +33,15 @@ One `### Slice N: name` heading per slice. One field per line, in this order.
 - Verify: `npm test -- server/tags.test.js`
 - State: PLANNED
 - Evidence: none
-- [ ] Write the route and its test · Codex (gpt-6.1-terra/medium) · Verify command passes · revert the two files
+- [ ] Write the route and its test · Antigravity (gemini-4-neon/low) · Verify command passes · revert the two files
 ```
 
 | Field | Required | Value |
 |---|---|---|
 | `Goal:` | yes | One observable result: user-visible or API-visible |
 | `Covers:` | contracts only | The `REQ-n` the slice delivers |
-| `Model:` | yes | The builder: `Claude (tier/effort)`, `Codex (model-id/effort)`, `Antigravity (model-id/effort)`, or `Grok Build (Auto)` |
-| `Review:` | yes | The independent reviewer. Never the builder's session. `CI` is allowed for a mechanical slice. Grok is allowed only here, as an optional critic |
+| `Model:` | yes | The builder: `Claude (tier/effort)`, `Codex CLI (gpt-6.1-sol/effort)`, `Antigravity (model-id/effort)`, or `Grok Build (Auto)` |
+| `Review:` | yes | The independent reviewer, from another provider than the builder for a mid or strong slice. `CI` is allowed for a mechanical slice. Grok is allowed only here, as an optional critic |
 | `Fallback:` | yes | The new owner after the escalation step fails. Not a higher-effort rerun of the builder. A different agent or session from `Review:` |
 | `Wave:` | yes | `N sequential`, `N parallel`, or `N integration` |
 | `Depends on:` | yes | `none`, or the slices that must be `VERIFIED` (or `ACCEPTED`) first: `slice 1`, `slice 1, slice 2`, or `slices 1 and 2` |
@@ -59,13 +59,13 @@ One `### Slice N: name` heading per slice. One field per line, in this order.
 
 ### Model values
 - Claude: `Claude (haiku/medium)`, `Claude (sonnet/medium)`, `Claude (opus/high)`, and so on. The rungs and their tiers are in `model-tiers.md`.
-- Codex: `Codex CLI (gpt-6.1-sol/effort)`. Codex runs only through `codex exec` (1.7.0). The effort must be one the CLI accepts. The lint warns on `Codex (auto)` in `Model:`, `Review:`, and `Fallback:`. Old plans that say `Codex (model-id/effort)` or `Codex (auto)` still parse.
+- Codex: `Codex CLI (gpt-6.1-sol/effort)`. Codex runs only through `codex exec` (1.7.0). The effort must be one the CLI accepts. The lint warns on `Codex (auto)` in `Model:`, `Review:`, and `Fallback:`. Old plans that name a Codex model without `CLI`, or `Codex (auto)`, still parse.
 - Antigravity: `Antigravity (model-id/effort)`, for example `Antigravity (gemini-4-neon/medium)`. The effort is the T3 option `thought_level`.
 - Grok Build: `Grok Build (Auto)`. Only Grok Build stays `auto`.
 - Pick each value from the routing table in `model-tiers.md` (source: `routing-table.json`). Write discovery results, such as the T3 model id used, in Existing state and in the Worker tracking table.
 - Grok: `Grok (default)`, in `Review:` only.
 - `unverified` is only for a Claude model that the host did not list. Write the rung plus `unverified`, for example `Claude (opus/high, unverified)`.
-- Add `fresh session` when a reviewer must be a new session of the builder's agent, for example `Claude (opus/high, fresh session)`.
+- Add `fresh session` for a new session of the same agent: a fallback under the integration exception in `routing.md`, for example `Claude (sonnet/medium, fresh session)`. A fresh session of the builder's provider never reviews a mid or strong slice.
 
 ## Lifecycle
 | State | Meaning | Set by |
