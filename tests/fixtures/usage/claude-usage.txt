@@ -1,0 +1,6 @@
+Warning: this sign-in ends between 2026-12-15 and 2026-12-18 (in 2 days at the earliest). Renewing it does not move those dates. Run claude auth login before then, or use claude setup-token for unattended jobs.
+You are currently using your subscription to power your Claude Code usage
+
+Current session: 20% used · 2h 20m of 5h · resets Dec 13 at 7:20pm (UTC)
+Current week (all models): 11% used · day 3 of 7 · resets Dec 17 at 11pm (UTC)
+Current week (Fable): 2% used · resets Dec 17 at 11pm (UTC)
