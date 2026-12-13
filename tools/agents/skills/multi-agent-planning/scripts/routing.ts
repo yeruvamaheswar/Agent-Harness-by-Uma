@@ -188,10 +188,10 @@ export function lowerEffort(text: string, steps: number, t: Table): string {
   const r = parseModelRef(text);
   if (!r.effort || r.mode === 'auto') return text;
   const key = providerOf(r)!, model = r.mode === 'tier' ? r.tier! : r.modelId!, listed = t.providers[key]?.models[model] ?? [];
-  let i = LADDER.indexOf(r.effort);
-  for (let n = 0; n < steps && i > 0; n++) { i--; while (i > 0 && !listed.includes(LADDER[i])) i--; }
-  const e = LADDER[i];
-  return !listed.includes(e) || e === r.effort ? text : text.replace(new RegExp(`/${r.effort}(?=[,)])`), `/${e}`);
+  // step down through listed efforts only; stop at the lowest listed one
+  const below = LADDER.slice(0, LADDER.indexOf(r.effort)).filter(e => listed.includes(e)).reverse();
+  const e = below[Math.min(steps, below.length) - 1];
+  return !e ? text : text.replace(new RegExp(`/${r.effort}(?=[,)])`), `/${e}`);
 }
 
 export function budgetSteps(pct: number | undefined, t: Table): number {
@@ -209,7 +209,9 @@ export function assignWave(slices: { id: string; task: string }[], t: Table, una
     const reviewer = (m: string) => (row.size === 'cheap' ? 'CI' : reviewerFor(m, row.size, t, down));
     // candidates: the row's wave (or primary), then its Fallback; each needs an available provider and, above cheap, an available reviewer
     const pool = [...(row.wave.length ? row.wave : [row.primary])];
-    const options = pool.filter(w => !down.includes(providerText(w)!) && reviewer(w));
+    const avail = pool.filter(w => !down.includes(providerText(w)!) && reviewer(w));
+    // native first also at pick time: a Grok Build copy waits while its native entry for the same model is available
+    const options = avail.filter(w => { const nat = nativeOf(w, t); return !nat || !avail.some(y => safeProvider(y) === nat && modelIdOf(y) === modelIdOf(w)); });
     // strong work stays on the row's first available wave entry (heavy work is Claude, user 2026-12-13); other sizes
     // prefer pools under the budget line, then spread by load
     const spread = row.size !== 'strong';
@@ -286,9 +288,15 @@ export function pstackSync(t: Table, ruleText: string): { table: Table; changes:
   for (const slot of next.pstack?.slots ?? []) {
     const ref = slotGet(next, slot.at);
     if (!ref) { notes.push(`pstack slot ${slot.at}: no such model entry`); continue; }
+    if (safeProvider(ref.get() as string) !== 'Grok Build') { notes.push(`pstack slot ${slot.at}: holds ${ref.get()}, not a Grok Build model; left unchanged`); continue; }
     const pick = pstackPick(slot.role, rule, next);
     if (pick.note) notes.push(`${slot.at}: ${pick.note}`);
-    if (ref.get() !== pick.ref) { changes.push(`${slot.at} (${slot.role}): ${ref.get()} -> ${pick.ref}`); ref.set(pick.ref); }
+    if (ref.get() !== pick.ref) {
+      const row = slot.at.startsWith('rows.') ? next.rows.find(r => r.id === slot.at.split('.')[1]) : undefined;
+      const lock = row?.locked_by ?? (slot.at.startsWith('review.') ? next.review.locked_by : undefined);
+      changes.push(`${slot.at} (${slot.role}): ${ref.get()} -> ${pick.ref}${lock ? ` (locked row: allowed, the pstack rule is the user's own choice; lock ${lock})` : ''}`);
+      ref.set(pick.ref);
+    }
   }
   return { table: next, changes, notes };
 }

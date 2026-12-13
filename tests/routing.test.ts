@@ -269,3 +269,18 @@ test('X2 locks: every row and the review chains are locked by the user ranking; 
   assert.match(errs, /prefer_under/);
   assert.match(errs, /budget.steps/);
 });
+
+test('review fixes: effort clamps to the lowest listed level; a Grok Build copy is not picked while its native entry is available; non-Grok slots are not overwritten', () => {
+  const t2: Table = JSON.parse(JSON.stringify(T));
+  t2.providers.Antigravity.models['gemini-4-carbon'] = ['medium', 'high'];
+  assert.equal(lowerEffort('Antigravity (gemini-4-carbon/high)', 2, t2), 'Antigravity (gemini-4-carbon/medium)');
+  const r = t2.rows.find(x => x.id === 'refactor')!;
+  r.wave = ['Codex CLI (gpt-6.2-sol/medium)', 'Grok Build (gpt-6.2-sol/high)', 'Claude (opus/medium)'];
+  const a = assignWave([{ id: '1', task: 'refactor' }, { id: '2', task: 'refactor' }, { id: '3', task: 'refactor' }], t2);
+  assert.ok(a.every(x => x.model !== 'Grok Build (gpt-6.2-sol/high)'), JSON.stringify(a));
+  assert.equal(assignWave([{ id: '1', task: 'refactor' }], t2, ['Codex'])[0].model, 'Grok Build (gpt-6.2-sol/high)');
+  t2.pstack!.slots.push({ at: 'rows.lead.primary', role: 'arena runners' });
+  const sync = pstackSync(t2, RULE);
+  assert.equal(sync.table.rows.find(x => x.id === 'lead')!.primary, 'Claude (opus/medium)');
+  assert.ok(sync.notes.some(n => n.includes('rows.lead.primary') && n.includes('left unchanged')));
+});
