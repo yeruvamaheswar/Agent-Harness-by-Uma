@@ -28,7 +28,7 @@ The user pays for subscriptions, not for API use. The pools are Claude $100, Gro
 - `codex exec` (codex-cli 0.177.4 or later) runs gpt-6.2-sol and gpt-6.3-astra. Older CLIs reject them.
 - Reach Codex only through `codex exec` (1.7.0); start no T3 Codex child. Run Codex work and reviews through `codex exec` (gpt-6.2-sol, or gpt-6.3-astra for strong work), in the background with a log file.
 - Heavy work stays with Claude, which delegates. User ranking 2026-12-13: mid Opus, Neon, Sol 6.2, Grok Build; high Astra 6.3, Fable 5.2. The routing table encodes it.
-- The default second-family reviewer is Neon via Antigravity, for example `Antigravity (gemini-4-neon/low)` for a mid review. Neon via Grok Build is the overflow.
+- Reviewer: the reviewer is the first entry of the routing table's review chain from another provider: mid Opus, then Neon, Sol 6.2, Grok Build; strong Astra 6.3, then Fable, then Neon high. Neon via Grok Build is the overflow when the Google pool is low.
 - Read quota before a fan-out: `agy -p "/usage"` for Antigravity, and the `token_count` events in the Codex session log for Codex. Label any number that is not shown `unknown`.
 
 ## Choose the cheapest capable model for each child
@@ -43,7 +43,7 @@ Pick provider, model, and effort per child. Do not copy one choice across the fa
 - Keep the lead's context lean. Cheap children do the verbose reading. The lead keeps the decisions.
 - For a child, take the start from the routing table. For two or more children of one task type, run `routing.ts assign` (in `multi-agent-planning/scripts/`) so they spread across providers. Never default a child to Opus or Fable, or to any one provider.
 - The size is the floor. Size the work with the rubric in the `multi-agent-planning` skill (`references/routing.md`): cheap, mid, or strong. Size it up only when you judge that the work needs it. Say why.
-- Batch work (eval runs, probes, repeated reviews): run every item at the lowest routable effort first, often `low`. Take the model from the row's parallel wave, for example `Antigravity (gemini-4-hydrogen/low)` for searches. Then rerun only the failures one level higher.
+- Batch work (eval runs, probes, repeated reviews): run every item at the lowest routable effort first, often `low`. Take the model from the row's parallel wave, for example `Grok Build (Auto)` for searches. Then rerun only the failures one level higher.
 - After a second failed attempt, move up. Say why.
 - Do not use high, xhigh, max, or ultrathink unless the user named that task, or a specific failure justifies one step up. A blanket "ultrathink" in a parent brief is not permission for every child.
 - A reviewer must be a different session from the builder. For a mid or strong child, it comes from a different provider, and a different model family where known (`reviewerFor` in `multi-agent-planning/scripts/routing.ts`).

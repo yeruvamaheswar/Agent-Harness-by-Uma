@@ -9,7 +9,7 @@ These are the user's subscriptions.
 |---|---|---|---|
 | Claude | $100/mo | Lead. Architecture, hard debugging, cross-module contracts. Auth, secrets, data deletion, release. One lane of each mid wave | Search, housekeeping, and docs when another pool has room |
 | Codex | $20/mo | Primary for refactors (gpt-6.2-sol/medium). Wave lane for docs and scoped coding. Fallback for architecture and risk, and the strong reviewer (gpt-6.3-astra, user high-tier pick 2026-12-13). Through `codex exec` only (1.7.0; codex-cli 0.177.4 or later), probe first. Smallest pool: one lane per wave, not the whole wave | Open design questions. Long fan-outs |
-| Grok Build | $30/mo | Primary for UI and refactors. Hands-on edits, bounded merge conflicts. One lane of search and scoped-coding waves. Always `Grok Build (Auto)` (D6) | Integrating slices it built. Strong slices |
+| Grok Build | $30/mo | Primary for search and housekeeping. A lane in scoped-coding, refactor, and UI waves; last in the mid review chain (user ranking 2026-12-13). Always `Grok Build (Auto)` (D6) | Integrating slices it built. Strong slices |
 | Grok | $30/mo, optional | Research before or beside planning. Alternatives. Assumption challenge. Optional critic in `Review:` | Building a slice. `Model:` or `Fallback:` |
 | Antigravity | $20/mo, routable | Primary for scoped coding, UI, and docs (Gemini 4 Neon, user mid-tier pick 2026-12-13). Hydrogen is not routed (user choice 2026-12-13) | Slices whose model has no row in `model-tiers.md` (`tier unknown`) |
 
@@ -34,7 +34,7 @@ The user pays for subscriptions, not for API use. Route by pool quota, never by 
 - codex-cli 0.162.1 refused gpt-6.2-sol and gpt-6.3-astra on the ChatGPT account; 0.177.4 runs both (probe 2026-12-13). There is no gpt-6.3-sol.
 - Codex route (R-D3, changed in 1.7.0): Codex runs only through `codex exec`. Start no T3 Codex child. Write it as `Codex CLI (gpt-6.2-sol/effort)` or, for strong work and strong reviews, `Codex CLI (gpt-6.3-astra/effort)`. The engine hands this route to the lead; it never starts it.
 - Codex probe first (1.7.0): before any Codex work, run `codex exec --skip-git-repo-check -s read-only "Reply with exactly: ok" < /dev/null`. No answer: route to Neon or Claude now. Do not start a T3 Codex child to test the limit. Do not schedule a resume on a reset time that no probe confirmed. Evidence: 77 of 278 Codex runs failed, most on the ChatGPT usage limit (T3 state, audit 2026-12-10).
-- Second-family reviewer (R-D4): the default is Neon via Antigravity, for example `Antigravity (gemini-4-neon/low)` for a mid slice. Neon via Grok Build is the overflow when the Google pool is low or Antigravity fails.
+- Second-family reviewer (R-D4): the reviewer is the first entry of the routing table's review chain from another provider: mid Opus, then Neon, Sol 6.2, Grok Build; strong Astra 6.3, then Fable, then Neon high. Neon via Grok Build is the overflow when the Google pool is low.
 - Grok Build lists Gemini 4 Neon, Carbon, Hydrogen, and Argon with the option `reasoning_effort` (discovery 2026-12-05). For Neon via Grok Build, name the model and effort: `Grok Build (gemini-4-neon/effort)`. This is an exception to Grok Build `auto`. Argon has no row in `model-tiers.md`: it is `tier unknown`.
 
 How to read quota:
@@ -105,8 +105,8 @@ Rules:
 - Cross-provider rule: for a mid or strong slice, the reviewer comes from a different provider than the builder, and from a different model family where both are known. `routing.ts` picks it from the review chain of the slice size; the routing test fails when a row breaks this.
 - `CI` may review a mechanical slice.
 - The reviewer's tier is at or above the slice size.
-- The default second-family reviewer is Neon via Antigravity. Neon via Grok Build is the overflow. See "Pools and start cost".
-- When Codex is unavailable, the fallback reviewer for a strong slice is `Antigravity (gemini-4-neon/medium)`. Never use a mid-tier reviewer on a strong slice.
+- Reviewer: the reviewer is the first entry of the routing table's review chain from another provider: mid Opus, then Neon, Sol 6.2, Grok Build; strong Astra 6.3, then Fable, then Neon high. Neon via Grok Build is the overflow when the Google pool is low.
+- When Codex is unavailable, the fallback reviewer for a strong slice is `Claude (fable/high)` for a non-Claude builder, else `Antigravity (gemini-4-neon/high)`. Never use a mid-tier reviewer on a strong slice.
 - A Claude-built cross-layer tracer is reviewed by `Codex CLI (gpt-6.3-astra/high)`, or by `Antigravity (gemini-4-neon/high)` when the ChatGPT pool is low.
 - The reviewer reads the actual diff and runs `Verify:`. A summary is not a diff.
 - The reviewer never weakens a test or a requirement to make a slice pass.
