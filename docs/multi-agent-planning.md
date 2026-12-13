@@ -35,12 +35,13 @@ Add a mode word when you want one: `quick`, `standard`, `sprint`, or `deep`. Wit
 
 ## How it picks agents, models, and effort
 
-- Claude: architecture, contracts, hard bugs, security review, final review. Effort rungs come from `html-explainer`, such as `opus/high`.
-- Codex: implementation, tests, bug fixes, CI. A named model and effort, such as `Codex (gpt-6.1-terra/low)`. The lint warns on `Codex (auto)`. Old plans that say `Codex (auto)` still parse.
-- Grok Build: hands-on edits, UI, refactors, integration. Always `Cursor (auto)`: the owner id stays `Cursor`. Only Grok Build chooses its own model.
-- Grok: optional reviewer and critic only, never a builder or fallback. Its findings count only with file paths, line numbers, a failure scenario, severity, and a fix.
-- Antigravity: routable like any other provider. A named model and effort, such as `Antigravity (gemini-4-neon/medium)`. The effort is the T3 option `thought_level`.
-- No provider and no model is a default. The skill sizes each slice (cheap, mid, strong) and picks the cheapest listed model and lowest effort at or above that size, using the approved tiers in `references/model-tiers.md`. It discovers the host's models again at every plan start. A model with no tier row is `tier unknown`, and no build slice goes to it.
+- One table decides: `references/routing-table.json`. `model-tiers.md` shows it as a generated block, and `scripts/routing.ts` reads it. Each task row names a primary by fit, a fallback from another provider, a parallel wave across providers, and the escalation step.
+- No provider and no model is a default. A test fails when one provider holds half the primaries, when a fallback shares its primary's provider, or when a doc keeps an old default.
+- Today's primaries (2026-12-13): Gemini 4 Neon for scoped coding; Gemini 4 Hydrogen for search, housekeeping, and docs; Grok Build (Auto) for UI and refactors; Claude Opus for architecture, risk work, and the lead. Codex runs only through `codex exec` and is a fallback, a wave lane, and a reviewer.
+- Waves spread: `routing.ts assign "1:scoped-code,2:scoped-code,3:ui" --down Codex` gives each slice the least-loaded available provider from its row's wave.
+- Cross-provider review: the reviewer of a mid or strong slice comes from another provider and, where known, another model family.
+- Grok: optional reviewer and critic only, never a builder or fallback. The Grok provider is disabled on this host.
+- `routing.ts check` prints STALE after 21 days without a refresh; the `refresh-models` skill updates the table after your approval.
 - The skill reads real model IDs from the host when it can (in T3 Code: `orchestrator_capabilities`). It records every provider, its status, and its model IDs in the plan's Existing state, and the model that ran in the Worker tracking table. It invents no model IDs, quotas, costs, or tiers.
 - When discovery reports omitted models (T3 Code: `omittedModels` above 0), the skill searches for them and records the count, the search, and the result in an `Omitted models:` line in Existing state.
 - Before any Codex row, Existing state holds a `Codex limit:` line with the observed limit, or `unknown`.

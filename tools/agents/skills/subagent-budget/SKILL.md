@@ -36,14 +36,14 @@ The user pays for subscriptions, not for API use. The pools are Claude $100, Gro
 Pick provider, model, and effort per child. Do not copy one choice across the fan-out.
 
 - Spread work across providers by fit. Do not leave a capable provider idle while another carries several children. Do not invent a task to use a provider.
-- Assign the cheapest model and the lowest effort that can meet the slice goal and pass its check. Cheapest means the least usage spent for a correct result. The start comes from the "Routing table (release 1.7.0)" in `model-tiers.md`; the size is the floor.
+- Assign the cheapest model and the lowest effort that can meet the slice goal and pass its check. Cheapest means the least usage spent for a correct result. The start comes from the routing table in `multi-agent-planning/references/model-tiers.md` (source: `routing-table.json`); the size is the floor.
 - Move up one rung only after a failed check. State the reason. Do not move up on a guess that the task is hard.
 - Use a small model (Haiku, or any cheap tier) only where a mistake is cheap to spot: finding files, running tests, reading logs, summarizing.
 - Give a cheap-tier child a code edit only when a deterministic check (test, build, lint) catches its errors. Other code edits and judgment calls stay on the lead's model or a mid or strong child.
 - Keep the lead's context lean. Cheap children do the verbose reading. The lead keeps the decisions.
-- For a child, take the start from the "Routing table (release 1.7.0)" in `multi-agent-planning/references/model-tiers.md`. Never default a child to Opus or Fable.
+- For a child, take the start from the routing table. For two or more children of one task type, run `routing.ts assign` (in `multi-agent-planning/scripts/`) so they spread across providers. Never default a child to Opus or Fable, or to any one provider.
 - The size is the floor. Size the work with the rubric in the `multi-agent-planning` skill (`references/routing.md`): cheap, mid, or strong. Size it up only when you judge that the work needs it. Say why.
-- Batch work (eval runs, probes, repeated reviews): run every item at the lowest routable effort first, often `low`. For a Claude child, that is the effort in "Claude starting points", for example `sonnet/medium` for repeated reviews. Then rerun only the failures one level higher.
+- Batch work (eval runs, probes, repeated reviews): run every item at the lowest routable effort first, often `low`. Take the model from the row's parallel wave, for example `Antigravity (gemini-4-hydrogen/low)` for searches. Then rerun only the failures one level higher.
 - After a second failed attempt, move up. Say why.
 - Do not use high, xhigh, max, or ultrathink unless the user named that task, or a specific failure justifies one step up. A blanket "ultrathink" in a parent brief is not permission for every child.
 - A reviewer must be a different session from the builder. Prefer a different model family.

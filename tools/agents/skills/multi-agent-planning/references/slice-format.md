@@ -22,9 +22,9 @@ One `### Slice N: name` heading per slice. One field per line, in this order.
 ```markdown
 ### Slice 2: tag API
 - Goal: POST /tags saves a tag and returns it
-- Model: Codex (gpt-6.1-terra/medium)
-- Review: Claude (sonnet/medium)
-- Fallback: Claude (opus/high)
+- Model: Antigravity (gemini-4-neon/low)
+- Review: Codex CLI (gpt-6.1-sol/medium)
+- Fallback: Claude (sonnet/medium)
 - Wave: 2 parallel
 - Depends on: slice 1
 - Files: server/tags.js, server/tags.test.js
@@ -58,11 +58,11 @@ One `### Slice N: name` heading per slice. One field per line, in this order.
 - Grok never appears in `Model:` or `Fallback:`. The lint warns when it does. In `Review:`, name a stand-in reviewer in Risks.
 
 ### Model values
-- Claude: `Claude (haiku/medium)`, `Claude (sonnet/medium)`, `Claude (opus/high)`, and so on. The rungs are in the `html-explainer` skill.
-- Codex: `Codex (model-id/effort)`, for example `Codex (gpt-6.1-terra/low)`. The effort must be one that discovery advertises for the model. The lint warns on `Codex (auto)` in `Model:`, `Review:`, and `Fallback:`. Old plans that say `Codex (auto)` still parse.
+- Claude: `Claude (haiku/medium)`, `Claude (sonnet/medium)`, `Claude (opus/high)`, and so on. The rungs and their tiers are in `model-tiers.md`.
+- Codex: `Codex CLI (gpt-6.1-sol/effort)`. Codex runs only through `codex exec` (1.7.0). The effort must be one the CLI accepts. The lint warns on `Codex (auto)` in `Model:`, `Review:`, and `Fallback:`. Old plans that say `Codex (model-id/effort)` or `Codex (auto)` still parse.
 - Antigravity: `Antigravity (model-id/effort)`, for example `Antigravity (gemini-4-neon/medium)`. The effort is the T3 option `thought_level`.
 - Grok Build: `Grok Build (Auto)`. Only Grok Build stays `auto`.
-- Pick each value from `model-tiers.md`. Write discovery results, such as the T3 model id used, in Existing state and in the Worker tracking table.
+- Pick each value from the routing table in `model-tiers.md` (source: `routing-table.json`). Write discovery results, such as the T3 model id used, in Existing state and in the Worker tracking table.
 - Grok: `Grok (default)`, in `Review:` only.
 - `unverified` is only for a Claude model that the host did not list. Write the rung plus `unverified`, for example `Claude (opus/high, unverified)`.
 - Add `fresh session` when a reviewer must be a new session of the builder's agent, for example `Claude (opus/high, fresh session)`.
