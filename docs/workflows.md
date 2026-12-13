@@ -36,7 +36,7 @@ Not run: opening the project in a cloud agent. That needs a live agent session.
 
 Label: `concept`.
 
-The plan assigns each slice to an agent. Claude plans and reviews, Codex builds with a named model and effort such as `Codex (gpt-6.1-terra/medium)`, Antigravity builds with a named model, Grok Build builds UI work with `Cursor (auto)`, and Grok may only review. The reviewer is never the builder's session. `ae dispatch` prints the routing for a slice (see workflow 3), and `ae handoff` prints the note you give the worker.
+The plan assigns each slice from one routing table (`multi-agent-planning/references/routing-table.json`): a primary by fit, a fallback from another provider, and a parallel wave that spreads work across Claude, Codex (through `codex exec`), Grok Build (`Grok Build (Auto)`), and Antigravity. Grok may only review. The reviewer of a mid or strong slice comes from another provider. The example below keeps an older `Codex (...)` line, which still parses. `ae dispatch` prints the routing for a slice (see workflow 3), and `ae handoff` prints the note you give the worker.
 
 What you would do:
 

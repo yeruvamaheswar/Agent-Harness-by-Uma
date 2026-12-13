@@ -25,10 +25,10 @@ The user pays for subscriptions, not for API use. The pools are Claude $100, Gro
 
 - Put the child in the pool with the most free quota that has a capable model.
 - A Codex child started through T3 costs about 345k to 372k more input tokens at start. The same task through `codex exec` sent about 28k.
-- gpt-6.2-sol and gpt-6.2-astra exist only through T3. Plain `codex exec` on the ChatGPT account rejects them. It has gpt-6.1-sol.
-- Reach Codex only through `codex exec` (1.7.0); start no T3 Codex child. Run a mid Codex review through `codex exec` with gpt-6.1-sol, in the background with a log file.
-- D8 (the gpt-6.2 ladder, Astra last) is suspended while Codex runs only through `codex exec`.
-- The default second-family reviewer is Neon via Antigravity, for example `Antigravity (gemini-4-neon/low)` for a mid review. Neon via Grok Build is the overflow.
+- `codex exec` (codex-cli 0.177.4 or later) runs gpt-6.2-sol and gpt-6.3-astra. Older CLIs reject them.
+- Reach Codex only through `codex exec` (1.7.0); start no T3 Codex child. Run Codex work and reviews through `codex exec` (gpt-6.2-sol, or gpt-6.3-astra for strong work), in the background with a log file.
+- Heavy work stays with Claude, which delegates. User ranking 2026-12-13: mid Opus, Neon, Sol 6.2, Grok Build; high Astra 6.3, Fable 5.2. The routing table encodes it.
+- Reviewer: the reviewer is the first entry of the routing table's review chain from another provider: mid Opus, then Neon, Sol 6.2, Grok Build; strong Astra 6.3, then Fable, then Neon high. Neon via Grok Build is the overflow when the Google pool is low.
 - Read quota before a fan-out: `agy -p "/usage"` for Antigravity, and the `token_count` events in the Codex session log for Codex. Label any number that is not shown `unknown`.
 
 ## Choose the cheapest capable model for each child
@@ -36,20 +36,20 @@ The user pays for subscriptions, not for API use. The pools are Claude $100, Gro
 Pick provider, model, and effort per child. Do not copy one choice across the fan-out.
 
 - Spread work across providers by fit. Do not leave a capable provider idle while another carries several children. Do not invent a task to use a provider.
-- Assign the cheapest model and the lowest effort that can meet the slice goal and pass its check. Cheapest means the least usage spent for a correct result. The start comes from the "Routing table (release 1.7.0)" in `model-tiers.md`; the size is the floor.
+- Assign the cheapest model and the lowest effort that can meet the slice goal and pass its check. Cheapest means the least usage spent for a correct result. The start comes from the routing table in `multi-agent-planning/references/model-tiers.md` (source: `routing-table.json`); the size is the floor.
 - Move up one rung only after a failed check. State the reason. Do not move up on a guess that the task is hard.
 - Use a small model (Haiku, or any cheap tier) only where a mistake is cheap to spot: finding files, running tests, reading logs, summarizing.
 - Give a cheap-tier child a code edit only when a deterministic check (test, build, lint) catches its errors. Other code edits and judgment calls stay on the lead's model or a mid or strong child.
 - Keep the lead's context lean. Cheap children do the verbose reading. The lead keeps the decisions.
-- For a child, take the start from the "Routing table (release 1.7.0)" in `multi-agent-planning/references/model-tiers.md`. Never default a child to Opus or Fable.
+- For a child, take the start from the routing table. For two or more children of one task type, run `routing.ts assign` (in `multi-agent-planning/scripts/`), with `--usage SNAPSHOT.json` when pool usage is known, so they spread across providers and spend idle pools first. Never default a child to Opus or Fable, or to any one provider.
 - The size is the floor. Size the work with the rubric in the `multi-agent-planning` skill (`references/routing.md`): cheap, mid, or strong. Size it up only when you judge that the work needs it. Say why.
-- Batch work (eval runs, probes, repeated reviews): run every item at the lowest routable effort first, often `low`. For a Claude child, that is the effort in "Claude starting points", for example `sonnet/medium` for repeated reviews. Then rerun only the failures one level higher.
+- Batch work (eval runs, probes, repeated reviews): run every item at the lowest routable effort first, often `low`. Take the model from the row's parallel wave, for example `Grok Build (Auto)` for searches. Then rerun only the failures one level higher.
 - After a second failed attempt, move up. Say why.
 - Do not use high, xhigh, max, or ultrathink unless the user named that task, or a specific failure justifies one step up. A blanket "ultrathink" in a parent brief is not permission for every child.
-- A reviewer must be a different session from the builder. Prefer a different model family.
+- A reviewer must be a different session from the builder. For a mid or strong child, it comes from a different provider, and a different model family where known (`reviewerFor` in `multi-agent-planning/scripts/routing.ts`).
 - Fallback order when a provider fails through T3 (limit, 401, expired login): first run the same task through that provider's own CLI from the terminal (`codex exec`, `cursor-agent -p`, `grok`), in the background with a log file; then, if the CLI also fails, move to the cheapest provider and model that can meet the goal, per the rules above. Claude has no fixed rank in this choice. Do not retry the same route in a loop. A task run through a CLI still follows the same file ownership, no-commit, and independent-review rules.
 - Prefer a deterministic test over another model review when a test can prove the result.
-- Only Grok Build children use `auto` and keep their own model, except Neon via Grok Build as the overflow reviewer: `Grok Build (gemini-4-neon/effort)`. Name the model and effort of every Codex and Antigravity child, from `multi-agent-planning/references/model-tiers.md`. For Antigravity, the effort option id is `thought_level`.
+- Grok Build children take the model `routing.ts assign` gives from the pstack rule, or `auto`. Name the model and effort of every Codex and Antigravity child, from `multi-agent-planning/references/model-tiers.md`. For Antigravity, the effort option id is `thought_level`.
   - Exception: pstack panels in Cursor (arena, architect, interrogate, and the arena cross-judge pool) use the named models in `~/.cursor/rules/pstack-models.mdc`. A cross-family judge needs named models.
 
 ## What T3 does

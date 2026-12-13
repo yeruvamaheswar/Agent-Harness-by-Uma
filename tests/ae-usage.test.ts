@@ -67,9 +67,11 @@ test('EVAL-5: Fallback first; same agent, exhausted, and incapable agents are ex
   assert.match(why['Claude (opus/high)'], /capacity exhausted/);
   // default ranks: Cursor (2) cannot take an opus-level slice; the cheapest capable pool entry follows the Fallback
   const hard = rankCandidates({ model: 'Claude (opus/high)', fallback: 'Cursor (auto)' }, 'Claude (opus/high)', false, snap({}), P, NO_HOST);
-  assert.deepEqual(hard.candidates.map(c => c.label), ['Codex (auto)']);
+  // the 1.7.1 pool spreads across providers: Neon via Antigravity and the Codex CLI qualify for an opus-level slice
+  assert.deepEqual(hard.candidates.map(c => c.label), ['Antigravity (gemini-4-neon/medium)', 'Codex CLI (gpt-6.2-sol/high)']);
   const easy = rankCandidates({ model: 'Claude (sonnet/medium)', fallback: 'Codex (auto)' }, 'Claude (sonnet/medium)', false, snap({}), P, NO_HOST);
-  assert.deepEqual(easy.candidates.map(c => c.label), ['Codex (auto)', 'Cursor (auto)'], 'Fallback first, then the cheapest');
+  // equal cost ranks the stronger first: Neon (3) and the Codex CLI (3) before Grok Build (2)
+  assert.deepEqual(easy.candidates.map(c => c.label), ['Codex (auto)', 'Antigravity (gemini-4-neon/medium)', 'Codex CLI (gpt-6.2-sol/high)', 'Grok Build (Auto)'], 'Fallback first, then the cheapest');
 });
 
 test('EVAL-5: a context limit suggests a fresh session of the same agent first; caps exclude a missing provider', () => {
@@ -81,7 +83,7 @@ test('EVAL-5: a context limit suggests a fresh session of the same agent first; 
 });
 
 test('EVAL-6: no candidate with capacity gives block, never a blind pick', () => {
-  const s = snap({ Codex: quota(97), Cursor: quota(99), Claude: quota(90) });
+  const s = snap({ Codex: quota(97), Cursor: quota(99), Claude: quota(90), Antigravity: quota(95) });
   const r = assessSlice({ model: 'Codex (auto)', fallback: 'Cursor (auto)' }, 'Codex (auto)', s, P, NO_HOST);
   assert.equal(r.candidates.length, 0);
   assert.equal(r.action, 'block');
@@ -343,7 +345,7 @@ test('review 10: a replacement is judged on its quota, not on its own context wi
   const s = snap({ Codex: quota(96), Claude: { limits: [{ kind: 'context', reached: true }] } });
   const r = assessSlice({ model: 'Codex (auto)', fallback: 'Claude (opus/high)' }, 'Codex (auto)', s, P, NO_HOST);
   assert.equal(r.action, 'transfer');
-  assert.deepEqual(r.candidates.map(c => c.label), ['Claude (opus/high)'], 'Claude is a candidate, not a false block');
+  assert.deepEqual(r.candidates.map(c => c.label), ['Claude (opus/high)', 'Antigravity (gemini-4-neon/medium)'], 'Claude is a candidate, not a false block; the Fallback comes first');
 });
 
 test('review 11: a reached context limit is a session problem with a fresh-session suggestion', () => {
@@ -372,7 +374,7 @@ test('review 13: a throttled account gets no fresh session; a reached context li
 });
 
 test('review 13: a replacement that is throttled is excluded, not offered as a candidate', () => {
-  const s = snap({ Codex: quota(96), Claude: { limits: [{ kind: 'rate', reached: true }] } });
+  const s = snap({ Codex: quota(96), Claude: { limits: [{ kind: 'rate', reached: true }] }, Antigravity: quota(99) });
   const r = assessSlice({ model: 'Codex (auto)', fallback: 'Claude (opus/high)' }, 'Codex (auto)', s, P, NO_HOST);
   assert.equal(r.action, 'block');
   assert.deepEqual(r.candidates, []);
@@ -431,7 +433,7 @@ test('review 8: Grok never builds, and an unranked slice Model needs the highest
   const r = rankCandidates({ model: 'Claude (mythos/high)', fallback: 'Grok (default)' }, 'Claude (mythos/high)', false, snap({}), P, NO_HOST);
   assert.ok(!r.candidates.some(c => c.label.startsWith('Grok')));
   assert.equal(r.need, 3);
-  assert.deepEqual(r.candidates.map(c => c.label), ['Codex (auto)']);
+  assert.deepEqual(r.candidates.map(c => c.label), ['Antigravity (gemini-4-neon/medium)', 'Codex CLI (gpt-6.2-sol/high)']);
 });
 
 test('review 8: prepare refuses Grok', async () => {
@@ -548,7 +550,7 @@ test('Antigravity has rank 1: it can replace a cheap slice only; a usage snapsho
   assert.equal(cheap.candidates[0].label, 'Antigravity (gemini-3.8-flash-low)'); assert.equal(cheap.candidates[0].source, 'fallback'); assert.equal(cheap.candidates[0].rank, 1);
   const mid = rankCandidates({ model: 'Claude (sonnet/medium)', fallback: 'Antigravity (gemini-3.8-flash-low)' }, 'Claude (sonnet/medium)', false, snap({}), P, NO_HOST);
   assert.match(mid.excluded.find(e => e.label === 'Antigravity (gemini-3.8-flash-low)')!.reason, /rank 1 is below the slice's need 2/);
-  assert.ok(!DEFAULT_POLICY.pool.some(x => /antigravity/i.test(x)), 'the pool is unchanged');
+  assert.deepEqual(DEFAULT_POLICY.pool.filter(x => /antigravity/i.test(x)), ['Antigravity (gemini-4-neon/medium)'], 'the pool names one Antigravity entry, a strong one');
   const s = parseSnapshot({ agents: { Antigravity: quota(90), 'Antigravity (gemini-3.8-flash-low)': { limits: [{ kind: 'rate', usedPct: 10 }] } } });
   assert.deepEqual(s.ignored, []); assert.equal(s.agents.Antigravity.limits!.length, 2);
   assert.equal(assessAgent('Antigravity', s.agents.Antigravity, P).level, 'prepare');

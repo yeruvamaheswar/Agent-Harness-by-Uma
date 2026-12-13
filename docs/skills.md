@@ -57,6 +57,13 @@ Needs: A software task, repository context, settled essential decisions, and hos
 Example: Ask for a plan with verified slices, each assigned an owner, reviewer, model, effort, and acceptance check.
 Result: A plan page, dependency graph, safe waves, and self-contained handoffs. It plans only until execution is requested.
 
+## refresh-models
+Group: Planning
+Status: beta
+Needs: The harness repo, T3 `orchestrator_capabilities` or the provider CLIs, and web access to the benchmark pages.
+Example: `routing.ts check` prints STALE, or discovery lists a new model; the lead proposes a routing diff and waits for approval.
+Result: A dated `routing-table.json` and a regenerated table in `model-tiers.md`, applied only after the user approves the diff, with `npm test` passing.
+
 ## render-rules
 Group: Platform
 Status: stable

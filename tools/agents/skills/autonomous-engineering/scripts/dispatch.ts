@@ -19,8 +19,8 @@ export type Opts = { caps?: Caps | null; host: string };
 export type Step = { ref: string; result: 'ok' | 'unavailable' | 'exhausted'; reason: string };
 
 // Agent name -> T3 driverKind. Observed in T3 orchestrator_capabilities on 2026-10-25; not a model id.
-const DRIVER: Record<string, string> = { Claude: 'claudeAgent', Codex: 'codex', Antigravity: 'antigravity', Cursor: 'cursor', Grok: 'grok' };
-const EFFORT_OPTION_IDS = ['effort', 'reasoningEffort', 'reasoning_effort', 'thought_level']; // thought_level: Antigravity (2026-12-05)
+export const DRIVER: Record<string, string> = { Claude: 'claudeAgent', Codex: 'codex', Antigravity: 'antigravity', Cursor: 'cursor', Grok: 'grok' };
+const EFFORT_OPTION_IDS = ['effort', 'reasoningEffort', 'reasoning_effort', 'reasoning', 'thought_level']; // thought_level: Antigravity (2026-12-05); reasoning: Grok Build GPT models (2026-12-13)
 const TIERS = ['haiku', 'sonnet', 'opus', 'fable'];
 const EFFORTS = ['low', 'medium', 'high', 'xhigh']; // escalation never reaches max
 // Codex models in order of strength (D8, tiers v3). A model on this list climbs its listed efforts up to max,
