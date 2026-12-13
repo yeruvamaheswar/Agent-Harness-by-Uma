@@ -435,5 +435,13 @@
       }
     },
     "note": "Share of planned slices per week by quota size, not price (user confirmed 2026-12-13). OVER limits for the $20 pools sit below X1's 90% step so the report warns before X1 lowers effort."
+  },
+  "panel": {
+    "rows": [
+      "risk"
+    ],
+    "skip_at": 70,
+    "locked_by": "user 2026-12-13",
+    "note": "X3 (user 2026-12-13): risk slices run 2 builders on different pools plus a judge from a third pool. Skipped when any required pool is down or at or above skip_at % used."
   }
 }
