@@ -127,12 +127,15 @@ export function assignWave(slices: { id: string; task: string }[], t: Table, una
     // candidates: the row's wave (or primary), then its Fallback; each needs an available provider and, above cheap, an available reviewer
     const pool = [...(row.wave.length ? row.wave : [row.primary])];
     const options = pool.filter(w => !down.includes(providerText(w)!) && reviewer(w));
-    let pick = options.map((w, i) => ({ w, i, l: load[providerText(w)!] ?? 0 })).sort((a, b) => a.l - b.l || a.i - b.i)[0]?.w;
-    if (!pick && row.fallback !== 'none' && !down.includes(providerText(row.fallback)!) && reviewer(row.fallback)) pick = row.fallback;
+    // strong work stays on the row's first available wave entry (heavy work is Claude, user 2026-12-13); other sizes spread by load
+    const spread = row.size !== 'strong';
+    let pick = options.map((w, i) => ({ w, i, l: load[providerText(w)!] ?? 0 })).sort((a, b) => (spread ? a.l - b.l : 0) || a.i - b.i)[0]?.w;
+    let fromFallback = false;
+    if (!pick && row.fallback !== 'none' && !down.includes(providerText(row.fallback)!) && reviewer(row.fallback)) { pick = row.fallback; fromFallback = true; }
     if (!pick) return { slice: s.id, task: row.id, model: null, reviewer: null, reason: 'BLOCKED: no available builder with an available reviewer from another provider' };
     const p = providerText(pick)!;
     load[p] = (load[p] ?? 0) + 1;
-    return { slice: s.id, task: row.id, model: pick, reviewer: reviewer(pick), reason: `least-loaded available provider (${p})` };
+    return { slice: s.id, task: row.id, model: pick, reviewer: reviewer(pick), reason: fromFallback ? `no wave entry available: the row's Fallback (${p})` : spread ? `least-loaded available provider (${p})` : `strong work stays on the first available wave entry (${p})` };
   });
 }
 

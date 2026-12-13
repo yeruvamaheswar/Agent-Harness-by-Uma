@@ -166,3 +166,12 @@ test('heavy work is Claude, which delegates: strong rows are Claude-built and re
   for (const r of T.rows.filter(r => r.size === 'mid')) assert.notEqual(providerOf(parseModelRef(r.primary)), 'Claude', r.id);
   assert.equal(reviewerFor('Claude (fable/high)', 'strong', T), 'Codex CLI (gpt-6.3-astra/high)');
 });
+
+test('assign keeps strong work on Claude even when Claude already has wave load; it moves only when Claude is down', () => {
+  const a = assignWave([{ id: '1', task: 'scoped-code' }, { id: '2', task: 'scoped-code' }, { id: '3', task: 'architecture' }], T);
+  assert.equal(providerOf(parseModelRef(a[2].model!)), 'Claude');
+  const b = assignWave([{ id: '3', task: 'architecture' }], T, ['Claude']);
+  assert.equal(providerOf(parseModelRef(b[0].model!)), 'Codex');
+  const c = assignWave([{ id: '4', task: 'risk' }], T, ['Claude']);
+  assert.match(c[0].reason, /Fallback/);
+});
