@@ -49,7 +49,7 @@ flowchart LR
   R --> I[install / repo install]
   I --> A1[Codex AGENTS.md]
   I --> A2[Claude Code CLAUDE.md]
-  I --> A3[Grok Build MCP + User Rules]
+  I --> A3[Grok Build MCP + session hook]
   I --> A4[Project AGENTS.md<br/>cloud agents]
   S[tools/agents/skills] -->|skills install| H[~/.agents/skills<br/>+ ~/.claude/skills links]
   CT[controls/controls.json] -->|controls install claude| A2
@@ -153,7 +153,7 @@ pstack, tStack, and Matt Pocock's skills live in their own repos (matt-skills, p
 
 ## Install
 
-[docs/install.md](docs/install.md) has the full path: prerequisites, supported platforms, choosing a release, `install` for Codex, Claude Code, Antigravity, Grok Build, and a generic package, optional controls and skills, verification, upgrade, and removal. Every command in it ran in a clean clone. Each `install` backs up the old file and writes a receipt in `.state/`. Grok Build needs one manual step (see [docs/platforms.md](docs/platforms.md#grok-build-formerly-cursor)).
+[docs/install.md](docs/install.md) has the full path: prerequisites, supported platforms, choosing a release, `install` for Codex, Claude Code, Antigravity, Grok Build, and a generic package, optional controls and skills, verification, upgrade, and removal. Every command in it ran in a clean clone. Each `install` backs up the old file and writes a receipt in `.state/`. Grok Build gets the policy from a session hook (see [docs/platforms.md](docs/platforms.md#grok-build-formerly-cursor)).
 
 ## Operations
 
@@ -184,7 +184,7 @@ Put secret values only in your shell or in the ignored env files (`.env.local`, 
 | `uninstall` refuses | You edited the installed file after installation. Compare with the backup in `.state/backups/` and reconcile by hand |
 | `verify` shows a mismatch | Reinstall the platform, or restore the release folder from Git. The CLI rejects a release whose digest changed |
 | A skill shows `stale` or `modified` in `skills status` | Source changed, or the installed copy was edited. `skills install NAME --replace` updates it after a backup |
-| `status` lists the `cursor-user-rules` step as needed | Paste the user rules file into Grok Build User Rules, then run `confirm cursor-user-rules` |
+| `status` lists the `cursor-user-rules` step as needed | Follow its instruction: after `install cursor-files`, delete the old User Rule once; then run `confirm cursor-user-rules` |
 | `ae check` exits 2 | The guard answered `ask` or `deny`. The JSON names the rule. This is the guard working, not an error |
 
 ## Contributing
@@ -196,7 +196,7 @@ Run `npm ci`, `npm run typecheck`, and `npm test` before a pull request. Read [C
 The full audit is [docs/audits/production-readiness-audit.md](docs/audits/production-readiness-audit.md). It gives the verdict, lists what is checked and what is not, and holds the open backlog. In short:
 
 - Installed files are not proven behavior. Every `verify` command prints `behaviorVerified: false` until a fresh session is checked. Fresh-session checks of the active release in Codex and Grok Build are not done.
-- Grok Build User Rules, Claude web and desktop memory, and Grok Bot profiles are manual steps. No tool can read them.
+- Claude web and desktop memory and Grok Bot profiles are manual steps. No tool can read them. An old Grok Build User Rule is deleted by hand, once.
 - `repo install` and `skills install --repo` have unit tests and the throwaway run in the workflows. They were not run against a real second project.
 - `ae usage` needs a snapshot file that you write. There is no live usage source.
 - This repository documents no observed unattended overnight run. The engine pieces (`charter`, `report`, the guard) run and have tests.

@@ -50,33 +50,33 @@ Observed on 2026-12-06:
 - `cursor-agent` (2026.11.19) still starts "the Cursor Agent". The eval runner and `ae` use it.
 - `grok` and a bare `agent` on `PATH` run a separate CLI, Grok Build 1.0.104. Its docs say it reads global rules from `~/.grok/` (`AGENTS.md`, `CLAUDE.md`, and similar names) and skills from `~/.grok/skills/` and `~/.claude/skills/`. It does not read User Rules. The harness installs nothing into `~/.grok/AGENTS.md`, so that CLI does not get the policy yet.
 
-Grok Build keeps the policy in one place: the User Rules of your account, set in the Cursor app. The harness writes no rule file for the policy.
+Grok Build gets the policy from a session hook. `install cursor-files` adds a `sessionStart` hook to `~/.cursor/hooks.json`. The hook runs `src/policy-hook.ts`, which sends the active release to each new session. After `publish`, `activate`, or `rollback` you paste nothing.
 
-Why one place:
+Observed on 2026-12-13 with `cursor-agent`:
 
-- Cursor's IDE and CLI load User Rules and the `.mdc` files in `~/.cursor/rules/`. With a policy rule file, the policy loaded twice in every chat.
-- Cursor cloud agents get only User Rules.
-- After a release, the two copies differed until you pasted the new text.
+- A project-level `sessionStart` hook delivered the complete 1.7.0 policy.
+- A fresh session did not load the files in `~/.cursor/rules/`, and a test plugin rule passed with `--plugin-dir` did not load either.
+- Not yet observed: the same hook at user level (`~/.cursor/hooks.json`), the desktop app, and T3 Code threads. Cursor cloud agents do not run user hooks; use `repo install` for them.
 
 ### Install
 
-Run `npm run harness -- install cursor-files`. It registers the read-only MCP server in `~/.cursor/mcp.json`.
+Run `npm run harness -- install cursor-files`. It registers the read-only MCP server in `~/.cursor/mcp.json` and the session hook in `~/.cursor/hooks.json`.
 
-- It keeps unrelated MCP entries and saves the previous file in `.state/backups/cursor-files/`.
-- It stops if an existing `agentic_harness` entry points at a different harness.
+- It keeps unrelated MCP entries and hooks, and saves the previous files in `.state/backups/cursor-files/`.
+- It stops if an existing `agentic_harness` entry or harness hook points at a different harness.
 - It writes nothing in `~/.cursor/rules/`.
 
-`verify cursor-files` and `status` compare the MCP entry with the receipt. `uninstall cursor-files` restores the previous `mcp.json`. Enable the `agentic_harness` MCP server if Cursor asks.
+`verify cursor-files` and `status` compare both entries with the receipt. `uninstall cursor-files` restores the previous files. Enable the `agentic_harness` MCP server if Cursor asks.
 
-### Required manual step: User Rules
+### One manual step, once: delete the old User Rule
 
-No tool can read or write Grok Build User Rules. Do these steps once. Do them again after every change of the active release (`publish`, `activate`, or `rollback`).
+If you pasted the policy into User Rules before, delete it. Otherwise Grok Build reads the old copy next to the hook.
 
-1. Open Cursor, then Customize, Rules, User Rules.
-2. Open the rule named **Agentic Harness**. Create it if it does not exist.
-3. Replace its content with the complete content of `releases/VERSION/cursor/user-rules.md`. Keep the release lines at the top. Keep your other user rules, and resolve contradictions with them.
-4. Open a fresh Agent chat in an empty or unrelated folder. Ask for the harness release. Expect the new version.
-5. Run `npm run harness -- confirm cursor-user-rules`.
+1. Open a fresh Agent chat in an empty folder. Ask which harness release it sees. Expect the active version.
+2. Open Cursor, then Customize, Rules, User Rules. Delete the rule named **Agentic Harness**. Keep your other rules.
+3. Run `npm run harness -- confirm cursor-user-rules`.
+
+If step 1 shows no release (the hook does not reach that surface), keep the User Rule and paste `releases/VERSION/cursor/user-rules.md` into it after each release change.
 
 `confirm cursor-user-rules` records the version and digest of the active release, with a timestamp, in `.state/manual-steps.json`. Add `--version VERSION` to record a different release. That release must exist and pass the integrity check.
 

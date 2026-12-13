@@ -23,9 +23,9 @@ const U=t('unknown','unknown');
 const NODE='Node 24+ for the harness CLI and the MCP server';
 const LOCAL_CHECK='harness status; the plain line "Harness release N." in the loaded instructions';
 const CLOUD_CHECK='harness repo verify PATH; the plain line "Harness release N." in the loaded instructions';
-// Cursor keeps the policy in User Rules only. No tool can write that setting, so the paste is a manual step after every release change.
-const CURSOR_RULES=t('Cursor Settings > Rules > User Rules (UI)','observed');
-const CURSOR_STEPS=['harness install cursor-files (MCP entry only; it writes no rule file)','after every release change, paste releases/VERSION/cursor/user-rules.md into the User Rule "Agentic Harness" in Cursor Settings','harness confirm cursor-user-rules'];
+// Cursor User Rules cannot be written by any tool. A sessionStart hook sends the active release instead; an old pasted User Rule is deleted once.
+const CURSOR_RULES=t('.cursor/hooks.json sessionStart hook (added by install cursor-files)','documented');
+const CURSOR_STEPS=['harness install cursor-files (MCP entry and session hook; it writes no rule file)','once: delete an earlier pasted User Rule "Agentic Harness" in Cursor Settings','harness confirm cursor-user-rules'];
 const CURSOR_CHECK='harness status (manualSteps: cursor-user-rules shows needed false); the plain line "Harness release N." in the loaded instructions';
 const REPO_INSTALL='harness repo install PATH [--pointer], then commit the instruction files and .agentic-harness/';
 const E='2026-10-10', LOADED='Fresh session loaded the 1.4.1 policy and DesignOS routing; loading only.';

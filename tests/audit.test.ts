@@ -55,7 +55,8 @@ test('a host on an older release is a version-mismatch finding',async()=>{
  await writeFile(join(f.root,'core.md'),'# Rules\nSecond policy.');
  await publish(f.root,'1.1.0',digest(await loadSnapshot(f.root)),true);
  const r=await auditHarness(f.root,f.opts);
- assert.deepEqual(codes(r),['antigravity:version-mismatch','claude:version-mismatch','codex:version-mismatch','cursor-files:version-mismatch','cursor-user-rules:manual-step-needed']);
+ // The session hook sends every later release, so the confirmed User Rule deletion is not asked again.
+ assert.deepEqual(codes(r),['antigravity:version-mismatch','claude:version-mismatch','codex:version-mismatch','cursor-files:version-mismatch']);
  const c=r.findings.find(x=>x.target==='claude')!;
  assert.deepEqual([c.scope,c.expected,c.actual],['host','1.1.0','1.0.0']);
 });
