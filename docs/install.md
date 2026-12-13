@@ -50,7 +50,7 @@ The full install path for the harness. The [README quick start](../README.md#qui
    npm run harness -- install generic
    ```
 
-   Grok Build needs one manual step: paste `releases/<version>/cursor/user-rules.md` into its User Rules, then run `confirm cursor-user-rules`. See [platforms.md](platforms.md#grok-build-formerly-cursor).
+   Grok Build gets the policy from a session hook that `install cursor-files` adds. If you pasted an old copy into User Rules, delete it once, then run `confirm cursor-user-rules`. See [platforms.md](platforms.md#grok-build-formerly-cursor).
 
 6. Optional integrations: enforced Claude Code controls, and shared skills.
 
@@ -73,13 +73,12 @@ The full install path for the harness. The [README quick start](../README.md#qui
 
 ## Upgrade
 
-Pull new changes, activate the newer release, and install again. The pull needs a remote, so it is not part of the validated blocks.
+Pull new changes and activate the newer release. `activate` (also `publish` and `rollback`) installs the release again on every platform you already installed, with a backup. Skills are separate: update them with `skills install`. The pull needs a remote, so it is not part of the validated blocks.
 
 ```text
 git pull
 npm ci
 npm run harness -- activate NEW_VERSION
-npm run harness -- install claude
 npm run harness -- skills install NAME --replace
 ```
 
@@ -98,4 +97,4 @@ npm run harness -- skills uninstall subagent-budget multi-agent-planning
 
 ## Releases
 
-The active policy release is the newest folder in `releases/`. [../releases/README.md](../releases/README.md) lists every release with its date and digest. A new policy needs a new version: `preview`, then `publish VERSION --approve-sha DIGEST --bootstrap`, then `install` for each agent. `rollback VERSION` selects an earlier release; reinstall each platform afterwards. The `package.json` version is not the policy release.
+The active policy release is the newest folder in `releases/`. [../releases/README.md](../releases/README.md) lists every release with its date and digest. A new policy needs a new version: `preview`, then `publish VERSION --approve-sha DIGEST --bootstrap`, then `install` once for each new agent. `publish`, `activate`, and `rollback VERSION` update the installed agents. A platform installed into another `CODEX_HOME` or `CLAUDE_CONFIG_DIR` than the current shell is skipped and named in `synced`. The `package.json` version is not the policy release.

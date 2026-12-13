@@ -10,7 +10,7 @@ import {loadSnapshot,digest,publish,current,render,hash,saveJSON} from '../src/c
 import {install,verifyInstall,uninstall} from '../src/install.ts';
 import {cursorUserRules,confirmStep} from '../src/manual-steps.ts';
 
-// Cursor keeps the policy in User Rules only. install cursor-files owns the MCP entry and retires the rule file that earlier installs wrote.
+// install cursor-files owns the MCP entry and the session hook that sends the policy, and retires the rule file that earlier installs wrote.
 const repo=join(dirname(fileURLToPath(import.meta.url)),'..'),run=promisify(execFile);
 const OTHER=JSON.stringify({mcpServers:{other:{command:'x'}}},null,2)+'\n';
 async function source(root:string){
@@ -22,7 +22,7 @@ async function fixture(){
  const root=await mkdtemp(join(tmpdir(),'harness-test-')),home=await mkdtemp(join(tmpdir(),'harness-home-')),rules=join(home,'.cursor/rules'),mcp=join(home,'.cursor/mcp.json');
  await source(root);await publish(root,'1.0.0',digest(await loadSnapshot(root)),true);
  await mkdir(dirname(mcp));await writeFile(mcp,OTHER);
- return {root,home,rules,mcp,rule:join(rules,'pragmatic-engineer.mdc'),receipt:join(root,'.state/installations/cursor-files.json')};
+ return {root,home,rules,mcp,hooks:join(home,'.cursor/hooks.json'),rule:join(rules,'pragmatic-engineer.mdc'),receipt:join(root,'.state/installations/cursor-files.json')};
 }
 type Fixture=Awaited<ReturnType<typeof fixture>>;
 const exists=(path:string)=>access(path).then(()=>true,()=>false);
@@ -30,21 +30,21 @@ const servers=async(f:Fixture)=>Object.keys(JSON.parse(await readFile(f.mcp,'utf
 // The state an install left before this change: a receipt that lists the rule file first, then the MCP entry. earlier is the file that the old install replaced.
 async function oldInstall(f:Fixture,earlier?:string){
  const r=await install(f.root,'cursor-files',f.home),text=render(await current(f.root))['cursor/agentic-harness.mdc'],backup=join('.state/backups/cursor-files',r.installedAt,'rule.txt');
- await mkdir(f.rules);await writeFile(f.rule,text);await writeFile(join(f.root,backup),earlier??'');
- await saveJSON(f.receipt,{...r,files:[{path:f.rule,hash:hash(text),backup,existed:earlier!==undefined,ownedHash:hash(text)},...r.files]});
+ await mkdir(f.rules);await writeFile(f.rule,text);await writeFile(join(f.root,backup),earlier??'');await rm(f.hooks);
+ await saveJSON(f.receipt,{...r,files:[{path:f.rule,hash:hash(text),backup,existed:earlier!==undefined,ownedHash:hash(text)},...r.files.filter(x=>x.scope==='cursor-mcp')]});
  return text;
 }
 
-test('install cursor-files registers the MCP server, keeps other servers, and writes no rule file',async()=>{
+test('install cursor-files registers the MCP server and the session hook, keeps other servers, and writes no rule file',async()=>{
  const f=await fixture(),r=await install(f.root,'cursor-files',f.home);
- assert.deepEqual(r.files.map(x=>[x.path,x.scope]),[[f.mcp,'cursor-mcp']]);
+ assert.deepEqual(r.files.map(x=>[x.path,x.scope]),[[f.mcp,'cursor-mcp'],[f.hooks,'cursor-hooks']]);
  assert.deepEqual(await servers(f),['other','agentic_harness']);
  assert.equal(await exists(f.rules),false);
  assert.deepEqual([r.retired,r.warnings],[undefined,undefined]);
  const v=await verifyInstall(f.root,'cursor-files');
- assert.deepEqual([v.configurationVerified,v.files.map(x=>x.path)],[true,[f.mcp]]);assert.match(v.note,/manual step in Cursor User Rules/);
+ assert.deepEqual([v.configurationVerified,v.files.map(x=>x.path)],[true,[f.mcp,f.hooks]]);assert.match(v.note,/delete the old User Rule once/);
  assert.deepEqual(await uninstall(f.root,'cursor-files'),{restored:true,platform:'cursor-files'});
- assert.equal(await readFile(f.mcp,'utf8'),OTHER);assert.equal(await exists(f.receipt),false);
+ assert.equal(await readFile(f.mcp,'utf8'),OTHER);assert.deepEqual([await exists(f.receipt),await exists(f.hooks)],[false,false]);
 });
 test('an upgrade removes the unchanged rule file of an earlier install, keeps a copy, and touches no other rule file',async()=>{
  const f=await fixture(),text=await oldInstall(f),others={'team.mdc':'---\nalwaysApply: true\n---\n\n- Use pnpm.\n','agentic-harness-pack-example__sample.mdc':'pack\n'};
@@ -56,7 +56,7 @@ test('an upgrade removes the unchanged rule file of an earlier install, keeps a 
  assert.deepEqual((await readdir(f.rules)).sort(),Object.keys(others).sort());
  for(const [name,body] of Object.entries(others))assert.equal(await readFile(join(f.rules,name),'utf8'),body);
  const stored=JSON.parse(await readFile(f.receipt,'utf8'));
- assert.deepEqual([stored.files.map((x:{path:string})=>x.path),'retired' in stored],[[f.mcp],false]);
+ assert.deepEqual([stored.files.map((x:{path:string})=>x.path),'retired' in stored],[[f.mcp,f.hooks],false]);
  assert.equal((await verifyInstall(f.root,'cursor-files')).configurationVerified,true);
  // Uninstall restores mcp.json to its state before the upgrade. It does not bring the retired rule file back.
  await uninstall(f.root,'cursor-files');
@@ -71,8 +71,8 @@ test('a rule file that changed after the earlier install is left in place with a
   assert.equal(await readFile(f.rule,'utf8'),now);
   assert.equal(r.retired,undefined);assert.equal(r.warnings?.length,1);
   assert.ok(r.warnings![0].startsWith(`${f.rule} changed after the harness installed it, so it was left in place.`));
-  assert.match(r.warnings![0],/Cursor now loads the policy twice: from this file and from User Rules\. Remove the file by hand\./);
-  assert.deepEqual(await readdir(join(f.root,'.state/backups/cursor-files',r.installedAt)),['0.txt']);
+  assert.match(r.warnings![0],/Cursor now loads the policy twice: from this file and from the session hook\. Remove the file by hand\./);
+  assert.deepEqual(await readdir(join(f.root,'.state/backups/cursor-files',r.installedAt)),['0.txt','1.txt']);
   assert.equal((await verifyInstall(f.root,'cursor-files')).configurationVerified,true);
  }
  assert.equal(await readFile(elsewhere,'utf8'),text);
@@ -117,32 +117,38 @@ test('the Cursor User Rules step is pending until the active release, by version
  assert.deepEqual(await cursorUserRules(root,active),{...pending,needed:false,confirmedVersion:'1.0.0'});
  assert.equal((await cursorUserRules(root,{version:'1.0.0',digest:'0'.repeat(64)})).needed,true);
 });
-test('CLI: status lists the step, and publish, activate, rollback, and install cursor-files remind until it is confirmed',async()=>{
+test('CLI: the paste reminder shows until the hook is installed; then the old rule is deleted once and every release change reaches the hook',async()=>{
  const root=await mkdtemp(join(tmpdir(),'harness-content-')),home=await mkdtemp(join(tmpdir(),'harness-home-'));
  await source(root);
  const env={...process.env,HOME:home,CLAUDE_CONFIG_DIR:join(home,'claude-config'),HARNESS_ROOT:''};
  const cli=async(...args:string[])=>JSON.parse((await run(process.execPath,['--experimental-strip-types',join(repo,'src/cli.ts'),'--root',root,...args],{cwd:tmpdir(),env})).stdout);
- const step=(activeVersion:string,confirmedVersion:string|null)=>({id:'cursor-user-rules',needed:true,confirmedVersion,activeVersion,instruction:`Paste the full content of ${join(root,'releases',activeVersion,'cursor/user-rules.md')} into Cursor > Customize > Rules > User Rules, in the rule named "Agentic Harness". Then run: npm run harness -- confirm cursor-user-rules`});
- assert.deepEqual((await cli('status')).manualSteps,[]);
+ // Runs the command exactly as written in hooks.json, through a shell, as Grok Build does.
+ const hook=async()=>JSON.parse((await run('/bin/sh',['-c',JSON.parse(await readFile(join(home,'.cursor/hooks.json'),'utf8')).hooks.sessionStart[0].command],{cwd:tmpdir(),env})).stdout).additional_context as string;
  const first=await cli('preview');
- assert.deepEqual((await cli('publish','1.0.0','--approve-sha',first.digest,'--bootstrap')).manualSteps,[step('1.0.0',null)]);
- assert.deepEqual((await cli('status')).manualSteps,[step('1.0.0',null)]);
+ const published=await cli('publish','1.0.0','--approve-sha',first.digest,'--bootstrap');
+ assert.deepEqual(published.synced,[]);assert.match(published.manualSteps[0].instruction,/^Paste the full content of /);
  const installed=await cli('install','cursor-files');
- assert.deepEqual([installed.files.length,installed.manualSteps],[1,[step('1.0.0',null)]]);
+ assert.equal(installed.files.length,2);assert.match(installed.manualSteps[0].instruction,/Delete the User Rule "Agentic Harness"/);
  assert.equal(await exists(join(home,'.cursor/rules')),false);
- await assert.rejects(cli('confirm','cursor-user-rules','--version','9.9.9'),/Release 9\.9\.9 is not in releases\//);
+ assert.match(await hook(),/^Harness release 1\.0\.0\./);
  assert.equal('manualSteps' in await cli('confirm','cursor-user-rules'),false);
- assert.deepEqual((await cli('status')).manualSteps,[{...step('1.0.0','1.0.0'),needed:false}]);
- assert.equal('manualSteps' in await cli('install','cursor-files'),false);
  await writeFile(join(root,'core.md'),'# Rules\nSecond release of the policy.');
- const second=await cli('preview'),next=[step('1.1.0','1.0.0')];
- assert.deepEqual((await cli('publish','1.1.0','--approve-sha',second.digest,'--bootstrap')).manualSteps,next);
- assert.deepEqual((await cli('status')).manualSteps,next);
- assert.deepEqual((await cli('install','cursor-files')).manualSteps,next);
- // Rolling back to the confirmed release needs no paste; activating the new release does.
- assert.equal('manualSteps' in await cli('rollback','1.0.0'),false);
- assert.deepEqual((await cli('activate','1.1.0')).manualSteps,next);
- assert.deepEqual((await cli('confirm','cursor-user-rules','--version','1.0.0')).manualSteps,next);
- assert.equal('manualSteps' in await cli('confirm','cursor-user-rules'),false);
- assert.deepEqual((await cli('status')).manualSteps,[{...step('1.1.0','1.1.0'),needed:false}]);
+ const second=await cli('preview'),next=await cli('publish','1.1.0','--approve-sha',second.digest,'--bootstrap');
+ assert.deepEqual([next.synced,'manualSteps' in next],[[{platform:'cursor-files',version:'1.1.0'}],false]);
+ assert.match(await hook(),/^Harness release 1\.1\.0\.[\s\S]*Second release of the policy\./);
+ const back=await cli('rollback','1.0.0');
+ assert.deepEqual([back.synced,'manualSteps' in back],[[{platform:'cursor-files',version:'1.0.0'}],false]);
+ assert.match(await hook(),/^Harness release 1\.0\.0\./);
+});
+
+test('install cursor-files keeps other hooks, replaces its own, and refuses a harness hook from another folder',async()=>{
+ const f=await fixture(),other={command:'./mine.sh'};
+ await writeFile(f.hooks,JSON.stringify({version:1,hooks:{sessionStart:[other],stop:[other]}}));
+ await install(f.root,'cursor-files',f.home);await install(f.root,'cursor-files',f.home);
+ const {hooks}=JSON.parse(await readFile(f.hooks,'utf8'));
+ assert.deepEqual([hooks.sessionStart.length,hooks.sessionStart[0],hooks.stop],[2,other,[other]]);
+ const foreign=JSON.stringify({version:1,hooks:{sessionStart:[{command:"node '/elsewhere/src/policy-hook.ts'"}]}});
+ await writeFile(f.hooks,foreign);
+ await assert.rejects(install(f.root,'cursor-files',f.home),/session hook points elsewhere/);
+ assert.equal(await readFile(f.hooks,'utf8'),foreign);
 });
