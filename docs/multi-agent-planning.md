@@ -2,7 +2,7 @@
 
 `multi-agent-planning` is a harness skill. It turns a software request into a plan page with small verified slices. Each slice names its builder, model, effort, reviewer, fallback, files, and check. The skill plans only, unless you ask it to execute.
 
-Source: `tools/agents/skills/multi-agent-planning/`. The skill reads two references when it needs them: `references/routing.md` (who does what) and `references/slice-format.md` (the slice fields, states, and templates). `references/examples.md` holds three illustrative plans.
+Source: `tools/agents/skills/multi-agent-planning/`. Read the [production evaluation contract](../tools/agents/skills/multi-agent-planning/references/production.md) for all new plans. It adds the mandatory preflight validator, trial protocol and review schema to the base format. Older examples show only the base fields. The other references are `references/routing.md` (who does what) and `references/slice-format.md` (the slice fields, states, and templates). `references/examples.md` holds three illustrative plans.
 
 ## When it activates
 

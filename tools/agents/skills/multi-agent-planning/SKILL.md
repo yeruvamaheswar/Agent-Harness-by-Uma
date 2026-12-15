@@ -1,6 +1,6 @@
 ---
 name: multi-agent-planning
-description: Plan software work as verified slices and route each slice to an agent, model, and effort. Use when a software task needs 2 or more slices, when the user asks to route work to agents, models, or effort levels, to run parallel agents or worktrees, or for a hackathon sprint plan, or when the user names this skill. For a small single fix, load it only when the user names it, and then plan in quick mode. Plan only unless the user asks for execution.
+description: Plan software work as verified slices and route each slice to an agent, model, and effort. Use for production planning, evaluation-driven plans, or when a software task needs 2 or more slices, when the user asks to route work to agents, models, or effort levels, to run parallel agents or worktrees, or for a hackathon sprint plan, or when the user names this skill. For a single fix, use quick mode when named or when production planning is requested. Plan only unless the user asks for execution.
 ---
 
 # Multi-Agent Planning
@@ -9,6 +9,12 @@ Goal: a plan page where each slice has one owner, one reviewer, one check, and o
 
 - The caller can be Claude Code, Codex, Grok Build, or T3 Code. Do not assume that the caller is Claude.
 - Output: goal, tracer bullet, vertical slices, agent, model, and effort per slice, dependency graph, safe parallel waves, independent review, verification, usage-aware allocation, and a self-contained handoff per slice.
+
+## Production contract for every new plan
+
+Read `references/production.md` before drafting, including quick and sprint plans. Set `evaluation: production-v1`. Keep the existing modes and slice format. The production rules supersede legacy manual acceptance, CI-only review, optional evals and the four-failure ladder. Preserve older plans unless conversion is requested.
+
+Define outcomes, negative controls, isolated fixtures, binary review and regression checks before implementation. Copy the execution and escalation rules into each plan so a worker can use it without chat history. Validate the new plan with `node --experimental-strip-types scripts/check-plan.ts /absolute/path/to/plan.md` from this skill folder and check the page separately. A failed or missing gate blocks execution.
 
 ## References
 | File (relative to this folder) | Read it when |
@@ -48,7 +54,7 @@ Infer the mode from the request. The default is `standard`. Once this skill is a
 
 ## Workflow
 Understand → Design → Slice → Implement → Test → Review → Integrate → Verify. A plan-only run does the first three and routes the rest.
-1. Understand. Read the repo instructions, code, tests, and `git status`. Separate facts, assumptions, and unknowns. Write each unknown as `unknown`.
+1. Understand. Read the repo instructions, code, conventions, test runners, CI workflows, recent Git history, and `git status`. Separate facts, assumptions, and unknowns. Write each unknown as `unknown`.
 2. Design. Pick the simplest design that reuses existing patterns. Define each shared interface (route, schema, type) before any parallel wave.
 3. Slice.
    - Wave 1 is the tracer bullet: one complete happy path through every layer. Every other slice reaches it through `Depends on:`. It must be `VERIFIED` (or `ACCEPTED` after a person's sign-off) first. On a plan-only turn, the tracer stays `PLANNED` and is not run.
@@ -83,8 +89,8 @@ Understand → Design → Slice → Implement → Test → Review → Integrate 
 3. List the approvals under "Waiting on you" that neither the plan nor the ledger (`ae decisions --active`) already records, and ask for them in one batch. Do not re-ask a recorded approval.
 4. Run `git status` and `git worktree list`. Stop when unrelated user work is at risk.
 5. Delegate the tracer to its `Model:` worker. The coordinator does not build it. Run independent ready slices as parallel children without asking when they own disjoint files and each beats start-up cost; give each the lightest fitting model in `references/model-tiers.md`.
-6. The `Review:` agent, in another session, reads the diff and runs `Verify:`, one review per slice. Set `REVIEWED` from that review.
-7. Set `VERIFIED` only from `Verify:` output that the reviewer, the coordinator, or CI observed. The worker's report is not evidence. Update the slice's row in `## Model results` with the model and effort that ran, the outcome, and the `Evidence:` pointer.
+6. The independent reviewer reads the candidate diff and grades every rubric row. Only the lead records that review and runs the aggregate gate.
+7. Set `VERIFIED` only when the production gate returns verified true, with all three trials on the reviewed candidate. The worker's report is not evidence. Update the slice's row in `## Model results` with the model and effort that ran, the outcome, and the `Evidence:` pointer.
 8. Start a slice only when all its `Depends on:` slices are `VERIFIED`, or `ACCEPTED` after a person's sign-off on a manual check. Track each worker in the Worker tracking table. Run `drift-check` once, before the final report or a handoff.
 9. Integrate under an owner who did not build the combined slices. Run the final checks. Record real evidence.
 
@@ -107,9 +113,9 @@ Delegation:
 - No builder reviews, approves, or merges its own work.
 
 ## Escalation after a failed check
-1. Read the error. Classify the failure.
-   - Implementation: follow the attempt budget in `references/routing.md`. When it is spent, set the slice to `FAILED`.
-   - Specification: stop the slice. Fix the plan, or ask the user.
+1. Inspect the full redacted transcript and compare the expected outcome with actual state before retrying. Classify the failure.
+   - Implementation: three total attempts per production slice, including the first. Stop and escalate at the cap.
+   - Specification or grader mismatch: halt, preserve evidence, and ask the user. Never loosen a grader to turn a failure green.
    - Environment: fix the setup, or write the blocked file.
 2. Escalate effort or model only with a stated reason.
 3. Keep the good work. Never restart the project.
@@ -123,10 +129,11 @@ After the front matter, the `Label: value` lines, and `## Loop`, write these sec
 
 | | Section | Content |
 |---|---|---|
-| A | `## Goal` | Outcome, tracer bullet, out of scope |
+| A | `## Goal`, `## In-Scope`, `## Out-of-Scope`, `## Assumptions` | Observable outcome, boundaries, tracer, assumptions with rollback |
 | B | `## Existing state` | Facts, assumptions, unknowns. Mark each host capability observed or assumed |
-| | `## Requirements`, `## Decisions`, `## Evals` | Required for a feature, in the `html-explainer` format. Omit them for a small bug fix |
+| | `## Requirements`, `## Decisions`, `## Evals` | Required in all modes, in the `html-explainer` format |
 | C | `## Design` | The design, shared interfaces, reused patterns. Mermaid for 3 or more parts |
+| | `## Isolation`, `## Circuit breakers`, `## Definition of Done` | Include the portable execution protocol in `references/production.md` |
 | D | `## Model selection policy` | How models were picked: the size rubric, the tier source and date, the cheapest-fit rule, the omitted-model search, the Codex limit, and every model barred as `tier unknown`. Required |
 | E | `## Model assignment` | `\| Slice \| Goal \| Agent \| Model \| Effort \| Reviewer \| Fallback \|`, then exactly one `- Slice N: reason` bullet per row |
 | F | `## Slices` | One `### Slice N: name` per slice, with the fields of `references/slice-format.md` |
