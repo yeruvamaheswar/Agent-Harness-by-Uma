@@ -223,13 +223,13 @@ function fsSpy() {
   const log: { op: string; arg: string }[] = [], paths = new Map<number, string>();
   let armed = false, crashAt = -1, crashBefore = false, n = 0;
   const mocks = FS_OPS.map(op => {
-    const real = (fs as any)[op].bind(fs);
-    return mock.method(fs, op, (...a: any[]) => {
+    const real = (fs as unknown as Record<string, (...args: unknown[]) => unknown>)[op].bind(fs);
+    return mock.method(fs, op, (...a: unknown[]) => {
       if (!armed) return real(...a);
-      const i = n++, arg = op === 'openSync' || op === 'renameSync' ? String(a[op === 'renameSync' ? 1 : 0]) : paths.get(a[0]) ?? String(a[0]);
+      const i = n++, arg = op === 'openSync' || op === 'renameSync' ? String(a[op === 'renameSync' ? 1 : 0]) : paths.get(a[0] as number) ?? String(a[0]);
       if (i === crashAt && crashBefore) throw new Error(`crash before ${op}`);
       const res = real(...a);
-      if (op === 'openSync') paths.set(res, String(a[0]));
+      if (op === 'openSync' && typeof res === 'number') paths.set(res, String(a[0]));
       log.push({ op, arg: op === 'renameSync' ? `${a[0]} -> ${a[1]}` : arg });
       if (i === crashAt) throw new Error(`crash after ${op}`);
       return res;

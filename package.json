@@ -10,6 +10,7 @@
   "scripts": {
     "harness": "node --experimental-strip-types src/cli.ts",
     "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "test:file": "node --experimental-strip-types --test",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

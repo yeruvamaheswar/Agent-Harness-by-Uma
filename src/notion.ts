@@ -6,6 +6,8 @@ import {env} from './env.ts';
 
 type RichText={plain_text?:string;text?:{content:string;link?:{url:string}}};
 type Block={id:string;type:string;has_children?:boolean;[key:string]:unknown};
+// The fields this importer reads from a block's type-specific object (Notion API 2022-06-28).
+type BlockValue={rich_text?:RichText[];checked?:boolean;language?:string;url?:string;cells?:RichText[][];title?:string};
 export class Notion {
   private token:string;
   private apiVersion:string;
@@ -26,7 +28,7 @@ export class Notion {
     do {
       const page=await this.get(`blocks/${encodeURIComponent(id)}/children?page_size=100${cursor?'&start_cursor='+encodeURIComponent(cursor):''}`);
       for(const b of page.results as Block[]){
-        const value=b[b.type] as any;
+        const value=(b[b.type]??{}) as BlockValue;
         const text=(value?.rich_text||[]).map((t:RichText)=>t.plain_text??t.text?.content??'').join('');
         let line='';
         if(b.type.startsWith('heading_'))line='#'.repeat(Number(b.type.slice(-1)))+' '+text;
@@ -36,8 +38,8 @@ export class Notion {
         else if(b.type==='to_do')line=`- [${value.checked?'x':' '}] ${text}`;
         else if(b.type==='code')line='```'+(value.language||'')+'\n'+text+'\n```';
         else if(b.type==='divider')line='---';
-        else if(['bookmark','link_preview','embed'].includes(b.type))line=value.url;
-        else if(b.type==='table_row')line='| '+value.cells.map((cell:RichText[])=>cell.map(t=>t.plain_text??t.text?.content??'').join('')).join(' | ')+' |';
+        else if(['bookmark','link_preview','embed'].includes(b.type))line=value.url??'';
+        else if(b.type==='table_row'){if(!value.cells)throw new Error(`Notion table_row ${b.id} has no cells; refusing an incomplete import.`);line='| '+value.cells.map((cell:RichText[])=>cell.map(t=>t.plain_text??t.text?.content??'').join('')).join(' | ')+' |';}
         else if(['table','column','column_list','synced_block'].includes(b.type))line='';
         else if(b.type==='child_page')line=`[Child page: ${value.title}](https://www.notion.so/${b.id.replaceAll('-','')})`;
         else throw new Error(`Unsupported Notion block ${b.type}; refusing an incomplete import.`);

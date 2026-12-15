@@ -2,6 +2,24 @@
 
 Read this before you fill `Model:`, `Review:`, and `Fallback:`. The routing table lives in one place: `routing-table.json`, shown in `model-tiers.md` and read by `scripts/routing.ts`. This file holds the rules around it. Host discovery decides what is available.
 
+## Facts from the routing table
+<!-- routing-facts:start -->
+Generated from `routing-table.json` (release 1.7.1, last verified 2026-12-13). Do not edit this block; edit the JSON and run `routing.ts render --write`.
+
+| Provider | Pool | Status | Route | Primary for rows | Fallback for rows | Wave lane in rows |
+|---|---|---|---|---|---|---|
+| Claude | Claude $100 | routable | t3 | architecture, risk, lead | search, housekeeping, scoped-code, ui | search, housekeeping, docs, scoped-code, refactor, ui, architecture, risk |
+| Codex | ChatGPT $20 | routable | cli-handoff | refactor | docs, architecture, risk | docs, scoped-code, refactor, architecture, risk |
+| Grok Build | Grok Build $30 | routable | t3 | search, housekeeping | none | search, housekeeping, scoped-code, refactor, ui, architecture, risk |
+| Antigravity | Google AI Pro $20 | routable | t3 | docs, scoped-code, ui | refactor | search, docs, scoped-code, ui |
+| Grok | Grok Build $30 (optional) | disabled | none | none | none | none |
+
+- Review chains (locked: user ranking 2026-12-13): cheap: `CI`; mid: `Claude (opus/medium)` > `Antigravity (gemini-4-neon/medium)` > `Codex CLI (gpt-6.2-sol/medium)` > `Grok Build (Auto)`; strong: `Codex CLI (gpt-6.3-astra/high)` > `Grok Build (gpt-6.3-astra/high)` > `Claude (fable/high)` > `Antigravity (gemini-4-neon/high)`.
+- Pool budget (X1): cheap and mid slices prefer pools under 50% used; at 70% a pool runs 1 effort step lower, at 90% a pool runs 2 effort steps lower; at 100% it is down. Strong slices keep their effort.
+- Risk panel (X3) (locked: user 2026-12-13): rows `risk`; skipped when a required pool is at or above 70% used.
+- Balance targets (locked: user 2026-12-13): Claude 45%, Grok Build 20%, Antigravity 20%, Codex 15%.
+<!-- routing-facts:end -->
+
 ## Portfolio
 These are the user's subscriptions.
 
@@ -34,7 +52,7 @@ The user pays for subscriptions, not for API use. Route by pool quota, never by 
 - codex-cli 0.162.1 refused gpt-6.2-sol and gpt-6.3-astra on the ChatGPT account; 0.177.4 runs both (probe 2026-12-13). There is no gpt-6.3-sol.
 - Codex route (R-D3, changed in 1.7.0): Codex runs only through `codex exec`. Start no T3 Codex child. Write it as `Codex CLI (gpt-6.2-sol/effort)` or, for strong work and strong reviews, `Codex CLI (gpt-6.3-astra/effort)`. The engine hands this route to the lead; it never starts it.
 - Codex probe first (1.7.0): before any Codex work, run `codex exec --skip-git-repo-check -s read-only "Reply with exactly: ok" < /dev/null`. No answer: route to Neon or Claude now. Do not start a T3 Codex child to test the limit. Do not schedule a resume on a reset time that no probe confirmed. Evidence: 77 of 278 Codex runs failed, most on the ChatGPT usage limit (T3 state, audit 2026-12-10).
-- Second-family reviewer (R-D4): the reviewer is the first entry of the routing table's review chain from another provider: mid Opus, then Neon, Sol 6.2, Grok Build; strong Astra 6.3, then Fable, then Neon high. Neon via Grok Build is the overflow when the Google pool is low.
+- Second-family reviewer (R-D4): the reviewer is the first entry of the review chain (see "Facts from the routing table") from another provider. Neon via Grok Build is the overflow when the Google pool is low.
 - Grok Build lists Gemini 4 Neon, Carbon, Hydrogen, and Argon with the option `reasoning_effort` (discovery 2026-12-05). For Neon via Grok Build, name the model and effort: `Grok Build (gemini-4-neon/effort)`. Argon has no row in `model-tiers.md`: it is `tier unknown`.
 
 How to read quota:
@@ -59,13 +77,13 @@ How to read quota:
 ## Size the slice, then pick the model
 Size each slice and give it a task row from the routing table. The row's primary is the start; the size is the floor.
 
-When a wave holds two or more slices, spread them: run `routing.ts assign "1:scoped-code,2:scoped-code,3:ui" --down <providers>`. It gives each slice the least-loaded available provider from its row's wave, and a reviewer from another provider. Pass `--down` for a provider whose probe failed or whose quota is at `prepare` or worse. Pass `--usage SNAPSHOT.json` (the engine's usage snapshot shape: `{"agents": {"Claude": {"limits": [{"kind": "quota", "usedPct": 75}]}}}`, read from each CLI's `/usage`) to apply the pool budget (X1): cheap and mid slices prefer pools under 50% used; a pool at 70% runs one effort step lower, at 90% two; a pool at 100% is down. Strong slices keep their effort.
+When a wave holds two or more slices, spread them: run `routing.ts assign "1:scoped-code,2:scoped-code,3:ui" --down <providers>`. It gives each slice the least-loaded available provider from its row's wave, and a reviewer from another provider. Pass `--down` for a provider whose probe failed or whose quota is at `prepare` or worse. Pass `--usage SNAPSHOT.json` (the engine's usage snapshot shape: `{"agents": {"Claude": {"limits": [{"kind": "quota", "usedPct": 75}]}}}`, read from each CLI's `/usage`) to apply the pool budget (X1; numbers in "Facts from the routing table").
 
 Locks (X2): a row, the review chains, the `balance` block, or the `panel` block with `locked_by` is a user choice. `routing.ts diff` marks each change to it `! LOCKED (...)` and exits 3; `refresh-models` applies such a change only after the user approves that lock by name.
 
-Risk panel (X3): slices on rows listed in `panel.rows` (`risk` only) get a 3-pool panel in `routing.ts assign`: two builders on different pools (the normal pick plus the row's `fallback`) and a judge from `review.chains.strong` on a third provider and model family. It spends about 2 to 3 times the quota of one slice, spread across 3 pools, and keeps strong effort unchanged. The panel is skipped (with no extra cost and the normal single-builder assignment kept) whenever any required pool is down, at or above `panel.skip_at` (70%) in `--usage`, or missing a distinct second builder or third-pool judge; unknown usage counts as available.
+Risk panel (X3): slices on rows listed in `panel.rows` get a 3-pool panel in `routing.ts assign`: two builders on different pools (the normal pick plus the row's `fallback`) and a judge from `review.chains.strong` on a third provider and model family. It spends about 2 to 3 times the quota of one slice, spread across 3 pools, and keeps strong effort unchanged. The panel is skipped (with no extra cost and the normal single-builder assignment kept) whenever any required pool is down, at or above `panel.skip_at` in `--usage`, or missing a distinct second builder or third-pool judge; unknown usage counts as available.
 
-Balance (Idea 4): run `routing.ts balance [--log FILE] [--plan SPEC] [--today ISO]` to compare each pool's share against the `balance` targets in `routing-table.json` (Claude 45%, Grok Build 20%, Antigravity 20%, Codex 15%). Without `--plan`, share comes from table primaries and the output says so. With `--log`, it reads the JSONL usage log (latest `week` line per pool, highest `sub_pool` for Antigravity, and `5h` caps in the last 7 days) and flags `UNDER` (idle pool) or `OVER` (near cap). Missing usage prints `unknown` and is never flagged on usage. It prints a `proposed:` line without editing any file.
+Balance (Idea 4): run `routing.ts balance [--log FILE] [--plan SPEC] [--today ISO]` to compare each pool's share against the `balance` targets (see "Facts from the routing table"). Without `--plan`, share comes from table primaries and the output says so. With `--log`, it reads the JSONL usage log (latest `week` line per pool, highest `sub_pool` for Antigravity, and `5h` caps in the last 7 days) and flags `UNDER` (idle pool) or `OVER` (near cap). Missing usage prints `unknown` and is never flagged on usage. It prints a `proposed:` line without editing any file.
 
 | Size | Work |
 |---|---|
@@ -114,7 +132,6 @@ Rules:
 - Cross-provider rule: for a mid or strong slice, the reviewer comes from a different provider than the builder, and from a different model family where both are known. `routing.ts` picks it from the review chain of the slice size; the routing test fails when a row breaks this.
 - `CI` may review a mechanical slice.
 - The reviewer's tier is at or above the slice size.
-- Reviewer: the reviewer is the first entry of the routing table's review chain from another provider: mid Opus, then Neon, Sol 6.2, Grok Build; strong Astra 6.3, then Fable, then Neon high. Neon via Grok Build is the overflow when the Google pool is low.
 - When Codex is unavailable, the fallback reviewer for a strong slice is `Claude (fable/high)` for a non-Claude builder, else `Antigravity (gemini-4-neon/high)`. Never use a mid-tier reviewer on a strong slice.
 - A Claude-built cross-layer tracer is reviewed by `Codex CLI (gpt-6.3-astra/high)`, or by `Antigravity (gemini-4-neon/high)` when the ChatGPT pool is low.
 - The reviewer reads the actual diff and runs `Verify:`. A summary is not a diff.
