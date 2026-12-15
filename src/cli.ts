@@ -5,6 +5,7 @@ import {install,verifyInstall,uninstall,syncInstalls} from './install.ts';
 import {cursorUserRules,reminder,confirmStep} from './manual-steps.ts';
 import {repoInstall,repoVerify,repoUninstall} from './repo.ts';
 import {repoBar} from './repo-bar.ts';
+import {syncRepos} from './repo-sync.ts';
 import {previewPack,addPack,removePack,listPacks,buildCatalog} from './packs.ts';
 import {scanRules} from './rules.ts';
 import {contextAudit} from './context.ts';
@@ -26,6 +27,7 @@ function option(name:string){const i=args.indexOf(name);return i>=0?args[i+1]:un
 function required(value:string|undefined,label:string){if(!value)throw new Error(`Missing ${label}. Run help.`);return value;}
 const output=(v:unknown)=>console.log(JSON.stringify(v,null,2));
 async function synced(){const r=await syncInstalls(root);if(r.some(x=>x.error||x.skipped))process.exitCode=1;return r;}
+async function syncedRepos(){const r=await syncRepos(root);if(r.some(x=>x.error))process.exitCode=1;return r;}
 try {
   await loadEnv(root,command==='search-vector');
   switch(command){
@@ -35,8 +37,8 @@ try {
     case 'import-notion': output(await importNotion(root));break;
     case 'import-notion-export': output(await importPluginExport(root,required(args[1],'export JSON file')));break;
     case 'preview': {const s=await loadSnapshot(root);output({digest:digest(s),provenance:s.provenance,core:s.core,documents:s.documents.map(({content,...d})=>({...d,characters:content.length}))});break;}
-    case 'publish': {const r=await publish(root,required(args[1],'version'),required(option('--approve-sha'),'--approve-sha'),args.includes('--bootstrap'));output({version:r.version,digest:r.digest,provenance:r.provenance,remoteIndex:'not uploaded; use index command',github:'local release only; commit and push after review',synced:await synced(),...await reminder(root)});break;}
-    case 'activate': case 'rollback': {await activate(root,required(args[1],'version'));const r=await synced();output({active:args[1],synced:r,next:r.some(x=>x.error||x.skipped)?'Some installed platforms were NOT updated; see synced. Fix the cause and run install for each.':'Installed platforms were updated. Run install for any other platform. Running sessions keep their previous context.',...await reminder(root)});break;}
+    case 'publish': {const r=await publish(root,required(args[1],'version'),required(option('--approve-sha'),'--approve-sha'),args.includes('--bootstrap'));output({version:r.version,digest:r.digest,provenance:r.provenance,remoteIndex:'not uploaded; use index command',github:'local release only; commit and push after review',synced:await synced(),repos:await syncedRepos(),...await reminder(root)});break;}
+    case 'activate': case 'rollback': {await activate(root,required(args[1],'version'));const r=await synced(),repos=await syncedRepos();output({active:args[1],synced:r,repos,next:r.some(x=>x.error||x.skipped)?'Some installed platforms were NOT updated; see synced. Fix the cause and run install for each.':'Installed platforms were updated. Run install for any other platform. Running sessions keep their previous context.',...await reminder(root)});break;}
     case 'install': {const r=await install(root,required(args[1],'platform'),undefined,option('--version'));output(r.platform==='cursor-files'?{...r,...await reminder(root)}:r);break;}
     case 'verify': output(await verifyInstall(root,required(args[1],'platform')));break;
     case 'uninstall': output(await uninstall(root,required(args[1],'platform')));break;
