@@ -53,9 +53,9 @@ Result: A check plan, then pass, fail, or unknown results with evidence after ap
 ## multi-agent-planning
 Group: Planning
 Status: stable
-Needs: A software task, repository context, settled essential decisions, and host capabilities when routing agents.
+Needs: Node 24+, Git, the matching autonomous-engineering skill, repository context and host capabilities.
 Example: Ask for a plan with verified slices, each assigned an owner, reviewer, model, effort, and acceptance check.
-Result: A plan page, dependency graph, safe waves, and self-contained handoffs. It plans only until execution is requested.
+Result: A validated production plan with isolated trials, capability and regression graders, independent review, bounded retries and self-contained handoffs. Execution requires authorization.
 
 ## refresh-models
 Group: Planning

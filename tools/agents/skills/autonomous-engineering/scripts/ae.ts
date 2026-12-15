@@ -1,5 +1,8 @@
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { trials, validateRubric, passedOutput } from './production.ts';
+import type { Production } from './production.ts';
+import { appendFileSync, mkdtempSync, existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildReport, renderReport } from './report.ts';
@@ -11,7 +14,7 @@ import { checkPath, classifyCommand, findControls, loadControls, redact } from '
 import { assessCapacity, DEFAULT_HEAVY_RSS_MB, emptyCapacity, MAX_HEAVY_RSS_MB, probeMachine } from './capacity.ts';
 import type { CapacityDecision, ProbeReading } from './capacity.ts';
 import {
-  AUTHORITY, FIX_BUDGET, JOURNAL_CAP_BYTES, JOURNAL_WARN_BYTES, MAX_CHECKPOINTS, MAX_WAIT_LOCK_S, PROFILE_NAMES, awaiting, closeStaleHandoffs, handoffOpen, createJournal, evidenceLine, failureSignature, failures, fingerprint, inspectLock, isProfile, journalBytes, journalPath, loadJournal, LockBusy, move,
+  AUTHORITY, budgetFor, JOURNAL_CAP_BYTES, JOURNAL_WARN_BYTES, MAX_CHECKPOINTS, MAX_WAIT_LOCK_S, PROFILE_NAMES, awaiting, closeStaleHandoffs, handoffOpen, createJournal, evidenceLine, failureSignature, failures, fingerprint, inspectLock, isProfile, journalBytes, journalPath, loadJournal, LockBusy, move,
   faultPoint, nextBatch, orphanTempFiles, outputTail, profileForMode, promoteReady, recordFailure, refuseSymlinks, saveJournal, settled, syncJournal, within, withLock, writeAtomic,
 } from './journal.ts';
 import type { Attempt, Checkpoint, Evidence, Handoff, Journal, ProfileChange, SliceRecord } from './journal.ts';
@@ -175,21 +178,70 @@ function check(args: Args, deps: Deps): Result {
   return { kind: 'path', path: args.path, root, decision, ...(r.ok ? { level: 'A' } : r.needs ? { level: 'B', needs: r.needs } : {}), reason: r.ok ? 'inside the repo and not protected' : r.reason, authority: allow, exitCode: r.ok ? 0 : 2 };
 }
 
+// Production reviews cover the entire Git-visible candidate, excluding engine bookkeeping.
+function candidate(c: Ctx, recording = false): string {
+  const excluded = engineOwned(c.root, c.planPath, c.jfile);
+  const extra = execFileSync('git', ['ls-files','--others','--exclude-standard','-z'], { cwd: c.root, encoding: 'utf8' });
+  if (extra.split('\0').some(path => path && !excluded.has(path))) {
+    if (recording) return 'untracked';
+    throw new Error('production: untracked files remain outside plan metadata');
+  }
+  return (git(c.root, 'rev-parse', 'HEAD') ?? 'unborn') + ':' + fingerprint(c.root, ['.'], excluded);
+}
+
 // ---- verify run ----
-type RunResult = { exitCode?: number; timeout?: string; signal?: string; output: string; timedOut: boolean; durationMs: number };
-function runCommand(command: string, cwd: string, timeoutMs: number): Promise<RunResult> {
+type RunResult = { transcript?: string; exitCode?: number; timeout?: string; signal?: string; output: string; timedOut: boolean; durationMs: number };
+function runCommand(command: string, cwd: string, timeoutMs: number, trial?: { dir: string; index: number }): Promise<RunResult> {
   return new Promise((resolveRun, reject) => {
     const started = performance.now();
     // pipefail: `npm test | tail` fails when npm test fails
-    const child = spawn('bash', ['-o', 'pipefail', '-c', command], { cwd, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
-    let output = '', timedOut = false;
-    const take = (b: Buffer) => { output += b.toString('utf8'); if (output.length > 200_000) output = output.slice(-100_000); };
+    const child = spawn('bash', ['-o', 'pipefail', '-c', command], { cwd, ...(trial ? { env: { ...process.env, TMPDIR: trial.dir, EVAL_TRIAL_DIR: trial.dir, EVAL_TRIAL: String(trial.index) } } : {}), detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    let output = '', timedOut = false, overflow = false;
+    const stop = () => { try { process.kill(-child.pid!, 'SIGKILL'); } catch { child.kill('SIGKILL'); } };
+    const take = (chunk: string) => {
+      if (overflow) return;
+      output += chunk;
+      if (!trial && output.length > 200_000) output = output.slice(-100_000);
+      if (trial && output.length > 16_777_216) {
+        overflow = true;
+        output = 'Transcript limit exceeded. Stop and partition the grader before a new run.';
+        stop();
+      }
+    };
+    child.stdout.setEncoding('utf8');
+    child.stderr.setEncoding('utf8');
     child.stdout.on('data', take);
     child.stderr.on('data', take);
-    const timer = setTimeout(() => { timedOut = true; try { process.kill(-child.pid!, 'SIGKILL'); } catch { child.kill('SIGKILL'); } }, timeoutMs);
+    const timer = setTimeout(() => { timedOut = true; stop(); }, timeoutMs);
     child.on('error', e => { clearTimeout(timer); reject(e); });
-    child.on('close', (code, signal) => { clearTimeout(timer); resolveRun({ ...(code !== null && !timedOut ? { exitCode: code } : {}), ...(timedOut ? { timeout: `${timeoutMs}ms` } : {}), ...(signal ? { signal } : {}), output, timedOut, durationMs: Math.round(performance.now() - started) }); });
+    child.on('close', (code, signal) => { clearTimeout(timer); resolveRun({ ...(code !== null && !timedOut && !overflow ? { exitCode: code } : {}), ...(timedOut ? { timeout: `${timeoutMs}ms` } : {}), ...(signal ? { signal } : {}), output, timedOut, durationMs: Math.round(performance.now() - started) }); });
   });
+}
+
+async function runTrials(checks: Production['checks'], root: string, timeoutMs: number): Promise<RunResult> {
+  const started = performance.now();
+  if (within(realpathSync(tmpdir()), realpathSync(root))) throw new Error('production: set TMPDIR outside the repository before verification');
+  const folder = mkdtempSync(join(tmpdir(), 'ae-eval-'));
+  const transcript = join(folder, 'transcript.log');
+  const log = (line: string) => appendFileSync(transcript, line + '\n', { mode: 0o600 });
+  for (let index = 1; index <= trials; index++) {
+    const dir = mkdtempSync(join(folder, 'trial-'));
+    for (const { stage, command, expected } of checks) {
+      const label = `trial ${index} · ${stage}`;
+      log(label + ' · ' + command);
+      const remaining = timeoutMs - (performance.now() - started);
+      const run: RunResult = remaining > 0 ? await runCommand(command, root, remaining, { dir, index })
+        : { timedOut: true, output: 'aggregate timeout', durationMs: 0 };
+      const safe = redact(run.output);
+      const passed = run.exitCode === 0 && passedOutput(safe, expected);
+      log(safe);
+      log(`exit=${run.exitCode ?? run.signal ?? 'timeout'} expected=${expected} result=${passed ? 'PASS' : 'FAIL'}`);
+      if (!passed) return { ...run, transcript, exitCode: run.exitCode || 1, output: label + ' failed. Inspect ' + transcript,
+        durationMs: Math.round(performance.now() - started) };
+    }
+  }
+  return { transcript, timedOut: false, exitCode: 0, durationMs: Math.round(performance.now() - started),
+    output: `${trials}/${trials} clean trials passed · ${transcript}` };
 }
 
 // ---- commands ----
@@ -248,11 +300,11 @@ function pickTarget(c: Ctx) {
   if (rec.state === 'FAILED') throw new Error(`slice ${s.id} is FAILED (fix budget spent or no progress); only unblock --reason (a user decision) restarts it`);
   expect(rec, s.id, 'READY');
   const n = failures(rec).length;
-  if (n >= FIX_BUDGET) throw new Error(`slice ${s.id} has ${n} failures; the fix budget (${FIX_BUDGET}) is spent`);
+  if (n >= budgetFor(rec)) throw new Error(`slice ${s.id} has ${n} failures; the fix budget (${budgetFor(rec)}) is spent`);
   const opts = hostOpts(c);
   // failures 0 and 1: the builder; 2: one level up; 3: the Fallback owner
   const pick = n <= 1 ? chooseTarget(s, 0, opts) : n === 2 ? chooseTarget(s, 1, opts) : chooseTarget({ model: s.fallback }, 0, opts);
-  const escalateWhen = [
+  const escalateWhen = rec.production ? ['one bounded fix after transcript review', 'escalate one level after transcript review', 'third failure stops the package'][n] : [
     'next failure (1): the builder fixes once more; failure 2 escalates one level, failure 3 uses the Fallback, failure 4 sets FAILED',
     'next failure (2): escalate one level; failure 3 uses the Fallback, failure 4 sets FAILED',
     'next failure (3): use the Fallback owner; failure 4 sets FAILED',
@@ -292,7 +344,7 @@ const handlers: Record<string, (c: Ctx) => Promise<Result> | Result> = {
       const rec = c.journal.slices[s.id];
       counts[rec.state] = (counts[rec.state] ?? 0) + 1;
       const last = rec.history[rec.history.length - 1];
-      return { ...brief(s, rec), failures: failures(rec).length, budget: FIX_BUDGET, blocker: rec.blocker?.reason, ...(lastHandoff(rec) ? { handoff: { phase: lastHandoff(rec)!.phase, to: lastHandoff(rec)!.to } } : {}), lastMove: last && `${last.from} -> ${last.to}: ${last.reason}`, evidence: evidenceLine(rec) };
+      return { ...brief(s, rec), failures: failures(rec).length, budget: budgetFor(rec), blocker: rec.blocker?.reason, ...(lastHandoff(rec) ? { handoff: { phase: lastHandoff(rec)!.phase, to: lastHandoff(rec)!.to } } : {}), lastMove: last && `${last.from} -> ${last.to}: ${last.reason}`, evidence: evidenceLine(rec) };
     });
     // REQ-23: the journal size as it is saved. ACC drops a journal above 2 MiB.
     const bytes = journalBytes(c.journal);
@@ -397,7 +449,8 @@ const handlers: Record<string, (c: Ctx) => Promise<Result> | Result> = {
       return { ...fromTo(rec, s.id, from), failures: failures(rec).length, why: out.why, next: rec.state === 'READY' ? 'dispatch again: the attempt ladder picks the target' : 'FAILED: only unblock --reason (a user decision) restarts it' };
     }
     rec.attempts.push({ ...attempt, outcome: 'finished', endedAt: at, summary: note });
-    rec.review = { by, note, at };
+    if (s.production) validateRubric(note);
+    rec.review = { by, note, at, ...(s.production ? { candidate: candidate(c) } : {}) };
     move(rec, 'REVIEWED', `reviewed by ${by}`, rec.review.at);
     return { ...fromTo(rec, s.id, from), next: 'verify' };
   },
@@ -563,7 +616,7 @@ const handlers: Record<string, (c: Ctx) => Promise<Result> | Result> = {
       runHook('blocked', hc, reason);
       move(rec, 'BLOCKED', reason, at);
     }
-    return { slice: s.id, state: rec.state, attempt: open!.n, ...(open!.launchKey ? { launchKey: open!.launchKey } : {}), interruption: i, lead, failures: before, budget: FIX_BUDGET,
+    return { slice: s.id, state: rec.state, attempt: open!.n, ...(open!.launchKey ? { launchKey: open!.launchKey } : {}), interruption: i, lead, failures: before, budget: budgetFor(rec),
       ...(stop ? { blocked: stop.block, next: 'BLOCKED: a user decision, then unblock --reason' } : { next: 'not a failed attempt. Wait or resume the same thread; or ae checkpoint --kind post-mortem, then ae prepare and ae transfer' }) };
   },
 
@@ -635,13 +688,14 @@ function takeCheckpoint(c: Ctx, check?: CheckpointCheck): Result {
 // fix budget does not move. For --run-check a fingerprint change is recorded instead as `check.stable: false`.
 type Snap = { state: State; attempts: number; open: number | null; digest: string; fp: string; handoff: string };
 class Prepared {
+  checks?: Production['checks'];
   readonly command: string; readonly secs: number; readonly snap: Snap; readonly controls: ReturnType<typeof controlsFor>;
   constructor(command: string, secs: number, snap: Snap, controls: ReturnType<typeof controlsFor>) { this.command = command; this.secs = secs; this.snap = snap; this.controls = controls; }
 }
 type Ran = { prepared: Prepared; run: RunResult; tail: string };
-const snapOf = (c: Ctx, s: Slice, rec: SliceRecord): Snap => ({
+const snapOf = (c: Ctx, s: Slice, rec: SliceRecord, recording = false): Snap => ({
   state: rec.state, attempts: rec.attempts.length, open: openAttempt(rec)?.n ?? null, digest: rec.definitionDigest,
-  fp: fingerprint(c.root, s.files, engineOwned(c.root, c.planPath, c.jfile)), handoff: `${rec.handoffs?.length ?? 0}:${lastHandoff(rec)?.phase ?? 'none'}`,
+  fp: s.production ? candidate(c, recording) : fingerprint(c.root, s.files, engineOwned(c.root, c.planPath, c.jfile)), handoff: `${rec.handoffs?.length ?? 0}:${lastHandoff(rec)?.phase ?? 'none'}`,
 });
 const SNAP_NAMES: Record<keyof Snap, string> = { state: 'slice state', attempts: 'attempts', open: 'open attempt', digest: 'slice definition', fp: 'slice files (fingerprint)', handoff: 'handoff phase' };
 const drift = (a: Snap, b: Snap, withFiles: boolean) => (Object.keys(SNAP_NAMES) as (keyof Snap)[]).filter(k => (withFiles || k !== 'fp') && a[k] !== b[k]).map(k => SNAP_NAMES[k]);
@@ -649,11 +703,18 @@ const drift = (a: Snap, b: Snap, withFiles: boolean) => (Object.keys(SNAP_NAMES)
 function prepareRun(c: Ctx, s: Slice, rec: SliceRecord, command: string, what: string): Prepared {
   const controls = controlsFor(c.root);
   // The guard runs first. A command that is not `allow` is never run and nothing is recorded.
-  const v = classifyCommand(command, { allow: c.journal.authority.allow, controls: controls.rules });
-  if (v.decision !== 'allow') throw new Error(`${what} refused for slice ${s.id}: decision ${v.decision}, level ${v.level}, rule ${v.rule}, reason: ${v.reason}. Command: ${redact(command)}. Nothing was run or recorded; ask the user.`);
+  for (const cmd of s.production ? s.production.checks.map(check => check.command) : [command]) {
+    const v = classifyCommand(cmd, { allow: c.journal.authority.allow, controls: controls.rules });
+    if (v.decision !== 'allow') throw new Error(`${what} refused for slice ${s.id}: decision ${v.decision}, level ${v.level}, rule ${v.rule}, reason: ${v.reason}. Command: ${redact(cmd)}. Nothing was run or recorded; ask the user.`);
+  }
   const secs = c.args.flags.has('timeout') ? Number(c.args.flags.get('timeout')) : DEFAULT_TIMEOUT_S;
-  if (!(secs > 0)) throw new Error(`--timeout must be a positive number of seconds`);
-  return new Prepared(command, secs, snapOf(c, s, rec), controls);
+  if (!(secs > 0) || !Number.isFinite(secs)) throw new Error(`--timeout must be a positive number of seconds`);
+  const prepared = new Prepared(command, secs, snapOf(c, s, rec), controls);
+  if (s.production) {
+    if (what === 'verify' && rec.review?.candidate !== prepared.snap.fp) throw new Error('production: review missing or stale. Reject stale review and re-review the current candidate.');
+    prepared.checks = s.production.checks;
+  }
+  return prepared;
 }
 
 const unstable = (c: Ctx, s: Slice, rec: SliceRecord, changed: string[], r: Ran, extra: Result): Result => {
@@ -682,15 +743,24 @@ const PHASED: Record<string, Phased> = {
       return { ...fromTo(rec, s.id, from), verified: false, evidence, next: 'run ae next: dependents may be READY' };
     },
     record(c, r) {
-      const { s, rec } = c.slice(c.args.slice), from = rec.state, now = snapOf(c, s, rec), { run, tail, prepared: p } = r;
-      const changed = drift(p.snap, now, true);
+      const { s, rec } = c.slice(c.args.slice), from = rec.state, now = snapOf(c, s, rec, true);
+      const { run, prepared: p } = r;
+      let tail = r.tail;
+      const dirty = now.fp === 'untracked';
+      const changed = drift(p.snap, now, !dirty);
       if (changed.length) return unstable(c, s, rec, changed, r, { verified: false, ...p.controls.report });
+      if (dirty) {
+        run.exitCode = 1;
+        tail = 'Untracked files remain after verification. Inspect ' + run.transcript;
+        if (run.transcript) appendFileSync(run.transcript, 'FAIL: untracked files after verification\n');
+      }
       if (run.exitCode !== 0) {
-        const attempt: Attempt = { n: rec.attempts.length + 1, kind: 'verify', at: c.now.toISOString(), ...(run.exitCode !== undefined ? { exitCode: run.exitCode } : {}), ...(run.timeout ? { timeout: run.timeout } : {}), ...(run.signal ? { signal: run.signal } : {}), outputTail: tail, signature: failureSignature(tail) };
+        const attempt: Attempt = { n: rec.attempts.length + 1, kind: 'verify', at: c.now.toISOString(), ...(run.transcript ? { transcript: run.transcript } : {}), ...(run.exitCode !== undefined ? { exitCode: run.exitCode } : {}), ...(run.timeout ? { timeout: run.timeout } : {}), ...(run.signal ? { signal: run.signal } : {}), outputTail: tail, signature: failureSignature(tail) };
         const out = recordFailure(rec, attempt, c.now.toISOString(), `verify failed (${run.timedOut ? 'timeout' : run.signal ? `signal ${run.signal}` : `exit ${run.exitCode ?? 'unknown'}`}): ${redact(p.command)}`);
         return { ...fromTo(rec, s.id, from), verified: false, exitCode: run.exitCode, timedOut: run.timedOut, failures: failures(rec).length, why: out.why, outputTail: tail, ...p.controls.report };
       }
-      const evidence: Evidence = { kind: 'command', command: redact(p.command), exitCode: 0, durationMs: run.durationMs, outputTail: tail, by: 'engine', at: c.now.toISOString(), gitHead: git(c.root, 'rev-parse', 'HEAD') ?? 'none', fingerprint: now.fp };
+      const evidence: Evidence = { kind: 'command', ...(run.transcript ? { transcript: run.transcript } : {}), command: redact(p.command), exitCode: 0, durationMs: run.durationMs, outputTail: tail, by: 'engine', at: c.now.toISOString(), gitHead: git(c.root, 'rev-parse', 'HEAD') ?? 'none', fingerprint: s.production ? fingerprint(c.root, s.files, engineOwned(c.root, c.planPath, c.jfile)) : now.fp,
+        ...(s.production ? { candidate: now.fp } : {}) };
       rec.evidence.push(evidence);
       // VERIFIED only from a command the engine ran.
       move(rec, 'VERIFIED', 'verify command exit 0', evidence.at);
@@ -990,7 +1060,8 @@ export async function main(argv: string[], deps: Deps): Promise<Result> {
   let prepared: Prepared | undefined;
   const first = await locked(base, text, waitMs, c => { const p = phased.prepare(c); if (p instanceof Prepared) { prepared = p; return undefined; } return p; });
   if (!prepared) return first;
-  const run = await runCommand(prepared.command, root, Math.round(prepared.secs * 1000));
+  const timeoutMs = Math.round(prepared.secs * 1000);
+  const run = prepared.checks ? await runTrials(prepared.checks, root, timeoutMs) : await runCommand(prepared.command, root, timeoutMs);
   const raw = run.timedOut ? `${run.output}\n[timed out after ${prepared.secs}s]` : run.output;
   const ran: Ran = { prepared, run, tail: outputTail(redact(raw)) }; // redact first, so a cut-off key block cannot escape
   // The plan may have changed during the run (another command, or a hand edit): read it again, so phase 3 compares
@@ -1000,12 +1071,12 @@ export async function main(argv: string[], deps: Deps): Promise<Result> {
     if (!(e instanceof LockBusy)) throw e;
     throw new Error(`${args.command}: lost the journal lock while the command ran (exit ${run.exitCode ?? 'none'}): ${e.message}, still held after ${relock / 1000} s. Nothing was recorded and the fix budget did not move; run it again`);
   });
-  return { ...first, ...final };
+  return { ...first, ...final, ...(run.transcript ? { transcript: run.transcript } : {}) };
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main(process.argv.slice(2), { cwd: process.cwd() }).then(
-    r => { console.log(process.argv[2] === 'report' && !process.argv.includes('--json') ? renderReport(r) : JSON.stringify(r, null, 2)); if (process.argv[2] === 'check' && typeof r.exitCode === 'number') process.exitCode = r.exitCode; },
+    r => { console.log(process.argv[2] === 'report' && !process.argv.includes('--json') ? renderReport(r) : JSON.stringify(r, null, 2)); if (process.argv[2] === 'verify' && r.transcript && r.verified !== true) process.exitCode = 1; if (process.argv[2] === 'check' && typeof r.exitCode === 'number') process.exitCode = r.exitCode; },
     e => { process.stderr.write(`error: ${e instanceof Error ? e.message : String(e)}\n`); process.exitCode = 1; },
   );
 }

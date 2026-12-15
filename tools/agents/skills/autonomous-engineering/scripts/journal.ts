@@ -3,6 +3,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { closeSync, existsSync, fsyncSync, lstatSync, linkSync, openSync, readdirSync, readFileSync, readlinkSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, posix } from 'node:path';
 import { protectedRel, redact } from './guard.ts';
+import { attemptLimit } from './production.ts';
 import { definitionDigest } from './plan.ts';
 import type { Plan, Slice, State } from './plan.ts';
 import type { RunCharter } from './run.ts';
@@ -31,16 +32,16 @@ export const profileForMode = (mode: string | null): FixedProfile => mode === 'q
 export type Attempt = {
   n: number; kind: 'work' | 'verify' | 'review'; at: string; endedAt?: string; outcome?: 'finished' | 'failed' | 'blocked' | 'handed-off';
   provider?: string; model?: string; effort?: string; taskId?: string; handoff?: number; // index into SliceRecord.handoffs
-  summary?: string; reason?: string; exitCode?: number; timeout?: string; signal?: string; signature?: string; outputTail?: string;
+  summary?: string; reason?: string; exitCode?: number; timeout?: string; signal?: string; signature?: string; outputTail?: string; transcript?: string;
 } & AttemptAdditions;
 export type Evidence = {
-  kind: 'command' | 'manual'; command?: string; exitCode?: number; durationMs?: number; outputTail?: string; note?: string;
-  by: string; at: string; gitHead: string; fingerprint: string; stale?: boolean;
+  kind: 'command' | 'manual'; command?: string; exitCode?: number; durationMs?: number; outputTail?: string; transcript?: string; note?: string;
+  by: string; at: string; gitHead: string; fingerprint: string; candidate?: string; stale?: boolean;
 } & EvidenceAdditions;
 export type Move = { at: string; from: State; to: State; reason: string; claim?: { state: string; evidence: string } };
 export type SliceRecord = {
   state: State; definitionDigest: string; attempts: Attempt[]; evidence: Evidence[];
-  review?: { by: string; note: string; at: string }; blocker?: { reason: string; at: string } & BlockerAdditions;
+  production?: true; review?: { by: string; note: string; at: string; candidate?: string }; blocker?: { reason: string; at: string } & BlockerAdditions;
   budgetFrom?: number; integratedRef?: string; history: Move[];
   checkpoints?: Checkpoint[]; handoffs?: Handoff[];
 };
@@ -115,7 +116,7 @@ export function move(rec: SliceRecord, to: State, reason: string, at: string, fo
   rec.state = to;
 }
 
-export const newRecord = (slice: Slice): SliceRecord => ({ state: 'PLANNED', definitionDigest: definitionDigest(slice), attempts: [], evidence: [], history: [] });
+export const newRecord = (slice: Slice): SliceRecord => ({ ...(slice.production ? { production: true } : {}), state: 'PLANNED', definitionDigest: definitionDigest(slice), attempts: [], evidence: [], history: [] });
 
 // ---- load, save, lock ----
 const isJournal = (j: unknown): j is Journal => !!j && typeof j === 'object' && (j as Journal).schemaVersion === 1 && typeof (j as Journal).slices === 'object' && (j as Journal).slices !== null;
@@ -342,6 +343,8 @@ export function syncJournal(journal: Journal, plan: Plan, now: Date): boolean {
     const rec = journal.slices[s.id], digest = definitionDigest(s);
     if (!rec) { journal.slices[s.id] = newRecord(s); changed = true; continue; }
     if (rec.definitionDigest === digest) continue;
+    if (rec.production) throw new Error('production contract changed for slice ' + s.id + '. Stop for specification review and use a new plan after approval.');
+    if (s.production) rec.production = true;
     rec.definitionDigest = digest;
     for (const e of rec.evidence) e.stale = true;
     if (rec.state !== 'READY') move(rec, 'READY', 'definition changed', at, true);
@@ -352,6 +355,7 @@ export function syncJournal(journal: Journal, plan: Plan, now: Date): boolean {
   }
   for (const id of Object.keys(journal.slices)) {
     if (ids.has(id)) continue;
+    if (journal.slices[id].production) throw new Error('production slice removed: stop for specification review');
     (journal.removed ??= {})[id] = journal.slices[id];
     delete journal.slices[id];
     changed = true;
@@ -361,6 +365,8 @@ export function syncJournal(journal: Journal, plan: Plan, now: Date): boolean {
 
 // ---- budget and failures ----
 export const failures = (rec: SliceRecord) => rec.attempts.slice(rec.budgetFrom ?? 0).filter(a => a.outcome === 'failed');
+
+export const budgetFor = (rec: SliceRecord) => rec.production ? attemptLimit : FIX_BUDGET;
 
 // Records a failed attempt and moves the slice to READY, or to FAILED at failure 4 or on three identical signatures in a row.
 export function recordFailure(rec: SliceRecord, attempt: Attempt, at: string, reason: string): { to: State; why: string } {
@@ -372,8 +378,9 @@ export function recordFailure(rec: SliceRecord, attempt: Attempt, at: string, re
   if (!rec.attempts.includes(attempt)) rec.attempts.push(attempt);
   const count = prior.length + 1, run = [...prior.slice(-(NO_PROGRESS - 1)), attempt];
   const repeat = run.length === NO_PROGRESS && run.every(a => a.signature === attempt.signature);
-  const to: State = count >= FIX_BUDGET || repeat ? 'FAILED' : 'READY';
-  const why = repeat ? `no progress: same failure ${NO_PROGRESS} times (${attempt.signature})` : count >= FIX_BUDGET ? `fix budget spent (${count}/${FIX_BUDGET})` : `failure ${count}/${FIX_BUDGET}`;
+  const limit = budgetFor(rec);
+  const to: State = count >= limit || repeat ? 'FAILED' : 'READY';
+  const why = repeat ? `no progress: same failure ${NO_PROGRESS} times (${attempt.signature})` : count >= limit ? `fix budget spent (${count}/${limit})` : `failure ${count}/${limit}`;
   move(rec, to, `${reason}; ${why}`.slice(0, 400), at);
   if (to === 'READY') delete rec.review;
   return { to, why };

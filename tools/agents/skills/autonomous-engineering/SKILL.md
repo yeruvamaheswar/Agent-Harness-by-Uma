@@ -1,7 +1,6 @@
 ---
 name: autonomous-engineering
 description: Execute, review, and recover a multi-agent-planning plan to VERIFIED slices, with an engine that records state and evidence and refuses unsafe commands. Use when the user asks to run a plan overnight, unattended, or autonomously while they are away. Not for planning a task or a single small fix.
-compatibility: Needs Node 24 or later and Git. T3 Code delegation is optional.
 ---
 
 # Autonomous engineering
@@ -23,11 +22,14 @@ When two rules conflict, the stricter rule wins. This skill never grants itself 
 | `../drift-check/SKILL.md` | After each VERIFIED or ACCEPTED slice, after each finished wave, and before the report |
 
 ## The engine
+Needs Node 24 or later and Git. T3 Code delegation is optional. Production plans also need the matching multi-agent-planning package and independent review.
 - Run: `node --experimental-strip-types <this skill folder>/scripts/ae.ts <command> PLAN [SLICE] [flags]`. This skill writes it as `ae`. Output is JSON on stdout. An error goes to stderr with exit 1.
 - The engine owns the journal `plans/<slug>.run.json` and each slice's `State:` and `Evidence:` lines. Only the Claude lead writes. A worker runs only its note, `ae check`, and `ae checkpoint --launch-key K`.
 - While a lead lease is held, every lead write passes `--lead-id ID`. ID is the T3 `parentThreadId` or the Claude Code session id. A decision write, `interrupt`, `prepare`, and `transfer` also pass `--lead "Claude (...)"`.
 - When a result has a `rebuild` field, run it. Then run `~/.agents/bin/md-view.sh --check PLAN` and confirm `fresh`.
 - When a `check` or `verify` result has a `warning`, the harness controls were not found. Tell the user that setting `HARNESS_ROOT` adds them.
+
+For `evaluation: production-v1`, read `../multi-agent-planning/references/production.md` first. Validate the plan before init. Its review, three-attempt cap, transcript inspection and stop rules override the legacy loop below.
 
 ## PLAN mode
 1. When an essential requirement is open, use `grill-me` first. Then load `multi-agent-planning`. It writes the plan. Do not write slices yourself.
@@ -53,7 +55,7 @@ When two rules conflict, the stricter rule wins. This skill never grants itself 
    - The worker stopped, crashed, or was lost, or a provider error or a limit stopped it: FAILOVER mode. A usage warning: USAGE mode.
    - The worker reports that the work itself failed: `ae fail PLAN N --reason TEXT`.
 6. Review the slice (REVIEW mode). Skip this step when `Review:` is `CI`.
-7. Make sure the slice's changes are in the plan's checkout. Then run `ae verify PLAN N`. When it fails and the slice is READY, run `ae dispatch` again: builder fix, escalation, then the Fallback. When it passes, run `drift-check` and write its line in Execution state. At the end of a wave, add its second reader.
+7. Make sure the slice's changes are in the plan's checkout. Then run `ae verify PLAN N`. On failure inspect full evidence before dispatch. Production stops after the third failed attempt. Legacy plans retain the fallback attempt. When it passes, run `drift-check` and write its line in Execution state. At the end of a wave, add its second reader.
 8. After every verify, finish, fail, block, or interrupt, run `ae next` at once and start the new batch. Never wait for the rest of a wave. On T3, each `delegate_task` completion is its own trigger. Repeat until `done` is true, or a stop condition applies.
 
 - Waves are labels. `ae next` fills free slots across waves. Kept limits: running slices own disjoint files; profile width caps the batch; a `sequential` or `integration` slice runs alone; stop on a usage limit. Run browser-heavy Verify steps one at a time.
@@ -85,7 +87,7 @@ Claude is always the lead. Only a Claude lead picks a replacement. A Codex, Grok
 
 ## REVIEW mode
 1. Pick a reviewer from a different model family than the builder. The reviewer reads the actual diff, not the worker's summary.
-2. Record it: `ae review PLAN N --by REVIEWER --note TEXT`, or with `--reject` when the reviewer finds a defect. The slice then returns to READY on the attempt ladder.
+2. Record it: `ae review PLAN N --by REVIEWER --note TEXT` (production needs the six-key JSON rubric), or with `--reject` when the reviewer finds a defect. The slice then returns to READY on the attempt ladder.
 3. For a product contract, tell the user to run the `verify` skill in a fresh session.
 
 ## RECOVER mode

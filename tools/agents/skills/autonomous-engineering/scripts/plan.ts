@@ -1,6 +1,9 @@
 import { createHash } from 'node:crypto';
 import { basename } from 'node:path';
 
+import { productionScope, productionFields, productionSlice, checkCoverage } from './production.ts';
+import type { Production } from './production.ts';
+
 // Plan reader for the multi-agent-planning format (references/slice-format.md).
 // It reads slice blocks and rewrites only the State and Evidence lines of one block.
 
@@ -10,6 +13,7 @@ export type WaveKind = 'sequential' | 'parallel' | 'integration';
 // Workload class, for the adaptive profile. `heavy`: the work or Verify runs a heavy job (Playwright e2e, xcodebuild, video encode).
 export type WorkClass = 'normal' | 'heavy';
 export type Slice = {
+  production?: Production;
   id: string; name: string; goal: string; covers: string; model: string; review: string; fallback: string;
   wave: { n: number; kind: WaveKind }; dependsOn: string[]; files: string[]; outOfScope: string[];
   accept: string; verify: string; state: State; evidence: string; class: WorkClass;
@@ -34,6 +38,7 @@ export class PlanError extends Error {
 const list = (text: string) => text.split(', ').map(s => s.replace(/`/g, '').trim()).filter(Boolean);
 
 export function parsePlan(text: string, path: string): Plan {
+  const scope = productionScope(text);
   const lines = text.split('\n'), problems: string[] = [];
   const mode = /^mode:\s*(\S+)/m.exec(/^---\r?\n([\s\S]*?)\r?\n---/.exec(text)?.[1] ?? '')?.[1] ?? null;
   const slices: Slice[] = [], seen = new Set<string>();
@@ -50,7 +55,7 @@ export function parsePlan(text: string, path: string): Plan {
     seen.add(id);
     for (const l of lines.slice(i + 1, end)) {
       const fm = FIELD_LINE.exec(l.replace(/\r$/, ''));
-      if (!fm || !(FIELDS as readonly string[]).includes(fm[1])) continue;
+      if (!fm || !(FIELDS as readonly string[]).includes(fm[1]) && !(scope && (productionFields as readonly string[]).includes(fm[1]))) continue;
       if (f.has(fm[1])) problems.push(`${tag}: duplicate field ${fm[1]}`);
       else f.set(fm[1], fm[2]);
     }
@@ -71,8 +76,11 @@ export function parsePlan(text: string, path: string): Plan {
       files: list(get('Files')), outOfScope: list(get('Out of scope')), accept: get('Accept'), verify: get('Verify'),
       state: state as State, evidence: get('Evidence'), class: cls as WorkClass, raw: { files: get('Files'), outOfScope: get('Out of scope') || null },
     });
+    const slice = slices[slices.length - 1];
+    if (scope) slice.production = productionSlice(slice, f, path, scope.digest);
     i = end;
   }
+  if (scope) checkCoverage(slices, scope.ids);
   if (!slices.length) problems.push('no "### Slice N: name" blocks found');
   const ids = new Set(slices.map(s => s.id));
   for (const s of slices) for (const d of s.dependsOn) {

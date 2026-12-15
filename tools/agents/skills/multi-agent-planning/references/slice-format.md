@@ -2,6 +2,8 @@
 
 The shared contract for planner output. The page builder lints it, and the held-out evals grade it. Change it only with its lint and evals.
 
+For all new plans add `evaluation: production-v1` and the fields in [production.md](production.md). The example below shows the legacy base fields only. Production requires a model review and aggregate verification, never CI-only review or manual acceptance. Validate with `scripts/check-plan.ts` before execution.
+
 ## Plan front matter
 ```markdown
 ---
