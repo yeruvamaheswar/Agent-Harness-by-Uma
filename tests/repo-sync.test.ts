@@ -18,7 +18,7 @@ async function fixture(){
  await publish(root,'1.0.0',digest(await loadSnapshot(root)),true);
  const repo=async()=>mkdtemp(join(tmpdir(),'harness-rsync-repo-'));
  const full=await repo(),pointer=await repo(),fresh=await repo(),excluded=await repo(),broken=await repo();
- await repoInstall(root,full);await repoInstall(root,pointer,{pointer:true});await repoInstall(root,excluded);await repoInstall(root,broken);
+ await repoInstall(root,full,{mode:'full'});await repoInstall(root,pointer,{mode:'pointer'});await repoInstall(root,excluded,{mode:'full'});await repoInstall(root,broken,{mode:'full'});
  await writeFile(join(broken,MANIFEST),'not json');
  await mkdir(join(root,'.state'),{recursive:true});
  await writeFile(join(root,'.state/repos.json'),JSON.stringify({schemaVersion:1,repos:[

@@ -90,8 +90,8 @@ async function inventory(f:Awaited<ReturnType<typeof fixture>>,repos:unknown[]){
 }
 test('with a repo inventory it checks install:true repos and repos that already carry a block, and flags old release and errors',async()=>{
  const f=await fixture();await installAll(f);
- await repoInstall(f.root,f.repo,{version:'1.0.0'});
- const stray=join(f.base,'stray');await mkdir(stray);await repoInstall(f.root,stray,{version:'1.0.0'});
+ await repoInstall(f.root,f.repo,{mode:'full',version:'1.0.0'});
+ const stray=join(f.base,'stray');await mkdir(stray);await repoInstall(f.root,stray,{mode:'full',version:'1.0.0'});
  await writeFile(join(f.root,'core.md'),'# Rules\nSecond policy.');
  await publish(f.root,'1.1.0',digest(await loadSnapshot(f.root)),true);
  for(const p of ['claude','codex','antigravity','cursor-files'])await install(f.root,p,f.home);
@@ -111,17 +111,17 @@ test('with a repo inventory it checks install:true repos and repos that already 
  assert.equal(ok.mode,'full');
  const bad=r.repos.find(x=>x.path===missing)!;
  assert.equal(bad.configurationVerified,false);assert.ok(bad.error);
- assert.deepEqual(r.findings.filter(x=>x.scope==='repo').map(x=>`${x.target===stray?'stray':'x'}:${x.code}`).sort(),['stray:repo-version-mismatch','x:repo-error','x:repo-version-mismatch']);
- assert.equal(r.findings.find(x=>x.target===f.repo)!.fix,`npm run harness -- repo install ${f.repo}`);
+ assert.deepEqual(r.findings.filter(x=>x.scope==='repo').map(x=>`${x.target===stray?'stray':'x'}:${x.code}`).sort(),['stray:repo-duplicate-policy','stray:repo-version-mismatch','x:repo-duplicate-policy','x:repo-error','x:repo-version-mismatch']);
+ assert.equal(r.findings.find(x=>x.target===f.repo&&x.code==='repo-version-mismatch')!.fix,`npm run harness -- repo install ${f.repo}`);
 });
 
 test('an edited block in a repo is reported as repo-drift',async()=>{
  const f=await fixture();await installAll(f);
- await repoInstall(f.root,f.repo,{version:'1.0.0'});
+ await repoInstall(f.root,f.repo,{mode:'full',version:'1.0.0'});
  const agents=join(f.repo,'AGENTS.md');await writeFile(agents,(await readFile(agents,'utf8')).replace('Build a tracer bullet.','Edited by hand.'));
  const file=await inventory(f,[{path:f.repo,class:'personal',remote:null,install:true,confirmed:true}]);
  const r=await auditHarness(f.root,{...f.opts,reposFile:file});
- assert.deepEqual(r.findings.map(x=>x.code),['repo-drift']);
+ assert.deepEqual(r.findings.map(x=>x.code).sort(),['repo-drift','repo-duplicate-policy']);
 });
 
 test('an invalid inventory is a read error, not a finding',async()=>{
@@ -157,4 +157,30 @@ test('CLI exit codes: 1 on a finding, 0 clean, 2 on a usage or read error',async
  await skillsInstall(f.root,names,{home:f.home,source:realSkills});
  const clean=runCli(f,'audit','--json');
  assert.equal(clean.status,0,clean.stdout);assert.deepEqual(JSON.parse(clean.stdout).findings,[]);
+});
+
+// 2026-12-15: two findings that keep per-turn context lean.
+test('hand-added text outside the managed block is host-unmanaged-text; packs and the block are not',async()=>{
+ const f=await fixture();await installAll(f);
+ const file=join(f.home,'.claude/CLAUDE.md');
+ await writeFile(file,(await readFile(file,'utf8'))+'\n<!-- BEGIN AGENTIC HARNESS PACK me/x -->\npack text\n<!-- END AGENTIC HARNESS PACK me/x -->\n');
+ assert.deepEqual((await auditHarness(f.root,f.opts)).findings,[],'a pack block is managed');
+ await writeFile(file,'## Bridge\nuse bridge send\n\n'+(await readFile(file,'utf8')));
+ const r=await auditHarness(f.root,f.opts);
+ assert.deepEqual(codes(r),['claude:host-unmanaged-text']);
+ assert.match(r.findings[0].detail,/outside the harness block \(Bridge\)/);
+ assert.equal(r.findings[0].actual,`${Buffer.byteLength('## Bridge\nuse bridge send')} bytes`);
+});
+test('a full-mode repo is repo-duplicate-policy only when a global policy is installed; pointer mode is clean',async()=>{
+ const f=await fixture(),inv=join(f.base,'repos.json');
+ await repoInstall(f.root,f.repo,{mode:'full'});
+ await writeFile(inv,JSON.stringify({schemaVersion:1,repos:[{path:f.repo,install:true}]}));
+ const bare=await auditHarness(f.root,{...f.opts,reposFile:inv});
+ assert.ok(!bare.findings.some(x=>x.code==='repo-duplicate-policy'),'no global install: the repo copy is the only one');
+ await installAll(f);
+ const dup=await auditHarness(f.root,{...f.opts,reposFile:inv});
+ assert.deepEqual(codes(dup),[`${f.repo}:repo-duplicate-policy`]);
+ assert.match(dup.findings[0].fix,/repo install .* --pointer$/);
+ await repoInstall(f.root,f.repo,{mode:'pointer'});
+ assert.deepEqual((await auditHarness(f.root,{...f.opts,reposFile:inv})).findings,[]);
 });

@@ -38,6 +38,13 @@ export async function packReceipts(root:string,platform:string):Promise<PackRece
   const receipts=await Promise.all(names.filter(n=>n.endsWith('.json')).map(n=>json<PackReceipt>(join(packReceiptDir(root,platform),n))));
   return receipts.sort((a,b)=>a.installedAt.localeCompare(b.installedAt));
 }
+// Text in a host instruction file that no harness marker owns. It loads every turn, and no release can see or update it.
+export function unmanagedText(text:string):string {
+  const [begin,end]=MARKERS.instructions;
+  let rest=text;
+  for(let a=rest.indexOf(begin);a>=0;a=rest.indexOf(begin)){const z=rest.indexOf(end,a);if(z<0)break;rest=rest.slice(0,a)+rest.slice(z+end.length);}
+  return rest.replace(/<!-- BEGIN AGENTIC HARNESS PACK (\S+) -->[\s\S]*?<!-- END AGENTIC HARNESS PACK \1 -->/g,'').trim();
+}
 export function markers(scope:'instructions'|'codex-mcp') {
   return MARKERS[scope];
 }
@@ -85,7 +92,7 @@ async function retiredRule(root:string):Promise<{path:string;text?:string}|undef
 }
 const INSTALLERS=['codex','claude','antigravity','cursor-files','generic'];
 // The first file each installer writes. generic keeps the path in its receipt, so it has no fixed target.
-const primaryTarget=(platform:string,home:string)=>platform==='codex'?join(codexHome(home),'AGENTS.md'):platform==='claude'?join(claudeHome(home),'CLAUDE.md'):platform==='antigravity'?join(home,'.gemini','GEMINI.md'):platform==='cursor-files'?join(home,'.cursor','mcp.json'):undefined;
+export const primaryTarget=(platform:string,home:string)=>platform==='codex'?join(codexHome(home),'AGENTS.md'):platform==='claude'?join(claudeHome(home),'CLAUDE.md'):platform==='antigravity'?join(home,'.gemini','GEMINI.md'):platform==='cursor-files'?join(home,'.cursor','mcp.json'):undefined;
 // keepOriginal: an automatic sync must not move the uninstall point. Uninstall still returns to the state before the harness.
 export async function install(root:string,platform:string, home=homedir(), selected?:string, keepOriginal=false):Promise<InstallResult> {
   if(!INSTALLERS.includes(platform))throw new Error('Supported installers: codex, claude, antigravity, cursor-files, generic. Grok Bot requires profile setup; see docs/platforms.md.');

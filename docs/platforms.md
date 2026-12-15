@@ -128,8 +128,8 @@ A cloud agent sees only a clone of the project repository. It does not see your 
 
 ```bash
 npm run harness -- repo install PATH --dry-run   # print the planned writes; change nothing
-npm run harness -- repo install PATH             # write the block and the receipt
-npm run harness -- repo install PATH --pointer   # write a short pointer block and the policy file
+npm run harness -- repo install PATH             # new repo: pointer block + policy file; existing repo: keep its mode
+npm run harness -- repo install PATH --full      # write the full policy into the block
 npm run harness -- repo verify PATH              # compare each block with the receipt
 npm run harness -- repo uninstall PATH           # remove only the Harness block
 ```
@@ -169,7 +169,7 @@ Rules:
 
 Rules:
 
-- **Pointer mode:** see [Pointer mode](#pointer-mode). Full mode is the default.
+- **Mode:** a new install uses [Pointer mode](#pointer-mode) (since 2026-12-15). An existing install keeps its recorded mode; a receipt without `mode` is full. `--full` or `--pointer` names a mode and switches to it.
 - **Dry run:** `--dry-run` works for `repo install` and `repo uninstall`. It prints the writes and deletes and changes nothing.
 - **Checks first:** every check runs before the first write. A refusal changes nothing.
 - **Verify:** `repo verify PATH` reads only the receipt and the target files. It works in a clone with no `releases/` folder. It prints `matches` per file, `release`, `configurationVerified`, and `behaviorVerified: false`. The exit code is non-zero when a block does not match.
@@ -183,7 +183,7 @@ Rules:
 
 ### Pointer mode
 
-`repo install PATH --pointer` is an opt-in mode. Full mode stays the default.
+Pointer mode is the default for a new install (since 2026-12-15): a machine with the global policy would otherwise load it twice on every request. Full mode is `repo install PATH --full`. Existing installs keep their mode, and a release sync (`activate`, `rollback`) never switches it.
 
 What it writes:
 
@@ -193,7 +193,7 @@ What it writes:
 
 Rules:
 
-- **Switch modes:** run `repo install PATH --pointer` on a full-mode install to switch to pointer mode. Run `repo install PATH` without `--pointer` to switch back; that removes the policy file. Each run sets the mode, so add `--pointer` to every upgrade of a pointer-mode repo.
+- **Switch modes:** run `repo install PATH --pointer` on a full-mode install to switch to pointer mode. Run `repo install PATH --full` to switch back; that removes the policy file. A run with neither flag keeps the recorded mode. `audit --repos FILE` reports each full-mode repo on a machine with the global policy as `repo-duplicate-policy`.
 - **Verify:** `repo verify PATH` also prints `mode` and `policy.matches`. The policy file must exist, be a regular file, and match the hash in the receipt.
 - **Edited policy file:** if `.agentic-harness/policy.md` differs from the receipt or is missing, `repo install` and `repo uninstall` refuse and change nothing. Restore the file. Or delete it and `.agentic-harness/manifest.json`, then run `repo install PATH --adopt`.
 - **Existing file:** if `.agentic-harness/policy.md` exists and the receipt does not own it, `repo install PATH --pointer` refuses and changes nothing.
