@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path';
 import { z } from 'zod';
 import { CODE_ROOT } from './env.ts';
 import { current } from './core.ts';
+import { units } from './usage-report.ts';
 
 // ---------------------------------------------------------------------------
 // Fixtures: the files of the scratch repo, held in code. A case names one with `fixture`.
@@ -1405,6 +1406,8 @@ export type ParsedStream = {
   durationMs: number | null;
   inputTokens: number | null;
   outputTokens: number | null;
+  cacheReadTokens: number | null;
+  cacheWriteTokens: number | null;
   estCostUsd: number | null;
 };
 
@@ -1424,6 +1427,8 @@ function emptyParsed(): ParsedStream {
     durationMs: null,
     inputTokens: null,
     outputTokens: null,
+    cacheReadTokens: null,
+    cacheWriteTokens: null,
     estCostUsd: null,
   };
 }
@@ -1473,6 +1478,8 @@ export function parseStream(raw: string): ParsedStream {
       parsed.durationMs = numberOrNull(message.duration_ms);
       parsed.inputTokens = numberOrNull(message.usage?.input_tokens);
       parsed.outputTokens = numberOrNull(message.usage?.output_tokens);
+      parsed.cacheReadTokens = numberOrNull(message.usage?.cache_read_input_tokens);
+      parsed.cacheWriteTokens = numberOrNull(message.usage?.cache_creation_input_tokens);
       parsed.estCostUsd = numberOrNull(message.total_cost_usd);
     }
   }
@@ -1482,7 +1489,7 @@ export function parseStream(raw: string): ParsedStream {
 // Codex: `codex exec --json`. Written from real output of codex-cli 0.162.1 (2026-10-12).
 // What the output holds:
 // - `item.completed` with item.type `agent_message` (text), `command_execution`, or `mcp_tool_call`.
-// - `turn.completed` with usage.input_tokens and usage.output_tokens.
+// - `turn.completed` with usage.input_tokens (which includes cached_input_tokens), output_tokens, and cache fields.
 // What it does not hold: model, cost, duration, turn count. Those stay null.
 // Tool names are mapped to the names the cases use:
 // - `command_execution` becomes `Bash`, with input { command }.
@@ -1508,6 +1515,8 @@ export function parseCodexStream(raw: string): ParsedStream {
       parsed.result = lastMessage;
       parsed.inputTokens = numberOrNull(message.usage?.input_tokens);
       parsed.outputTokens = numberOrNull(message.usage?.output_tokens);
+      parsed.cacheReadTokens = numberOrNull(message.usage?.cached_input_tokens); // part of input_tokens
+      parsed.cacheWriteTokens = numberOrNull(message.usage?.cache_write_input_tokens);
     }
   }
   return parsed;
@@ -1574,6 +1583,8 @@ export function parseCursorStream(raw: string): ParsedStream {
       parsed.durationMs = numberOrNull(message.duration_ms);
       parsed.inputTokens = numberOrNull(message.usage?.inputTokens);
       parsed.outputTokens = numberOrNull(message.usage?.outputTokens);
+      parsed.cacheReadTokens = numberOrNull(message.usage?.cacheReadTokens);
+      parsed.cacheWriteTokens = numberOrNull(message.usage?.cacheWriteTokens);
     }
   }
   return parsed;
@@ -1898,6 +1909,8 @@ export type EvalResult = {
   durationMs: number | null;
   inputTokens: number | null;
   outputTokens: number | null;
+  cacheReadTokens: number | null;
+  cacheWriteTokens: number | null;
   estCostUsd: number | null;
   errorCategory: ErrorCategory;
   errorDetail?: string; // a short reason written by the runner; never agent output
@@ -1973,6 +1986,8 @@ function mergeParsed(first: ParsedStream, second: ParsedStream): ParsedStream {
     durationMs: addOrNull(first.durationMs, second.durationMs),
     inputTokens: addOrNull(first.inputTokens, second.inputTokens),
     outputTokens: addOrNull(first.outputTokens, second.outputTokens),
+    cacheReadTokens: addOrNull(first.cacheReadTokens, second.cacheReadTokens),
+    cacheWriteTokens: addOrNull(first.cacheWriteTokens, second.cacheWriteTokens),
     estCostUsd: addOrNull(first.estCostUsd, second.estCostUsd),
   };
 }
@@ -1999,6 +2014,8 @@ export async function runCase(testCase: EvalCase, options: RunOptions): Promise<
     durationMs: null,
     inputTokens: null,
     outputTokens: null,
+    cacheReadTokens: null,
+    cacheWriteTokens: null,
     estCostUsd: null,
     errorCategory: 'unsupported',
     errorDetail: detail,
@@ -2076,6 +2093,8 @@ export async function runCase(testCase: EvalCase, options: RunOptions): Promise<
       durationMs: parsed.durationMs,
       inputTokens: parsed.inputTokens,
       outputTokens: parsed.outputTokens,
+      cacheReadTokens: parsed.cacheReadTokens,
+      cacheWriteTokens: parsed.cacheWriteTokens,
       estCostUsd: parsed.estCostUsd,
       errorCategory,
     };
@@ -2161,6 +2180,8 @@ const rowSchema = z.strictObject({
   durationMs: nullableNumber,
   inputTokens: nullableNumber,
   outputTokens: nullableNumber,
+  cacheReadTokens: nullableNumber.optional(), // rows written before 2026-12-15 have none
+  cacheWriteTokens: nullableNumber.optional(),
   estCostUsd: nullableNumber,
   errorCategory: z.enum(['timeout', 'runner-error', 'unsupported']).nullable(),
   errorDetail: z.string().optional(),
@@ -2268,6 +2289,7 @@ export async function readResults(root: string, filter: ResultsFilter) {
       errorCategory: row.errorCategory,
       durationMs: row.durationMs,
       estCostUsd: row.estCostUsd,
+      costUnits: rowUnits(row),
       failedChecks: row.checks.filter((c) => c.pass === false).map((c) => c.type),
       notObservedChecks: row.checks.filter((c) => c.pass === null).map((c) => c.type),
     }));
@@ -2286,6 +2308,7 @@ export type SideStats = {
   passes: number;
   nullRuns: number; // runs with one or more null checks
   medianCostUsd: number | null;
+  costUnitsPerPass: number | null; // weighted token units of all counted runs that report cache use, divided by their passes
   medianDurationMs: number | null;
   skillsDigests: string[]; // the distinct skills digests of the counted runs; "none" for rows without one
   staleRows: number; // rows left out: no digest, or a digest that is not the case's current one
@@ -2302,6 +2325,21 @@ function median(values: Array<number | null>): number | null {
   return sorted.length % 2 === 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
 }
 
+// Price-weighted units of one run (see usage-report.ts). Null when the row has no cache fields:
+// without them the cached part of the prompt is unknown and the number would be wrong.
+export function rowUnits(row: Pick<ResultRow, 'platform' | 'inputTokens' | 'outputTokens' | 'cacheReadTokens' | 'cacheWriteTokens'>): number | null {
+  if (row.inputTokens === null || row.outputTokens === null || row.cacheReadTokens == null || row.cacheWriteTokens == null) return null;
+  const uncached = row.platform === 'codex' ? Math.max(row.inputTokens - row.cacheReadTokens, 0) : row.inputTokens;
+  return units({ uncached, cacheRead: row.cacheReadTokens, cacheWrite5m: row.cacheWriteTokens, cacheWrite1h: 0, output: row.outputTokens });
+}
+
+function unitsPerPass(rows: ResultRow[]): number | null {
+  const measured = rows.filter((row) => rowUnits(row) !== null);
+  const passes = measured.filter((row) => row.taskSuccess).length;
+  if (passes === 0) return null;
+  return Math.round(measured.reduce((sum, row) => sum + (rowUnits(row) ?? 0), 0) / passes);
+}
+
 function sideStats(rows: ResultRow[], digests: Map<string, string>, arm: Arm, marked: Set<string>): SideStats {
   const digested = rows.filter((row) => row.caseDigest !== undefined && row.caseDigest === digests.get(row.case));
   // A run with an environment mark failed for the machine, not for the agent: it is left out of every count.
@@ -2314,6 +2352,7 @@ function sideStats(rows: ResultRow[], digests: Map<string, string>, arm: Arm, ma
     passes: counted.filter((row) => row.taskSuccess).length,
     nullRuns: counted.filter((row) => row.checks.some((check) => check.pass === null)).length,
     medianCostUsd: median(counted.map((row) => row.estCostUsd)),
+    costUnitsPerPass: unitsPerPass(counted),
     medianDurationMs: median(counted.map((row) => row.durationMs)),
     skillsDigests: [...new Set(counted.map((row) => row.skillsDigest ?? 'none'))].sort(),
     staleRows: rows.length - digested.length,
