@@ -2,7 +2,7 @@ import {readFile,access} from 'node:fs/promises';
 import {homedir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {activeVersion,current} from './core.ts';
-import {verifyInstall} from './install.ts';
+import {verifyInstall,primaryTarget,unmanagedText} from './install.ts';
 import {cursorUserRules} from './manual-steps.ts';
 import {repoVerify} from './repo.ts';
 import {skillsStatus} from './skills.ts';
@@ -55,6 +55,16 @@ export async function auditHarness(root:string,options:AuditOptions={}):Promise<
     if(expected&&!versionMatches)find({scope:'host',target:platform,code:'version-mismatch',expected,actual:v.version,detail:`${platform} runs ${v.version}; the active release is ${expected}.`,fix:`${H} install ${platform}`});
     if(!v.configurationVerified)find({scope:'host',target:platform,code:'host-drift',expected,actual:v.version,detail:v.overrides.length?`An override file shadows the install: ${v.overrides.join(', ')}.`:`Installed files differ from the receipt: ${v.files.filter(f=>!f.matches).map(f=>f.path).join(', ')}.`,fix:`${H} install ${platform}`});
   }
+  // Hand-added text outside the managed block: it costs tokens every turn and no release updates it.
+  for(const h of hosts.filter(h=>h.kind==='managed-file'&&h.version!==null)) {
+    const path=primaryTarget(h.platform,home); if(!path)continue;
+    const extra=unmanagedText(await readFile(path,'utf8').catch(()=>''));
+    if(!extra)continue;
+    const headings=extra.split('\n').filter(l=>/^#{1,6} /.test(l)).map(l=>l.replace(/^#+ /,'')).join('; ')||'no headings';
+    find({scope:'host',target:h.platform,code:'host-unmanaged-text',expected:null,actual:`${Buffer.byteLength(extra)} bytes`,detail:`${path} holds ${Buffer.byteLength(extra)} bytes outside the harness block (${headings}). Every session loads it, and no release can see or update it.`,fix:'Move it into a skill (loaded on demand) or into knowledge/core.md and publish a release; then remove it from the file.'});
+  }
+  // A repo in full mode on a machine whose Claude Code or Codex already has the global policy loads it twice.
+  const globalPolicy=hosts.some(h=>['claude','codex'].includes(h.platform)&&h.version!==null);
   // No tool can read Cursor User Rules. The entry shows the user's own confirmation, not proof.
   const step=active?await cursorUserRules(root,active):null;
   hosts.push({platform:'cursor-user-rules',kind:'manual-confirm',version:step?.confirmedVersion??null,expected,versionMatches:!!step&&!step.needed,configurationVerified:!!step&&!step.needed,manualNeeded:step?.needed??true});
@@ -81,6 +91,7 @@ export async function auditHarness(root:string,options:AuditOptions={}):Promise<
       try {
         const v=await repoVerify(r.path) as Awaited<ReturnType<typeof repoVerify>>&{mode?:string};
         repos.push({path:r.path,class:r.class,install:r.install,expected,version:v.release.version,mode:v.mode??'full',configurationVerified:v.configurationVerified,error:null});
+        if(globalPolicy&&(v.mode??'full')==='full')find({scope:'repo',target:r.path,code:'repo-duplicate-policy',expected:'pointer',actual:'full',detail:`${r.path} holds the full policy, and this machine's Claude Code or Codex also loads it globally, so each request carries it twice. Pointer mode keeps one copy in .agentic-harness/policy.md for agents without the global install.`,fix:`${H} repo install ${r.path} --pointer`});
         if(!v.configurationVerified)find({scope:'repo',target:r.path,code:'repo-drift',expected,actual:v.release.version,detail:`A Harness block differs from its receipt in ${r.path}.`,fix});
         if(expected&&v.release.version!==expected)find({scope:'repo',target:r.path,code:'repo-version-mismatch',expected,actual:v.release.version,detail:`${r.path} is on ${v.release.version}; the active release is ${expected}.`,fix});
       } catch(e) {

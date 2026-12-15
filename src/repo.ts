@@ -109,15 +109,18 @@ async function commit(root:string,dir:string,changes:Change[]) {
   catch(e){for(const c of done.reverse())await put(c.path,c.before);throw e;}
   return backup;
 }
-export async function repoInstall(root:string,repo:string,options:{version?:string;adopt?:boolean;dryRun?:boolean;pointer?:boolean}={}) {
+// Mode: a new install defaults to pointer, because a machine with the global policy would otherwise load it twice.
+// An existing install keeps its recorded mode (no mode means full) unless the caller names one, so a release sync never switches a repo.
+export async function repoInstall(root:string,repo:string,options:{version?:string;adopt?:boolean;dryRun?:boolean;mode?:'full'|'pointer'}={}) {
   const r=options.version?await readRelease(root,options.version):await current(root);
   const {dir,files,aliases}=await layout(repo), manifestText=await read(dir,MANIFEST), old=parseManifest(manifestText);
   if(old)sameLayout(old,files);
-  const oldPolicy=await ownedPolicy(dir,old,!!options.pointer), full=render(r)['codex/AGENTS.md'].trim(), policy=full+'\n';
-  const body=options.pointer?`${full.split('\n').slice(0,2).join('\n')}\nThis project uses the Agentic Harness engineering policy. If that policy is not already in your instructions, read \`${POLICY}\` now and follow it in every task.`:full;
+  const pointer=(options.mode??(old?old.mode??'full':'pointer'))==='pointer';
+  const oldPolicy=await ownedPolicy(dir,old,pointer), full=render(r)['codex/AGENTS.md'].trim(), policy=full+'\n';
+  const body=pointer?`${full.split('\n').slice(0,2).join('\n')}\nThis project uses the Agentic Harness engineering policy. If that policy is not already in your instructions, read \`${POLICY}\` now and follow it in every task.`:full;
   const text=`${MARK[0]}\n${body}\n${MARK[1]}`;
   const claude=files.length===2?await read(dir,'CLAUDE.md'):null, viaImport=files.length===2&&(claude===null||importsAgents(claude));
-  const manifest:RepoManifest={schemaVersion:1,release:{version:r.version,digest:r.digest},installedAt:new Date().toISOString(),files:[],aliases,...(viaImport?{claudeViaImport:true}:{}),...(options.pointer?{mode:'pointer' as const,policy:{path:POLICY,hash:hash(policy)}}:{})};
+  const manifest:RepoManifest={schemaVersion:1,release:{version:r.version,digest:r.digest},installedAt:new Date().toISOString(),files:[],aliases,...(viaImport?{claudeViaImport:true}:{}),...(pointer?{mode:'pointer' as const,policy:{path:POLICY,hash:hash(policy)}}:{})};
   const changes:Change[]=[], writes:{path:string;action:string}[]=[];
   for(const path of files){
     const before=await read(dir,path), prior=old?.files.find(f=>f.path===path), base=before??'';
@@ -136,11 +139,11 @@ export async function repoInstall(root:string,repo:string,options:{version?:stri
     writes.push({path,action:prior?'replace owned block':at?'adopt and replace block':before===null?'create file':'append block'});
   }
   const deletes:string[]=[];
-  if(options.pointer){changes.push({path:POLICY,before:oldPolicy,after:policy});writes.push({path:POLICY,action:oldPolicy===null?'create policy file':'replace policy file'});}
+  if(pointer){changes.push({path:POLICY,before:oldPolicy,after:policy});writes.push({path:POLICY,action:oldPolicy===null?'create policy file':'replace policy file'});}
   else if(oldPolicy!==null){changes.push({path:POLICY,before:oldPolicy,after:null});deletes.push(POLICY);}
   changes.push({path:MANIFEST,before:manifestText,after:JSON.stringify(manifest,null,2)+'\n'});
   writes.push({path:MANIFEST,action:old?'update receipt':'create receipt'});
-  const plan={release:manifest.release,mode:options.pointer?'pointer':'full',writes,deletes,aliases};
+  const plan={release:manifest.release,mode:pointer?'pointer':'full',writes,deletes,aliases};
   if(options.dryRun)return {dryRun:true,...plan};
   return {dryRun:false,...plan,backup:await commit(root,dir,changes),verification:'files installed; fresh-session behavior not yet verified'};
 }
