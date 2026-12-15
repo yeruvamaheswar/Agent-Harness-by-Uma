@@ -10,9 +10,11 @@ export type RepoSynced={path:string;version?:string;mode?:'full'|'pointer';skipp
 export const INVENTORY='.state/repos.json';
 
 export async function syncRepos(root:string,file=join(root,INVENTORY)):Promise<RepoSynced[]> {
-  try {await access(file);} catch {return [];}
+  try {await access(file);} catch(e) {if((e as NodeJS.ErrnoException).code==='ENOENT')return [];return [{path:file,error:(e as Error).message}];}
+  let inventory:Awaited<ReturnType<typeof readRepoInventory>>;
+  try {inventory=await readRepoInventory(file);} catch(e) {return [{path:file,error:(e as Error).message}];}
   const results:RepoSynced[]=[];
-  for(const r of await readRepoInventory(file)) {
+  for(const r of inventory) {
     if(!r.install)continue;
     let mode:'full'|'pointer';
     try {mode=JSON.parse(await readFile(join(r.path,'.agentic-harness/manifest.json'),'utf8')).mode==='pointer'?'pointer':'full';}

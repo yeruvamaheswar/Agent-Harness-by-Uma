@@ -53,3 +53,11 @@ test('without an inventory file the sync does nothing',async()=>{
  const root=await mkdtemp(join(tmpdir(),'harness-rsync-empty-'));
  assert.deepEqual(await syncRepos(root),[]);
 });
+
+test('an unreadable inventory is reported as an error, not as nothing to do',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'harness-rsync-bad-'));
+ await mkdir(join(root,'.state'),{recursive:true});
+ await writeFile(join(root,'.state/repos.json'),JSON.stringify({schemaVersion:1,repos:[{path:'relative/path',install:true}]}));
+ const r=await syncRepos(root);
+ assert.equal(r.length,1);assert.match(r[0].error!,/absolute path/);
+});
