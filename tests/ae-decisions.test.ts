@@ -473,7 +473,7 @@ test('S15 F2: an assumption cannot settle a key while a RED decision for it is o
   assert.equal((await r.run('decide', r.plan, '3', '--key', 'db.choice')).result, 'loop');
   // an open RED decision wins in a lookup even when a settled one exists in another scope (journals from before this rule)
   const j = r.journal(); const d = j.decisions!.find(x => x.key === 'db.choice')!;
-  j.decisions!.push({ ...d, id: 'D9', scope: 'slice:3', risk: 'green', status: 'assumed', answer: 'sqlite', rollback: 'r', history: [{ at: d.at, status: 'assumed', by: d.by }] } as any);
+  j.decisions!.push({ ...d, id: 'D9', scope: 'slice:3', risk: 'green', status: 'assumed', answer: 'sqlite', rollback: 'r', history: [{ at: d.at, status: 'assumed', by: d.by }] });
   writeFileSync(journalPath(r.plan), JSON.stringify(j));
   const look = await r.run('decide', r.plan, '3', '--key', 'db.choice');
   assert.equal(look.result, 'loop'); assert.equal(look.decision.id, d.id);

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { assignWave, diffTables, routedTable, poolUsage, lowerEffort, parsePstackRule, pstackPick, pstackSlugToRef, pstackSync, loadTable, primaryShares, providerOf, refErrors, render, reviewerFor, spliceTiers, staleness, validateTable } from '../tools/agents/skills/multi-agent-planning/scripts/routing.ts';
+import { assignWave, diffTables, routedTable, poolUsage, lowerEffort, parsePstackRule, pstackPick, pstackSlugToRef, pstackSync, loadTable, primaryShares, providerOf, refErrors, render, renderFacts, reviewerFor, spliceFacts, spliceTiers, staleness, validateTable } from '../tools/agents/skills/multi-agent-planning/scripts/routing.ts';
 import type { Size, Table } from '../tools/agents/skills/multi-agent-planning/scripts/routing.ts';
 import { familyOf, isUnavailable, parseModelRef, resolveTarget } from '../tools/agents/skills/autonomous-engineering/scripts/dispatch.ts';
 import { DEFAULT_POLICY } from '../tools/agents/skills/autonomous-engineering/scripts/usage.ts';
@@ -113,6 +113,8 @@ test('every named model and effort in the table meets the row size on the approv
 test('no contradictions: model-tiers.md shows exactly the generated table, and no doc keeps an old default', () => {
   const tiers = read('multi-agent-planning/references/model-tiers.md');
   assert.equal(tiers, spliceTiers(tiers, render(T)), 'model-tiers.md is out of date: run routing.ts render --write');
+  const facts = read('multi-agent-planning/references/routing.md');
+  assert.equal(facts, spliceFacts(facts, renderFacts(T)), 'routing.md facts block is out of date: run routing.ts render --write');
   const docs = ['multi-agent-planning/SKILL.md', 'multi-agent-planning/references/routing.md', 'multi-agent-planning/references/model-tiers.md',
     'multi-agent-planning/references/slice-format.md', 'multi-agent-planning/references/examples.md', 'subagent-budget/SKILL.md', 'html-explainer/SKILL.md'];
   const banned = [/`Codex \(model-id\/effort\)`/, /Codex \(gpt-6\.[12]-(?:terra|sol)\//, /Cursor \(auto\)`\./, /Claude \(opus\/high, fresh session\)/,/Claude starting points/, /Cross-provider starting points/, /Main volume worker/, /Routing table \(release/, /\| Task \| Default \|/,
@@ -283,4 +285,16 @@ test('review fixes: effort clamps to the lowest listed level; a Grok Build copy 
   const sync = pstackSync(t2, RULE);
   assert.equal(sync.table.rows.find(x => x.id === 'lead')!.primary, 'Claude (opus/medium)');
   assert.ok(sync.notes.some(n => n.includes('rows.lead.primary') && n.includes('left unchanged')));
+});
+
+test('routing.md facts come from the table: a chain or target change shows up in the block', () => {
+  const t = JSON.parse(JSON.stringify(T)) as typeof T;
+  t.review.chains.mid = [...t.review.chains.mid].reverse();
+  t.balance!.pools.Claude.target = 44;
+  const block = renderFacts(t);
+  assert.match(block, new RegExp(`mid: \`${t.review.chains.mid[0].replace(/[()/.]/g, '\\$&')}\``));
+  assert.match(block, /Claude 44%/);
+  assert.notEqual(block, renderFacts(T));
+  assert.match(renderFacts(T), /\| Codex \| ChatGPT \$20 \| routable \| cli-handoff \| refactor \|/);
+  assert.throws(() => spliceFacts('no markers', block), /routing\.md needs/);
 });

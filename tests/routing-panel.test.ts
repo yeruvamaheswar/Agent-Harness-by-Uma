@@ -119,7 +119,7 @@ test('routing.ts check passes on the real table', () => {
 test('a fallback of the same model family as builder A gives no panel', () => {
   const t = JSON.parse(JSON.stringify(loadTable()));
   t.rows.find((r: { id: string }) => r.id === 'risk').fallback = 'Grok Build (gpt-6.3-astra/high)';
-  const [a] = assignWave([{ id: '1', task: 'risk' }], t, ['Claude']) as any[];
+  const [a] = assignWave([{ id: '1', task: 'risk' }], t, ['Claude']);
   assert.equal(a.panel, undefined);
   assert.match(a.reason, /panel skipped/);
 });
@@ -127,6 +127,6 @@ test('a fallback of the same model family as builder A gives no panel', () => {
 test('Grok Build Auto never judges, because its model family is unknown', () => {
   const t = JSON.parse(JSON.stringify(loadTable()));
   t.review.chains.strong.splice(1, 0, 'Grok Build (Auto)');
-  const [a] = assignWave([{ id: '1', task: 'risk' }], t) as any[];
+  const [a] = assignWave([{ id: '1', task: 'risk' }], t);
   assert.notEqual(a.panel?.judge, 'Grok Build (Auto)');
 });

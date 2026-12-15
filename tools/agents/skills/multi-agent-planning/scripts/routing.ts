@@ -40,6 +40,7 @@ export type Table = {
 
 export const TABLE_URL = new URL('../references/routing-table.json', import.meta.url);
 export const TIERS_URL = new URL('../references/model-tiers.md', import.meta.url);
+export const FACTS_URL = new URL('../references/routing.md', import.meta.url);
 export const loadTable = (url: URL | string = TABLE_URL): Table => JSON.parse(readFileSync(url, 'utf8'));
 
 // The provider key in the table for a parsed ref: Codex CLI is Codex, the cursor agent is Grok Build.
@@ -426,10 +427,33 @@ export function render(t: Table): string {
 }
 
 export const START = '<!-- routing-table:start -->', END = '<!-- routing-table:end -->';
-export function spliceTiers(md: string, block: string): string {
-  const a = md.indexOf(START), b = md.indexOf(END);
-  if (a < 0 || b < a) throw new Error(`model-tiers.md needs ${START} and ${END}`);
-  return `${md.slice(0, a + START.length)}\n${block}\n${md.slice(b)}`;
+export const FACTS_START = '<!-- routing-facts:start -->', FACTS_END = '<!-- routing-facts:end -->';
+function splice(md: string, block: string, start: string, end: string, file: string): string {
+  const a = md.indexOf(start), b = md.indexOf(end);
+  if (a < 0 || b < a) throw new Error(`${file} needs ${start} and ${end}`);
+  return `${md.slice(0, a + start.length)}\n${block}\n${md.slice(b)}`;
+}
+export function spliceTiers(md: string, block: string): string { return splice(md, block, START, END, 'model-tiers.md'); }
+export function spliceFacts(md: string, block: string): string { return splice(md, block, FACTS_START, FACTS_END, 'routing.md'); }
+
+// The facts block of routing.md: every number and chain in it comes from the table, so a routing
+// change is a JSON edit plus `render --write`, never a prose edit.
+export function renderFacts(t: Table): string {
+  const tasks = (pick: (r: Row) => string[], name: string) => t.rows.filter(r => pick(r).some(ref => !ref.startsWith('none') && providerText(ref) === name)).map(r => r.id).join(', ') || 'none';
+  const locked = (by?: string) => (by ? ` (locked: ${by})` : '');
+  const lines = [
+    `Generated from \`routing-table.json\` (release ${t.release}, last verified ${t.last_verified}). Do not edit this block; edit the JSON and run \`routing.ts render --write\`.`,
+    '',
+    '| Provider | Pool | Status | Route | Primary for rows | Fallback for rows | Wave lane in rows |',
+    '|---|---|---|---|---|---|---|',
+    ...Object.entries(t.providers).map(([name, p]) => `| ${name} | ${p.pool} | ${p.status} | ${p.route ?? 'none'} | ${tasks(r => [r.primary], name)} | ${tasks(r => [r.fallback], name)} | ${tasks(r => r.wave, name)} |`),
+    '',
+    `- Review chains${locked(t.review.locked_by)}: ${(Object.keys(t.review.chains) as Size[]).map(k => `${k}: ${t.review.chains[k].map(x => `\`${x}\``).join(' > ')}`).join('; ')}.`,
+  ];
+  if (t.budget) lines.push(`- Pool budget (X1): cheap and mid slices prefer pools under ${t.budget.prefer_under}% used; ${t.budget.steps.map(s => `at ${s.at}% a pool runs ${s.down} effort step${s.down === 1 ? '' : 's'} lower`).join(', ')}; at 100% it is down. Strong slices keep their effort.`);
+  if (t.panel) lines.push(`- Risk panel (X3)${locked(t.panel.locked_by)}: rows ${t.panel.rows.map(r => `\`${r}\``).join(', ')}; skipped when a required pool is at or above ${t.panel.skip_at}% used.`);
+  if (t.balance) lines.push(`- Balance targets${locked(t.balance.locked_by)}: ${Object.entries(t.balance.pools).map(([pool, b]) => `${pool} ${b.target}%`).join(', ')}.`);
+  return lines.join('\n');
 }
 
 // Row-level diff of a proposed table against the current one, for the refresh approval step.
@@ -596,19 +620,24 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     let errs = validateTable(t);
     const st = staleness(t);
     let tiersFresh = false;
-    try { tiersFresh = readFileSync(TIERS_URL, 'utf8') === spliceTiers(readFileSync(TIERS_URL, 'utf8'), render(t)); } catch (e) { errs = [...errs, `render: ${(e as Error).message}`]; }
+    try {
+      tiersFresh = readFileSync(TIERS_URL, 'utf8') === spliceTiers(readFileSync(TIERS_URL, 'utf8'), render(t))
+        && readFileSync(FACTS_URL, 'utf8') === spliceFacts(readFileSync(FACTS_URL, 'utf8'), renderFacts(t));
+    } catch (e) { errs = [...errs, `render: ${(e as Error).message}`]; }
     const live = routedTable(t);
     errs = [...errs, ...live.errors];
     const pstack = live.status;
     console.log(JSON.stringify({ ok: !errs.length && tiersFresh, stale: st.stale, days_since_verified: st.days, stale_after_days: st.stale_after_days,
-      next: st.stale ? 'STALE: run the refresh-models skill before you route' : 'fresh', model_tiers_block: tiersFresh ? 'fresh' : 'out of date: run routing.ts render --write', pstack, pstack_changes: live.changes,
+      next: st.stale ? 'STALE: run the refresh-models skill before you route' : 'fresh', model_tiers_block: tiersFresh ? 'fresh' : 'model-tiers.md or routing.md is out of date: run routing.ts render --write', pstack, pstack_changes: live.changes,
       shares: primaryShares(t), pending_models: t.pending_models.map(m => `${m.provider} ${m.model}: ${m.status}`), errors: errs }, null, 2));
     process.exit(errs.length || !tiersFresh ? 1 : 0);
   } else if (cmd === 'render') {
     const errs = validateTable(t);
     if (errs.length) usage(`the table is invalid; fix it first:\n${errs.join('\n')}`);
-    if (argv.includes('--write')) writeFileSync(TIERS_URL, spliceTiers(readFileSync(TIERS_URL, 'utf8'), render(t)));
-    else console.log(render(t));
+    if (argv.includes('--write')) {
+      writeFileSync(TIERS_URL, spliceTiers(readFileSync(TIERS_URL, 'utf8'), render(t)));
+      writeFileSync(FACTS_URL, spliceFacts(readFileSync(FACTS_URL, 'utf8'), renderFacts(t)));
+    } else console.log(`${render(t)}\n\n${renderFacts(t)}`);
   } else if (cmd === 'assign') {
     const spec = positional[0];
     if (!spec) usage('assign needs a slice list such as "1:scoped-code,2:ui"');
@@ -633,6 +662,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     if (argv.includes('--write') && sync.changes.length) {
       writeFileSync(TABLE_URL, JSON.stringify(sync.table, null, 2) + '\n');
       writeFileSync(TIERS_URL, spliceTiers(readFileSync(TIERS_URL, 'utf8'), render(sync.table)));
+      writeFileSync(FACTS_URL, spliceFacts(readFileSync(FACTS_URL, 'utf8'), renderFacts(sync.table)));
     }
   } else if (cmd === 'balance') {
     const logFile = flag('--log');
