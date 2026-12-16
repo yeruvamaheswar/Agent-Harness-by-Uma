@@ -109,6 +109,7 @@ pstack, tStack, and Matt Pocock's skills live in their own repos (matt-skills, p
 | render-rules | stable | Platform rules and a render.yaml Blueprint checklist for deploying to Render. | /render-rules; Codex $render-rules. Also loads by description. |
 | subagent-budget | stable | Decide how many subagents to start, which provider and model each gets, and at what effort, so usage is spent where it pays and no provider sits idle. | /subagent-budget; Codex $subagent-budget. Also loads by description. |
 | thread-continuity | experimental | Hand a T3 Code task to one fresh thread with the same project, checkout, mode, and the user's original approval, so the successor continues without asking again and never writes beside its predecessor. | /thread-continuity; Codex $thread-continuity. Load only by name. |
+| tldraw-explain | beta | Explain a codebase, architecture, data or control flow, implementation plan, debugging path, or project build as a checked multi-frame tldraw diagram, drawn from the real source files. | /tldraw-explain; Codex $tldraw-explain. Also loads by description. |
 | verify | beta | Check a built product against its contract in a fresh session and report what passes, fails, or is unknown. | /verify; Codex $verify. Load only by name. |
 <!-- END GENERATED: skills -->
 

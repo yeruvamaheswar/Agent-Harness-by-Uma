@@ -17,7 +17,7 @@ description: Write plans, audits, reviews, reports, and comparisons as a plan-pa
 - Template changes only when the user asks. Build them as `~/.agents/bin/md-view.template.sample.html` (impeccable allowed then). Promote only after the user approves.
 - Show the user: the goal, what waits on them, progress, how each step is checked, and what is still unknown.
 - Hide nothing. Record failed checks and skipped steps. For a done step, write the observed result in the check field.
-- Use tables for comparisons. Use a ```mermaid block for 3+ interacting parts. No images or video unless the user asks or the core UI rule calls for a video or screenshots.
+- Use tables for comparisons. Use a ```mermaid block for 3+ interacting parts. When the user asks to see how a system or flow works, draw it with `tldraw-explain` and link the canvas and `.tldr` from the page. No images or video unless the user asks or the core UI rule calls for a video or screenshots.
 
 ## Commands
 ```bash

@@ -132,7 +132,7 @@ After the front matter, the `Label: value` lines, and `## Loop`, write these sec
 | A | `## Goal`, `## In-Scope`, `## Out-of-Scope`, `## Assumptions` | Observable outcome, boundaries, tracer, assumptions with rollback |
 | B | `## Existing state` | Facts, assumptions, unknowns. Mark each host capability observed or assumed |
 | | `## Requirements`, `## Decisions`, `## Evals` | Required in all modes, in the `html-explainer` format |
-| C | `## Design` | The design, shared interfaces, reused patterns. Mermaid for 3 or more parts |
+| C | `## Design` | The design, shared interfaces, reused patterns. Mermaid for 3 or more parts; `tldraw-explain` when the user asks to see the architecture |
 | | `## Isolation`, `## Circuit breakers`, `## Definition of Done` | Include the portable execution protocol in `references/production.md` |
 | D | `## Model selection policy` | How models were picked: the size rubric, the tier source and date, the cheapest-fit rule, the omitted-model search, the Codex limit, and every model barred as `tier unknown`. Required |
 | E | `## Model assignment` | `\| Slice \| Goal \| Agent \| Model \| Effort \| Reviewer \| Fallback \|`, then exactly one `- Slice N: reason` bullet per row |

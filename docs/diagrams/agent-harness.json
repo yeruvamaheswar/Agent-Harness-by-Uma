@@ -1,0 +1,458 @@
+{
+  "prefix": "ah",
+  "kinds": {
+    "core": {
+      "color": "blue",
+      "label": "Core logic"
+    },
+    "tool": {
+      "color": "green",
+      "label": "Tools, skills and MCPs"
+    },
+    "agent": {
+      "color": "orange",
+      "label": "Model routing and agents"
+    },
+    "state": {
+      "color": "violet",
+      "label": "Storage and state"
+    },
+    "gate": {
+      "color": "red",
+      "label": "Gates and circuit breakers"
+    }
+  },
+  "frames": [
+    {
+      "id": "overview",
+      "title": "1. System Overview",
+      "dir": "LR",
+      "nodes": [
+        {
+          "id": "core",
+          "label": "Core policy",
+          "sub": "knowledge/core.md",
+          "kind": "state"
+        },
+        {
+          "id": "cli",
+          "label": "Harness CLI",
+          "sub": "src/cli.ts publish",
+          "kind": "core"
+        },
+        {
+          "id": "rel",
+          "label": "Immutable releases",
+          "sub": "releases/1.7.0/",
+          "kind": "state"
+        },
+        {
+          "id": "inst",
+          "label": "Installer",
+          "sub": "src/install.ts",
+          "kind": "core"
+        },
+        {
+          "id": "hook",
+          "label": "Grok Build hook",
+          "sub": "src/policy-hook.ts",
+          "kind": "tool"
+        },
+        {
+          "id": "global",
+          "label": "Global agent files",
+          "sub": "~/.claude, ~/.codex, ~/.gemini",
+          "kind": "state"
+        },
+        {
+          "id": "repos",
+          "label": "Repo policy blocks",
+          "sub": "src/repo-sync.ts",
+          "kind": "state"
+        }
+      ]
+    },
+    {
+      "id": "routing",
+      "title": "2. Model Routing and Delegation",
+      "dir": "LR",
+      "nodes": [
+        {
+          "id": "table",
+          "label": "Routing table",
+          "sub": "routing-table.json, 9 rows",
+          "kind": "state"
+        },
+        {
+          "id": "usage",
+          "label": "Pool usage budget",
+          "sub": "under 50% preferred, steps at 70/90%",
+          "kind": "gate"
+        },
+        {
+          "id": "assign",
+          "label": "Slice assignment",
+          "sub": "routing.ts assign",
+          "kind": "agent"
+        },
+        {
+          "id": "lead",
+          "label": "Claude lead",
+          "sub": "opus/medium, picks fallbacks",
+          "kind": "agent"
+        },
+        {
+          "id": "cheap",
+          "label": "Cheap tier",
+          "sub": "Grok Build (Auto)",
+          "kind": "agent"
+        },
+        {
+          "id": "mid",
+          "label": "Mid tier",
+          "sub": "gemini-4-neon, gpt-6.2-sol",
+          "kind": "agent"
+        },
+        {
+          "id": "strong",
+          "label": "Strong tier",
+          "sub": "fable/medium, gpt-6.3-astra",
+          "kind": "agent"
+        },
+        {
+          "id": "ladder",
+          "label": "Fallback ladder",
+          "sub": "effort up, then fallback model",
+          "kind": "gate"
+        },
+        {
+          "id": "review",
+          "label": "Cross-family reviewer",
+          "sub": "different provider, reads diff",
+          "kind": "gate"
+        },
+        {
+          "id": "panel",
+          "label": "Risk panel",
+          "sub": "2 builders + judge, 3 pools",
+          "kind": "gate"
+        }
+      ]
+    },
+    {
+      "id": "skills",
+      "title": "3. Skills and MCP Ecosystem",
+      "dir": "LR",
+      "nodes": [
+        {
+          "id": "hskills",
+          "label": "Harness skills",
+          "sub": "tools/agents/skills",
+          "kind": "tool"
+        },
+        {
+          "id": "coll",
+          "label": "Skill collections",
+          "sub": "~/3p-Repos pstack, matt, tstack",
+          "kind": "tool"
+        },
+        {
+          "id": "registry",
+          "label": "Skill registry",
+          "sub": "skill-registry.py check",
+          "kind": "gate"
+        },
+        {
+          "id": "sinst",
+          "label": "Skill installer",
+          "sub": "src/skills.ts",
+          "kind": "core"
+        },
+        {
+          "id": "sdir",
+          "label": "Installed skills",
+          "sub": "~/.agents/skills + ~/.claude/skills links",
+          "kind": "state"
+        },
+        {
+          "id": "clients",
+          "label": "Agent clients",
+          "sub": "Claude Code, Codex, Grok Build, Antigravity",
+          "kind": "agent"
+        },
+        {
+          "id": "plan",
+          "label": "Planning skills",
+          "sub": "grill-me, multi-agent-planning, autonomous-engineering",
+          "kind": "tool"
+        },
+        {
+          "id": "visual",
+          "label": "Explainer skills",
+          "sub": "html-explainer, tldraw-explain",
+          "kind": "tool"
+        },
+        {
+          "id": "hmcp",
+          "label": "agentic_harness MCP",
+          "sub": "src/mcp.ts, read-only",
+          "kind": "tool"
+        },
+        {
+          "id": "tmcp",
+          "label": "tldraw MCP",
+          "sub": "T3 canvas, mcp.tldraw.com",
+          "kind": "tool"
+        }
+      ]
+    },
+    {
+      "id": "lifecycle",
+      "title": "4. End-to-End Task Lifecycle",
+      "dir": "LR",
+      "nodes": [
+        {
+          "id": "intake",
+          "label": "Prompt intake",
+          "sub": "policy loaded",
+          "kind": "core"
+        },
+        {
+          "id": "preflight",
+          "label": "Preflight batch",
+          "sub": "grill-me, RED asks",
+          "kind": "gate"
+        },
+        {
+          "id": "lplan",
+          "label": "Plan slices",
+          "sub": "plans/<slug>.md",
+          "kind": "core"
+        },
+        {
+          "id": "exec",
+          "label": "Execute",
+          "sub": "ae next, dispatch, delegate_task",
+          "kind": "agent"
+        },
+        {
+          "id": "failover",
+          "label": "Failover",
+          "sub": "ae interrupt, prepare, transfer",
+          "kind": "agent"
+        },
+        {
+          "id": "lreview",
+          "label": "Review",
+          "sub": "ae review, other family",
+          "kind": "gate"
+        },
+        {
+          "id": "verify",
+          "label": "Verify",
+          "sub": "ae verify + drift-check",
+          "kind": "gate"
+        },
+        {
+          "id": "ship",
+          "label": "Ship",
+          "sub": "user approves commit, push, merge",
+          "kind": "gate"
+        }
+      ]
+    }
+  ],
+  "rows": [
+    [
+      "overview"
+    ],
+    [
+      "routing"
+    ],
+    [
+      "skills"
+    ],
+    [
+      "lifecycle"
+    ]
+  ],
+  "edges": [
+    {
+      "from": "core",
+      "to": "cli",
+      "label": "digest-approved"
+    },
+    {
+      "from": "cli",
+      "to": "rel",
+      "label": "publishes"
+    },
+    {
+      "from": "rel",
+      "to": "inst",
+      "label": "activate"
+    },
+    {
+      "from": "rel",
+      "to": "hook",
+      "label": "read each start"
+    },
+    {
+      "from": "inst",
+      "to": "global",
+      "label": "installs"
+    },
+    {
+      "from": "inst",
+      "to": "repos",
+      "label": "auto-syncs"
+    },
+    {
+      "from": "table",
+      "to": "assign",
+      "label": "task rows"
+    },
+    {
+      "from": "usage",
+      "to": "assign",
+      "label": "lowers effort"
+    },
+    {
+      "from": "assign",
+      "to": "lead",
+      "label": "slice targets"
+    },
+    {
+      "from": "lead",
+      "to": "cheap",
+      "label": "delegates"
+    },
+    {
+      "from": "lead",
+      "to": "mid",
+      "label": "delegates"
+    },
+    {
+      "from": "lead",
+      "to": "strong",
+      "label": "delegates"
+    },
+    {
+      "from": "lead",
+      "to": "ladder",
+      "label": "on failure"
+    },
+    {
+      "from": "cheap",
+      "to": "review",
+      "label": "CI"
+    },
+    {
+      "from": "mid",
+      "to": "review",
+      "label": "diff"
+    },
+    {
+      "from": "strong",
+      "to": "panel",
+      "label": "risk slices"
+    },
+    {
+      "from": "hskills",
+      "to": "registry",
+      "label": "owner"
+    },
+    {
+      "from": "coll",
+      "to": "registry",
+      "label": "owner"
+    },
+    {
+      "from": "registry",
+      "to": "sinst",
+      "label": "name free"
+    },
+    {
+      "from": "sinst",
+      "to": "sdir",
+      "label": "copies, links"
+    },
+    {
+      "from": "sdir",
+      "to": "clients",
+      "label": "descriptions"
+    },
+    {
+      "from": "clients",
+      "to": "plan",
+      "label": "triggers"
+    },
+    {
+      "from": "clients",
+      "to": "visual",
+      "label": "triggers"
+    },
+    {
+      "from": "clients",
+      "to": "hmcp",
+      "label": "reads policy"
+    },
+    {
+      "from": "clients",
+      "to": "tmcp",
+      "label": "draws"
+    },
+    {
+      "from": "intake",
+      "to": "preflight",
+      "label": "asks once"
+    },
+    {
+      "from": "preflight",
+      "to": "lplan",
+      "label": "decisions"
+    },
+    {
+      "from": "lplan",
+      "to": "exec",
+      "label": "ready slices"
+    },
+    {
+      "from": "exec",
+      "to": "lreview",
+      "label": "finished"
+    },
+    {
+      "from": "exec",
+      "to": "failover",
+      "label": "worker stops"
+    },
+    {
+      "from": "lreview",
+      "to": "exec",
+      "label": "rejects",
+      "back": true,
+      "bend": -90
+    },
+    {
+      "from": "lreview",
+      "to": "verify",
+      "label": "approved"
+    },
+    {
+      "from": "verify",
+      "to": "ship",
+      "label": "verified"
+    },
+    {
+      "from": "failover",
+      "to": "exec",
+      "label": "resumes",
+      "back": true,
+      "bend": 90
+    }
+  ],
+  "spacing": {
+    "nodeW": 280
+  }
+}
