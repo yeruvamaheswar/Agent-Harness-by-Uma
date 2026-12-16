@@ -13,6 +13,7 @@ import {evalCommand} from './evals.ts';
 import {controlsInstall,controlsVerify,controlsUninstall,loadControls} from './controls.ts';
 import {skillsStatus,skillsInstall,skillsVerify,skillsUninstall} from './skills.ts';
 import {skillsCatalog} from './skills-catalog.ts';
+import {FEATURES,tuneInstall,tuneVerify,tuneUninstall} from './tune.ts';
 import {previewRules,applyRules,undoRules,verifyRules,retireRule,ignoreFinding,unignoreFinding} from './rules-apply.ts';
 import {loadEnv,harnessRoot,CODE_ROOT} from './env.ts';
 import {importNotion,importPluginExport} from './notion.ts';
@@ -72,6 +73,25 @@ try {
       else if(args[1]==='uninstall')output(await controlsUninstall(root,platform()));
       else if(args[1]==='list')output((await loadControls()).controls);
       else throw new Error('Unknown controls command. Run help.');
+      break;
+    }
+    case 'tune': {
+      const platform=()=>required(args[2]?.startsWith('--')?undefined:args[2],'PLATFORM');
+      const list=(name:string)=>{
+        const at=args.flatMap((a,i)=>a===name?[i]:[]);
+        if(at.length>1)throw new Error(`Give ${name} once, with IDs separated by commas.`);
+        if(!at.length)return undefined;
+        const value=args[at[0]+1];
+        if(!value||value.startsWith('--'))throw new Error(`Missing IDs after ${name}.`);
+        const ids=value.split(',').filter(Boolean);
+        if(!ids.length)throw new Error(`Missing IDs after ${name}.`);
+        return ids;
+      };
+      if(args[1]==='install')output(await tuneInstall(root,platform(),{with:list('--with'),without:list('--without')}));
+      else if(args[1]==='verify'){const v=await tuneVerify(root,platform());output(v);if(!v.configurationVerified)process.exitCode=1;}
+      else if(args[1]==='uninstall')output(await tuneUninstall(root,platform()));
+      else if(args[1]==='list')output(FEATURES.map(({id,why})=>({id,why})));
+      else throw new Error('Unknown tune command. Run help.');
       break;
     }
     case 'skills': {
@@ -149,10 +169,10 @@ try {
       let active;try{active=await current(root);}catch{}
       const names=await readdir(join(root,'.state/installations')).catch(()=>[]);
       const config=await json<Config>(join(root,'harness.config.json'));
-      output({root,activeVersion:active?.version??null,next:active?undefined:'No active release. Run activate VERSION for a release in releases/, or run preview, then publish NEW_VERSION --approve-sha DIGEST --bootstrap.',source:active?.provenance,installations:await Promise.all(names.filter(n=>n.endsWith('.json')&&!n.startsWith('controls-')).map(n=>verifyInstall(root,n.slice(0,-5)))),manualSteps:active?[await cursorUserRules(root,active)]:[],notion:{pagesMapped:!!config.coreNotionPageId&&config.documents.every(d=>d.notionPageId),apiTokenPresent:!!process.env.NOTION_TOKEN,activeReleaseImported:!!active&&/^notion-(import|plugin-export):/.test(active.provenance)},rules:await verifyRules(root),controls:await controlsVerify(root,'claude'),supabase:!!process.env.SUPABASE_URL,grokBot:'Requires profile and cloud-computer installation; see docs/platforms.md'});break;
+      output({root,activeVersion:active?.version??null,next:active?undefined:'No active release. Run activate VERSION for a release in releases/, or run preview, then publish NEW_VERSION --approve-sha DIGEST --bootstrap.',source:active?.provenance,installations:await Promise.all(names.filter(n=>n.endsWith('.json')&&!n.startsWith('controls-')&&!n.startsWith('tune-')).map(n=>verifyInstall(root,n.slice(0,-5)))),manualSteps:active?[await cursorUserRules(root,active)]:[],notion:{pagesMapped:!!config.coreNotionPageId&&config.documents.every(d=>d.notionPageId),apiTokenPresent:!!process.env.NOTION_TOKEN,activeReleaseImported:!!active&&/^notion-(import|plugin-export):/.test(active.provenance)},rules:await verifyRules(root),controls:await controlsVerify(root,'claude'),tune:await tuneVerify(root,'claude'),supabase:!!process.env.SUPABASE_URL,grokBot:'Requires profile and cloud-computer installation; see docs/platforms.md'});break;
     }
     case 'search': {const r=option('--release')?await readRelease(root,option('--release')!):await current(root);output({mode:'local-keyword',release:r.version,results:localSearch(r,required(args[1],'query'),5,option('--domain'))});break;}
     case 'get-document': {const r=option('--release')?await readRelease(root,option('--release')!):await current(root);const d=r.documents.find(d=>d.id===args[1]);if(!d)throw new Error('Document not found in this release.');output({release:r.version,...d});break;}
-    default: console.log(`Agentic Harness\n\npreview\nimport-notion\nimport-notion-export FILE\nexport-chunks VERSION\nindex VERSION --embeddings FILE\nsearch-vector VERSION MODEL VECTOR_JSON_FILE [--domain engineering]\npublish VERSION --approve-sha DIGEST [--bootstrap]\nactivate VERSION\ninstall codex|claude|antigravity|cursor-files|generic [--version VERSION]\nverify PLATFORM\nuninstall PLATFORM\nconfirm cursor-user-rules [--version VERSION]\nrepo install PATH [--version VERSION] [--adopt] [--pointer|--full] [--dry-run]\nrepo verify PATH\nrepo uninstall PATH [--dry-run]\nrepo bar PATH\ncontrols list\ncontrols install|verify|uninstall claude\nskills catalog [--write|--check]\nskills status [NAME...] [--repo PATH]\nskills install NAME... [--repo PATH] [--replace]\nskills verify [NAME...] [--repo PATH]\nskills uninstall NAME... [--repo PATH]\npack add AUTHOR/ID@VERSION --platform claude|codex|cursor [--approve-sha DIGEST]\npack remove AUTHOR/ID --platform claude|codex|cursor\npack list\ncatalog build\nrules scan [--show-ignored]\nrules preview PROPOSAL_ID...\nrules apply PROPOSAL_ID... --approve-sha DIGEST\nrules undo RECEIPT_ID|APPLY_ID\nrules verify\nrules retire RECEIPT_ID --reason TEXT\nrules ignore FINDING_ID --reason TEXT\nrules unignore FINDING_ID\ncontext audit [--save] [--claude-context FILE]\neval list\neval run --platform claude|codex|cursor --case ID [--keep] [--no-log] [--trials N]\neval results [--case ID] [--platform P] [--last N]\neval compare VERSION_A [VERSION_B] [--platform P]\nasks --dir DIR [--days N] [--json]\nusage report [--last N] [--json] [--weights FILE] [--claude-dir DIR] [--codex-dir DIR]\naudit [--repos FILE] [--json]\nstatus\nsearch "QUERY" [--release VERSION] [--domain engineering]\nget-document ID [--release VERSION]\nrollback VERSION\n\nRun from anywhere: node --experimental-strip-types "${join(CODE_ROOT,'src/cli.ts')}" [--root DIR] COMMAND\nRead README.md for cloud setup and limitations.`);
+    default: console.log(`Agentic Harness\n\npreview\nimport-notion\nimport-notion-export FILE\nexport-chunks VERSION\nindex VERSION --embeddings FILE\nsearch-vector VERSION MODEL VECTOR_JSON_FILE [--domain engineering]\npublish VERSION --approve-sha DIGEST [--bootstrap]\nactivate VERSION\ninstall codex|claude|antigravity|cursor-files|generic [--version VERSION]\nverify PLATFORM\nuninstall PLATFORM\nconfirm cursor-user-rules [--version VERSION]\nrepo install PATH [--version VERSION] [--adopt] [--pointer|--full] [--dry-run]\nrepo verify PATH\nrepo uninstall PATH [--dry-run]\nrepo bar PATH\ncontrols list\ncontrols install|verify|uninstall claude\ntune list\ntune install claude --with ID[,ID] [--without ID[,ID]]\ntune verify|uninstall claude\nskills catalog [--write|--check]\nskills status [NAME...] [--repo PATH]\nskills install NAME... [--repo PATH] [--replace]\nskills verify [NAME...] [--repo PATH]\nskills uninstall NAME... [--repo PATH]\npack add AUTHOR/ID@VERSION --platform claude|codex|cursor [--approve-sha DIGEST]\npack remove AUTHOR/ID --platform claude|codex|cursor\npack list\ncatalog build\nrules scan [--show-ignored]\nrules preview PROPOSAL_ID...\nrules apply PROPOSAL_ID... --approve-sha DIGEST\nrules undo RECEIPT_ID|APPLY_ID\nrules verify\nrules retire RECEIPT_ID --reason TEXT\nrules ignore FINDING_ID --reason TEXT\nrules unignore FINDING_ID\ncontext audit [--save] [--claude-context FILE]\neval list\neval run --platform claude|codex|cursor --case ID [--keep] [--no-log] [--trials N]\neval results [--case ID] [--platform P] [--last N]\neval compare VERSION_A [VERSION_B] [--platform P]\nasks --dir DIR [--days N] [--json]\nusage report [--last N] [--json] [--weights FILE] [--claude-dir DIR] [--codex-dir DIR]\naudit [--repos FILE] [--json]\nstatus\nsearch "QUERY" [--release VERSION] [--domain engineering]\nget-document ID [--release VERSION]\nrollback VERSION\n\nRun from anywhere: node --experimental-strip-types "${join(CODE_ROOT,'src/cli.ts')}" [--root DIR] COMMAND\nRead README.md for cloud setup and limitations.`);
   }
 } catch(e){console.error((e as Error).message);process.exitCode=1;}
