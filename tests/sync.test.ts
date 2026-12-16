@@ -1,10 +1,10 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,mkdir,readFile,writeFile} from 'node:fs/promises';
+import {mkdtemp,mkdir,readFile,writeFile,stat,symlink,readlink} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {publish,loadSnapshot,digest} from '../src/core.ts';
-import {install,syncInstalls,uninstall} from '../src/install.ts';
+import {install,syncInstalls,syncBuilder,uninstall} from '../src/install.ts';
 
 async function fixture(){
   const root=await mkdtemp(join(tmpdir(),'harness-sync-')),home=await mkdtemp(join(tmpdir(),'harness-home-'));
@@ -49,4 +49,42 @@ test('uninstall after a sync returns to the state before the harness; a user edi
   await uninstall(f.root,'claude');await uninstall(f.root,'antigravity');
   await assert.rejects(readFile(f.claude,'utf8'),/ENOENT/);
   assert.match(await readFile(f.gemini,'utf8'),/# Added later/);
+});
+
+async function builderFixture(){
+  const f=await fixture(),src=await mkdtemp(join(tmpdir(),'harness-bin-')),bin=join(f.home,'.agents','bin');
+  await mkdir(bin,{recursive:true});
+  await writeFile(join(src,'md-view.sh'),'#!/usr/bin/env bash\necho new\n',{mode:0o755});
+  await writeFile(join(src,'md-view.template.html'),'<p>new</p>\n');
+  return {...f,src,bin};
+}
+test('sync updates an installed plan builder from the repo copy, backs it up first, and keeps it executable',async()=>{
+  const f=await builderFixture();
+  await writeFile(join(f.bin,'md-view.sh'),'#!/usr/bin/env bash\necho old\n',{mode:0o755});
+  await writeFile(join(f.bin,'md-view.template.html'),'<p>new</p>\n');
+  const r=(await syncBuilder(f.root,f.home,f.src))!;
+  assert.deepEqual(r.updated,[join(f.bin,'md-view.sh')],'an unchanged template is not rewritten');
+  assert.equal(await readFile(join(f.bin,'md-view.sh'),'utf8'),'#!/usr/bin/env bash\necho new\n');
+  assert.equal((await stat(join(f.bin,'md-view.sh'))).mode&0o777,0o755);
+  assert.equal(await readFile(join(f.root,r.backup!,'md-view.sh'),'utf8'),'#!/usr/bin/env bash\necho old\n');
+  assert.equal(await syncBuilder(f.root,f.home,f.src),undefined,'a second sync has nothing to do');
+});
+test('sync leaves a missing builder alone and refuses to write through a symlink',async()=>{
+  const f=await builderFixture();
+  assert.equal(await syncBuilder(f.root,f.home,f.src),undefined,'not installed: nothing written');
+  await assert.rejects(readFile(join(f.bin,'md-view.sh'),'utf8'),/ENOENT/);
+  const elsewhere=join(f.src,'other.sh');await writeFile(elsewhere,'mine\n');await symlink(elsewhere,join(f.bin,'md-view.sh'));
+  const r=(await syncBuilder(f.root,f.home,f.src))!;
+  assert.match(r.skipped!,/is a symlink, so it was not updated/);
+  assert.equal(await readlink(join(f.bin,'md-view.sh')),elsewhere);
+  assert.equal(await readFile(elsewhere,'utf8'),'mine\n');
+});
+test('a release sync reports the builder it updated next to the platforms',async()=>{
+  const f=await fixture();await install(f.root,'claude',f.home);await second(f);
+  const bin=join(f.home,'.agents','bin');await mkdir(bin,{recursive:true});await writeFile(join(bin,'md-view.sh'),'stale\n',{mode:0o755});
+  const r=await syncInstalls(f.root,f.home);
+  assert.deepEqual(r[0],{platform:'claude',version:'1.1.0'});
+  assert.equal(r[1].platform,'plan-builder');
+  assert.deepEqual(r[1].updated,[join(bin,'md-view.sh')]);
+  assert.equal(await readFile(join(bin,'md-view.sh'),'utf8'),await readFile(new URL('../tools/agents/bin/md-view.sh',import.meta.url),'utf8'));
 });

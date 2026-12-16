@@ -239,8 +239,12 @@ export function poolUsage(raw: unknown, t: Table): Record<string, number> {
 }
 
 // Pool usage from run telemetry (ae writes plans/<slug>.telemetry.jsonl): the newest reading per pool wins, because
-// usage falls after a reset. A reading counts until its resetAt, or for TELEMETRY_FRESH_MS when it has none.
+// usage falls after a reset. A reading counts until its resetAt, or for TELEMETRY_FRESH_MS when it has none. The window
+// is rolling, so the log can grow without pinning a pool: a resetAt counts for at most TELEMETRY_MAX_MS (the longest
+// real window, a week), and a reading dated in the future (clock skew, a bad row) is skipped, since it would win forever.
 export const TELEMETRY_FRESH_MS = 5 * 3600_000;
+export const TELEMETRY_MAX_MS = 7 * 24 * 3600_000;
+export const TELEMETRY_SKEW_MS = 5 * 60_000;
 export function telemetryUsage(rows: TelemetryRow[], t: Table, now = new Date()): Record<string, number> {
   const latest: Record<string, { at: number; pct: number }> = {};
   const byDriver = Object.fromEntries(Object.entries(DRIVER).map(([agent, driver]) => [driver.toLowerCase(), agent]));
@@ -248,7 +252,9 @@ export function telemetryUsage(rows: TelemetryRow[], t: Table, now = new Date())
     if (!r.pools) continue;
     // a time that does not parse makes the reading invalid: skipped, never fresh forever
     const at = Date.parse(r.at), reset = r.resetAt === undefined ? undefined : Date.parse(r.resetAt);
-    if (Number.isNaN(at) || Number.isNaN(reset) || (reset !== undefined ? reset <= now.getTime() : now.getTime() - at > TELEMETRY_FRESH_MS)) continue;
+    if (Number.isNaN(at) || Number.isNaN(reset) || at > now.getTime() + TELEMETRY_SKEW_MS) continue;
+    const until = reset !== undefined ? Math.min(reset, at + TELEMETRY_MAX_MS) : at + TELEMETRY_FRESH_MS;
+    if (until <= now.getTime()) continue;
     for (const [name, pct] of Object.entries(r.pools)) {
       if (typeof pct !== 'number' || !Number.isFinite(pct) || pct < 0 || pct > 100) continue;
       let key: string;

@@ -46,14 +46,19 @@ cd ~/Code-Git-Repos/Agent-Harness-by-Uma-main
 git push -u origin harness/gap-fixes-2026-12-15        # then open and merge the PR
 git checkout main && git pull
 npm run harness -- preview                              # prints DIGEST for the new policy
-npm run harness -- publish 1.8.0 --approve-sha DIGEST --bootstrap   # also re-installs on every installed platform and repo
+npm run harness -- publish 1.8.0 --approve-sha DIGEST --bootstrap   # also re-installs every installed platform, repo and the md-view.sh builder
 npm run harness -- skills install multi-agent-planning autonomous-engineering --replace
-mv ~/.agents/bin/md-view.sh ~/.agents/bin/md-view.sh.bak && cp tools/agents/bin/md-view.sh ~/.agents/bin/md-view.sh
 npm run harness -- status && npm run harness -- skills verify
 ```
 - 1.8.0 is my pick (new features; the newest release is 1.7.0). Any unused version works.
-- The installed page builder still warns "bad State: CHECKED" until the `md-view.sh` copy step runs.
+- `publish` now updates the installed page builder (backup in `.state/backups/plan-builder/`), so the "bad State: CHECKED" warning ends there; no manual copy.
 - Then confirm a fresh session loads the new policy (core rule: setup is incomplete until it does).
+
+## Pre-PR follow-ups (2026-12-16)
+- Telemetry window: readings already expired (at `resetAt`, or after 5 hours without one). Two holes are now closed: a `resetAt` counts for at most 7 days, and a row dated in the future is skipped instead of winning forever. Test: `tests/ae-telemetry.test.ts`.
+- Installer sync: `syncInstalls` (run by `publish`, `activate`, `rollback`) now updates an installed `~/.agents/bin/md-view.sh` and its template from `tools/agents/bin/`, after a backup to `.state/backups/plan-builder/`. It never writes through a symlink. Tests: `tests/sync.test.ts`.
+- Core headroom: `knowledge/core.md` went from 7,000 to 6,687 bytes (Neon review restored two weakened lines). Redundant wording merged; "Lead with the result", dropped in slice 5, is back as "result first". The sign-up and email asks moved into the RED list.
+- Triage counts diff lines (`git diff --numstat` added plus deleted), not file size. Test: one edit in a 500-line file counts as 2 lines.
 
 ## Drift check
 - Lead and a second reader (Antigravity gemini-4-neon/medium) both ran it; lines are in `plans/harness-gap-fixes.md` under Execution state.

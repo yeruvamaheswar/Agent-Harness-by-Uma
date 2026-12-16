@@ -112,3 +112,17 @@ test('REQ-10: the CLI refuses unknown flags, missing values and mixed modes', ()
   assert.equal(bad.status, 1);
   assert.match(bad.stderr, /unknown flag --risks/);
 });
+
+test('REQ-10: --diff counts changed lines, not file size: one edit in a 500-line file is 2 lines and stays fast', () => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'triage-size-')));
+  const git = (...a: string[]) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8' });
+  git('init', '-q');
+  const body = Array.from({ length: 500 }, (_, i) => `export const v${i} = ${i};`);
+  writeFileSync(join(dir, 'big.ts'), body.join('\n') + '\n');
+  git('add', '.'); git('-c', 'user.name=t', '-c', 'user.email=t@localhost', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'base');
+  body[250] = 'export const v250 = -1;';
+  writeFileSync(join(dir, 'big.ts'), body.join('\n') + '\n');
+  const d = diffInput(dir);
+  assert.deepEqual(d, { files: 1, lines: 2, paths: ['big.ts'] }, 'one line removed plus one added');
+  assert.equal(triage(d).path, 'fast');
+});

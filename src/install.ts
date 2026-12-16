@@ -1,6 +1,6 @@
 import { homedir } from 'node:os';
 import { join, dirname, basename, isAbsolute, delimiter } from 'node:path';
-import { readFile, mkdir, lstat, unlink, readdir, access, realpath } from 'node:fs/promises';
+import { readFile, mkdir, lstat, unlink, readdir, access, realpath, chmod, copyFile } from 'node:fs/promises';
 import { atomic, saveJSON, json, current, readRelease, render, hash, inside } from './core.ts';
 import { CODE_ROOT } from './env.ts';
 
@@ -205,7 +205,33 @@ export async function install(root:string,platform:string, home=homedir(), selec
   return rule.text!==undefined?{...receipt,retired:{path:rule.path,backup:ruleBackup}}
     :{...receipt,warnings:[`${rule.path} changed after the harness installed it, so it was left in place. Cursor now loads the policy twice: from this file and from the session hook. Remove the file by hand.`]};
 }
-export type Synced={platform:string;version?:string;warnings?:string[];skipped?:string;error?:string};
+export type Synced={platform:string;version?:string;warnings?:string[];skipped?:string;error?:string;updated?:string[];backup?:string};
+// The shared plan-page builder (~/.agents/bin/md-view.sh and its template) follows the repo copy on every sync, so a
+// release needs no manual copy. Only a builder that is already installed is updated, as audit's builder check reads it.
+// Each changed file is first copied to .state/backups/plan-builder/<time>/; a symlink or other non-file is never
+// written through. Nothing to do returns no entry.
+export const BUILDER_FILES=['md-view.sh','md-view.template.html'];
+export async function syncBuilder(root:string,home=homedir(),sourceBin=join(CODE_ROOT,'tools','agents','bin')):Promise<Synced|undefined> {
+  const platform='plan-builder', bin=join(home,'.agents','bin'), id=new Date().toISOString().replace(/[:.]/g,'-'), backupDir=join('.state','backups',platform,id);
+  const plan:{name:string;from:string;to:string;mode:number}[]=[];
+  try {
+    for(const name of BUILDER_FILES) {
+      const from=join(sourceBin,name), to=join(bin,name);
+      const src=await lstat(from).catch(()=>undefined);
+      if(!src?.isFile())continue;
+      const dst=await lstat(to).catch(e=>{if(['ENOENT','ENOTDIR'].includes((e as NodeJS.ErrnoException).code??''))return undefined;throw e;});
+      if(!dst)continue;
+      if(!dst.isFile())return {platform,skipped:`${to} is a ${dst.isSymbolicLink()?'symlink':'non-file'}, so it was not updated. Replace it with a regular file, then run activate again.`};
+      if(hash(await readFile(from,'utf8'))!==hash(await readFile(to,'utf8')))plan.push({name,from,to,mode:src.mode&0o777});
+    }
+    if(!plan.length)return undefined;
+    // Back up every changed file before the first write.
+    await mkdir(join(root,backupDir),{recursive:true});
+    for(const f of plan)await copyFile(f.to,join(root,backupDir,f.name));
+    for(const f of plan){await atomic(f.to,await readFile(f.from,'utf8'));await chmod(f.to,f.mode);}
+    return {platform,updated:plan.map(f=>f.to),backup:backupDir};
+  } catch(e) { return {platform,error:(e as Error).message}; }
+}
 // Re-installs the active release on every platform this harness root already installed, so a release change needs no second command.
 // One platform that fails does not stop the others; the caller reports each result.
 export async function syncInstalls(root:string,home=homedir()):Promise<Synced[]> {
@@ -220,6 +246,8 @@ export async function syncInstalls(root:string,home=homedir()):Promise<Synced[]>
       results.push({platform,version:r.version,...(r.warnings?{warnings:r.warnings}:{})});
     } catch(e) { results.push({platform,error:(e as Error).message}); }
   }
+  const builder=await syncBuilder(root,home);
+  if(builder)results.push(builder);
   return results;
 }
 export async function verifyInstall(root:string,platform:string) {

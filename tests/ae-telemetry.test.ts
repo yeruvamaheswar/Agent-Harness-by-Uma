@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { main } from '../tools/agents/skills/autonomous-engineering/scripts/ae.ts';
 import { appendTelemetry, readTelemetry, readTelemetryFiles, telemetryPath, parseTokens } from '../tools/agents/skills/autonomous-engineering/scripts/telemetry.ts';
-import { assignWave, loadTable, mergeUsage, telemetryUsage, TELEMETRY_FRESH_MS } from '../tools/agents/skills/multi-agent-planning/scripts/routing.ts';
+import { assignWave, loadTable, mergeUsage, telemetryUsage, TELEMETRY_FRESH_MS, TELEMETRY_MAX_MS } from '../tools/agents/skills/multi-agent-planning/scripts/routing.ts';
 
 // Telemetry -> budget (plans/harness-gap-fixes.md, REQ-6, REQ-7): Execute, Review and Verify append one row each to
 // plans/<slug>.telemetry.jsonl, and routing assign reads pool readings from it, so the 70%/90% step-down is closed-loop.
@@ -153,6 +153,19 @@ test('REQ-7: a reading with a bad time or a non-finite percent is skipped; newer
   assert.deepEqual(telemetryUsage([row('2026-12-15T11:00:00Z', { Codex: NaN, Claude: Infinity })], T, now), {});
   assert.deepEqual(telemetryUsage([row('2026-12-15T11:00:00.500Z', { Codex: 30 }), row('2026-12-15T11:00:00Z', { Codex: 90 })], T, now), { Codex: 30 }, 'milliseconds count');
   assert.deepEqual(telemetryUsage([row('2026-12-15T12:30:00+02:00', { Codex: 30 }), row('2026-12-15T11:00:00Z', { Codex: 90 })], T, now), { Codex: 90 }, '12:30+02:00 is 10:30Z, older');
+});
+
+test('REQ-7: the telemetry window is rolling: a far reset or a future-dated row cannot pin a pool as the log grows', () => {
+  const T = loadTable(), now = new Date('2026-12-15T12:00:00Z');
+  const row = (at: string, pools: Record<string, number>, resetAt?: string) => ({ v: 1 as const, at, event: 'usage' as const, tokens: null, pools, ...(resetAt ? { resetAt } : {}) });
+  const ago = (ms: number) => new Date(now.getTime() - ms).toISOString();
+  assert.deepEqual(telemetryUsage([row(ago(3 * 86400_000), { Codex: 100 }, '2026-12-18T00:00:00Z')], T, now), { Codex: 100 }, 'a weekly stop holds until its reset');
+  assert.deepEqual(telemetryUsage([row(ago(TELEMETRY_MAX_MS + 1), { Codex: 100 }, '2099-01-01T00:00:00Z')], T, now), {}, 'a reset past a week is capped');
+  assert.deepEqual(telemetryUsage([row('2099-01-01T00:00:00Z', { Codex: 95 }), row('2026-12-15T11:30:00Z', { Codex: 20 })], T, now), { Codex: 20 }, 'a future-dated row is skipped, not newest forever');
+  // a long log of old 95% rows: only fresh readings count, so the pool is not pinned
+  const old = Array.from({ length: 500 }, (_, i) => row(ago(TELEMETRY_FRESH_MS + 60_000 + i * 60_000), { Codex: 95 }));
+  assert.deepEqual(telemetryUsage([...old, row(ago(60_000), { Codex: 10 })], T, now), { Codex: 10 });
+  assert.deepEqual(telemetryUsage(old, T, now), {}, 'old readings expire');
 });
 
 test('REQ-7: telemetry discovery reads regular files in name order and warns on what it cannot read', () => {
