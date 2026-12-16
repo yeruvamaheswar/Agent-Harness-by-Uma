@@ -62,7 +62,7 @@ export const MAX_DELTA = 40;
 export const MAX_HEALTH = 8;
 export const MAX_TASK_ALIASES = 10;
 
-export type BlockerCause = 'refusal' | 'decision' | 'no-progress' | 'other';
+export type BlockerCause = 'refusal' | 'decision' | 'no-progress' | 'resume-cap' | 'other';
 export type HandoffMode = 'resume-cross' | 'cli' | 'new';
 
 // ---- additions to the 66c3cd6 types in journal.ts (joined there with `&`) ----

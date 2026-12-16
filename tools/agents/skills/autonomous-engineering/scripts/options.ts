@@ -257,6 +257,8 @@ function guardReviewer(c: RunCtx, s: Slice, rec: SliceRecord) {
 
 // ---- stops with no progress (REQ-16) ----
 export const NO_PROGRESS_STOPS = 3;
+// Circuit breaker on the Failover -> Execute loop: two resumes since the last unblock; the third stop blocks the slice.
+export const MAX_RESUMES = 2;
 // The interruptions since the last unblock, oldest first, across every work attempt: a handoff keeps them (A to B to C).
 const stopsSince = (rec: SliceRecord) => rec.attempts.slice(rec.budgetFrom ?? 0).filter(a => a.kind === 'work').flatMap(a => a.interruptions ?? []);
 
@@ -411,6 +413,10 @@ export const optionHooks: Hooks = {
     const last = stopsSince(c.rec).slice(-NO_PROGRESS_STOPS);
     if (last.length === NO_PROGRESS_STOPS && last.every(x => x.fingerprint === i.fingerprint)) {
       return { block: { reason: `escalate: ${NO_PROGRESS_STOPS} stops in a row with no fingerprint progress (${i.fingerprint}); tell the user the missing fact once, do not retry or transfer again`, cause: 'no-progress' } };
+    }
+    const stops = stopsSince(c.rec).length; // this stop included
+    if (stops > MAX_RESUMES) {
+      return { block: { reason: `escalate: resume cap: stop ${stops} since the last unblock (max ${MAX_RESUMES} resumes); tell the user once, do not resume or transfer again`, cause: 'resume-cap' } };
     }
     return undefined;
   },

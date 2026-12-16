@@ -15,7 +15,8 @@ export type PoolBalance = { target: number; under?: { share_below?: number; week
 export type Balance = { locked_by?: string; pools: Record<string, PoolBalance>; note?: string };
 export type Panel = { rows: string[]; skip_at: number; locked_by?: string; note?: string };
 export type RiskPanel = { builders: [string, string]; judge: string };
-export type WaveAssignment = { slice: string; task: string; model: string | null; reviewer: string | null; panel?: RiskPanel; reason: string };
+// escalate: set when no builder qualifies. The Fallback ladder is spent: pause the slice and ask the user, never a dead end.
+export type WaveAssignment = { slice: string; task: string; model: string | null; reviewer: string | null; panel?: RiskPanel; reason: string; escalate?: 'user' };
 export type BalanceLogEntry = {
   at?: string; pool: string; sub_pool?: string | null; window: '5h' | 'week' | 'week-fable' | string;
   used_pct: number | null; reached?: boolean; resets_at?: string | null; week_day?: number | null;
@@ -272,7 +273,7 @@ export function assignWave(slices: { id: string; task: string }[], t: Table, una
     let pick = options.map((w, i) => ({ w, i, b: busy(w), l: load[providerText(w)!] ?? 0 })).sort((a, b) => (spread ? a.b - b.b || a.l - b.l : 0) || a.i - b.i)[0]?.w;
     let fromFallback = false;
     if (!pick && row.fallback !== 'none' && !down.includes(providerText(row.fallback)!) && reviewer(row.fallback)) { pick = row.fallback; fromFallback = true; }
-    if (!pick) return { slice: s.id, task: row.id, model: null, reviewer: null, reason: 'BLOCKED: no available builder with an available reviewer from another provider' };
+    if (!pick) return { slice: s.id, task: row.id, model: null, reviewer: null, reason: 'BLOCKED: no available builder with an available reviewer from another provider; the Fallback ladder is spent: pause and escalate to the user', escalate: 'user' };
     const p = providerText(pick)!, pct = usage[p];
     load[p] = (load[p] ?? 0) + 1;
     let reason = fromFallback ? `no wave entry available: the row's Fallback (${p})` : spread ? `least-loaded available provider (${p})` : `strong work stays on the first available wave entry (${p})`;

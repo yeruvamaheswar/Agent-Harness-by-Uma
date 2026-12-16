@@ -18,7 +18,8 @@ const ae = read('ae.ts');
 const line = (re: RegExp, what: string) => { const m = ae.match(re); assert.ok(m, `ae.ts has the ${what}`); return m[0]; };
 
 const FROZEN = {
-  'contract.ts': '58bfb5bf7db5cedc3738bce99cb0f426ea5b23a0e3910c9219f41d5f7cb9158c',
+  // Re-pinned by plans/harness-gap-fixes.md slice 2 (REQ-4, lead-reviewed): BlockerCause gains 'resume-cap'.
+  'contract.ts': '29e349a0dcb40340a6fb842935374986448da9cd88d6a0b477309a4887c76f6b',
   'hooks.ts': 'ca74c483e264a67efd62505a631fc044eeca240ab05e4e87652f21175f5524b1',
   'packet section list': 'fcbab8b12e3a2d302540efda9d5f4a78d2c3361db6d6f45a96e4bf49706b6395',
   'COMMANDS line': 'ed8fd3f95ae19fb0522ab455dac64fc0b666148be0130a979b3b30721e21ea99',

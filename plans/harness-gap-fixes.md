@@ -192,8 +192,8 @@ One decision requested / recommendation / resume check:
 - Observability: escalations in ae next and escalate in assign output
 - Documentation: engine.md lists both caps
 - Promotion: tests/ae-circuit-breakers.test.ts is discovered by npm test through tests/*.test.ts
-- State: PLANNED
-- Evidence: none
+- State: VERIFIED
+- Evidence: verify exit 0: ae verify plans/harness-gap-fixes.md 2 -> "3/3 clean trials passed · /var/folders/c4/zd_gcgn532105p93s62s1cvh0000gn/T/ae..." (head 1edafc04a, files d7410b0a6b0f, 2026-12-16T06:45:55.929Z)
 
 ### Slice 3: telemetry to budget
 - Goal: ae records run telemetry and routing assign reads it as pool usage

@@ -258,9 +258,10 @@ test('Accept 5: a stop after fingerprint progress does not count toward the cap'
   await interrupt(r, 'tool');
   await interrupt(r, 'tool');
   r.put('f1.txt', 'progress\n');
-  assert.equal((await interrupt(r, 'tool')).state, 'IN_PROGRESS', 'the files moved');
-  await interrupt(r, 'tool');
-  assert.equal((await interrupt(r, 'tool')).state, 'BLOCKED', 'three stops at the new fingerprint');
+  // the files moved, so this is not no-progress; it is the third stop, so the resume cap (harness-gap-fixes REQ-4) stops it
+  const third = await interrupt(r, 'tool');
+  assert.equal(third.state, 'BLOCKED');
+  assert.equal(third.blocked.cause, 'resume-cap', 'not no-progress: the files moved');
 });
 
 // ---- Accept 6: reviewer families (REQ-17) ----
@@ -334,16 +335,19 @@ test('Accept 7: no automatic switch back: after A resets, the replacement keeps 
 });
 
 test('Accept 1 and 2: the class sets no switch: an option is a ranked list for the lead, and the open attempt stays open', async () => {
-  const r = repo();
-  await started(r);
-  for (const cls of ['api', 'auth', 'process', 'unknown']) {
-    r.put('f1.txt', `work before the ${cls} stop\n`); // progress, so the no-progress cap stays out of this test
-    const out = await interrupt(r, cls);
-    assert.equal(out.state, 'IN_PROGRESS', cls);
-    assert.equal(out.recovery.options[0].n, 2, `${cls}: the same thread first`);
-    if (cls === 'unknown') assert.ok(out.recovery.options.at(-1).candidates.every((c: string) => !c.startsWith('Codex')), 'unknown: only another agent');
+  // two classes per slice run: a third stop would trip the resume cap (harness-gap-fixes REQ-4)
+  for (const classes of [['api', 'auth'], ['process', 'unknown']]) {
+    const r = repo();
+    await started(r);
+    for (const cls of classes) {
+      r.put('f1.txt', `work before the ${cls} stop\n`); // progress, so the no-progress cap stays out of this test
+      const out = await interrupt(r, cls);
+      assert.equal(out.state, 'IN_PROGRESS', cls);
+      assert.equal(out.recovery.options[0].n, 2, `${cls}: the same thread first`);
+      if (cls === 'unknown') assert.ok(out.recovery.options.at(-1).candidates.every((c: string) => !c.startsWith('Codex')), 'unknown: only another agent');
+    }
+    assert.equal(r.journal().slices['1'].attempts.length, 1, 'no attempt was opened by the engine');
   }
-  assert.equal(r.journal().slices['1'].attempts.length, 1, 'no attempt was opened by the engine');
 });
 
 // Slice 15 whole-branch review F4: the continuation names the worker that really ran, not the slice's planned Model.

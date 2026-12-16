@@ -26,6 +26,14 @@ export const isProfile = (p: string): p is ProfileName => (PROFILE_NAMES as read
 const isFixed = (p: string): p is FixedProfile => Object.hasOwn(PROFILES, p);
 export const FIX_BUDGET = 4; // failure 4 since the last unblock or definition change sets FAILED
 export const NO_PROGRESS = 3; // identical failure signatures in a row set FAILED early
+// Circuit breaker on the Review -> Execute loop: two rejections since the last unblock send the slice back to work;
+// the third sets FAILED and escalates. The fix budget still applies on top of it.
+export const MAX_REVIEW_REJECTIONS = 2;
+// The one exit for a slice no loop may retry: the user decides (or routes it to the Risk panel). Never a dead end.
+export const ESCALATE_NEXT = 'stop retrying this slice and tell the user once, with the evidence. The user decides: re-scope or unblock it, route it to the Risk panel, or drop it';
+export const escalation = (reason: string) => ({ to: 'user' as const, reason: reason.slice(0, 400), next: ESCALATE_NEXT });
+// The escalation of a FAILED or BLOCKED slice, from its journal: the blocker's reason, else the move that stopped it.
+export const escalationFor = (rec: SliceRecord) => escalation(rec.blocker?.reason ?? rec.history.at(-1)?.reason ?? rec.state);
 export const AUTHORITY = ['deps', 'branches', 'worktrees', 'migrations', 'ci'] as const;
 export const profileForMode = (mode: string | null): FixedProfile => mode === 'quick' ? 'economy' : mode === 'sprint' ? 'sprint' : 'balanced';
 
@@ -372,7 +380,8 @@ export const failures = (rec: SliceRecord) => rec.attempts.slice(rec.budgetFrom 
 
 export const budgetFor = (rec: SliceRecord) => rec.production ? attemptLimit : FIX_BUDGET;
 
-// Records a failed attempt and moves the slice to READY, or to FAILED at failure 4 or on three identical signatures in a row.
+// Records a failed attempt and moves the slice to READY, or to FAILED at the fix budget, on three identical signatures
+// in a row, or at review rejection MAX_REVIEW_REJECTIONS + 1 since the last unblock.
 export function recordFailure(rec: SliceRecord, attempt: Attempt, at: string, reason: string): { to: State; why: string } {
   const prior = failures(rec);
   attempt.outcome = 'failed';
@@ -383,8 +392,11 @@ export function recordFailure(rec: SliceRecord, attempt: Attempt, at: string, re
   const count = prior.length + 1, run = [...prior.slice(-(NO_PROGRESS - 1)), attempt];
   const repeat = run.length === NO_PROGRESS && run.every(a => a.signature === attempt.signature);
   const limit = budgetFor(rec);
-  const to: State = count >= limit || repeat ? 'FAILED' : 'READY';
-  const why = repeat ? `no progress: same failure ${NO_PROGRESS} times (${attempt.signature})` : count >= limit ? `fix budget spent (${count}/${limit})` : `failure ${count}/${limit}`;
+  const rejections = attempt.kind === 'review' ? [...prior, attempt].filter(a => a.kind === 'review').length : 0;
+  const capped = rejections > MAX_REVIEW_REJECTIONS;
+  const to: State = count >= limit || repeat || capped ? 'FAILED' : 'READY';
+  const why = repeat ? `no progress: same failure ${NO_PROGRESS} times (${attempt.signature})` : count >= limit ? `fix budget spent (${count}/${limit})`
+    : capped ? `review rejection cap: rejection ${rejections} (max ${MAX_REVIEW_REJECTIONS}); escalate to the user or the Risk panel` : `failure ${count}/${limit}`;
   move(rec, to, `${reason}; ${why}`.slice(0, 400), at);
   if (to === 'READY') delete rec.review;
   return { to, why };
@@ -491,6 +503,12 @@ export function awaiting(journal: Journal, plan: Plan) {
     needsVerify: at((s, st) => st === 'REVIEWED' || (st === 'AGENT_FINISHED' && (!manual(s) || s.review === 'CI'))),
     needsReview: at((s, st) => st === 'CHECKED' || (st === 'AGENT_FINISHED' && manual(s) && s.review !== 'CI')),
   };
+}
+
+// Slices no loop may move again: FAILED, or BLOCKED. Each names the user as its next step.
+export function escalations(journal: Journal, plan: Plan) {
+  return plan.slices.filter(s => ['FAILED', 'BLOCKED'].includes(journal.slices[s.id].state))
+    .map(s => ({ slice: s.id, state: journal.slices[s.id].state, ...escalationFor(journal.slices[s.id]) }));
 }
 
 // PLANNED slices with every dependency settled become READY. Returns the ids moved.

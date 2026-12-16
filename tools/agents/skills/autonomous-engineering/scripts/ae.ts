@@ -14,7 +14,7 @@ import { checkPath, classifyCommand, findControls, loadControls, redact } from '
 import { assessCapacity, DEFAULT_HEAVY_RSS_MB, emptyCapacity, MAX_HEAVY_RSS_MB, probeMachine } from './capacity.ts';
 import type { CapacityDecision, ProbeReading } from './capacity.ts';
 import {
-  AUTHORITY, budgetFor, JOURNAL_CAP_BYTES, JOURNAL_WARN_BYTES, MAX_CHECKPOINTS, MAX_WAIT_LOCK_S, PROFILE_NAMES, awaiting, closeStaleHandoffs, handoffOpen, createJournal, evidenceLine, failureSignature, failures, fingerprint, inspectLock, isProfile, journalBytes, journalPath, loadJournal, LockBusy, move,
+  AUTHORITY, budgetFor, JOURNAL_CAP_BYTES, JOURNAL_WARN_BYTES, MAX_CHECKPOINTS, MAX_WAIT_LOCK_S, PROFILE_NAMES, awaiting, closeStaleHandoffs, escalationFor, escalations, handoffOpen, createJournal, evidenceLine, failureSignature, failures, fingerprint, inspectLock, isProfile, journalBytes, journalPath, loadJournal, LockBusy, move,
   faultPoint, nextBatch, orphanTempFiles, outputTail, profileForMode, promoteReady, recordFailure, refuseSymlinks, saveJournal, settled, syncJournal, within, withLock, writeAtomic,
 } from './journal.ts';
 import type { Attempt, Checkpoint, Evidence, Handoff, Journal, ProfileChange, SliceRecord } from './journal.ts';
@@ -370,7 +370,12 @@ const handlers: Record<string, (c: Ctx) => Promise<Result> | Result> = {
     let capacity: CapacityDecision | undefined;
     if (c.journal.profile === 'adaptive') { const a = assessCapacity(c.journal, c.plan, c.probe(), c.now); c.journal.capacity = a.state; capacity = a.decision; }
     const { batch, waiting, deferred, slots, running } = nextBatch(c.journal, c.plan, capacity);
-    return { profile: c.journal.profile, slots, running, promoted, batch: batch.map(s => brief(s, c.journal.slices[s.id])), waiting, deferred, ...(capacity ? { capacity } : {}), ...awaiting(c.journal, c.plan), done: c.plan.slices.every(s => settled(c.journal.slices[s.id].state)) };
+    const wait = awaiting(c.journal, c.plan), esc = escalations(c.journal, c.plan);
+    // paused: escalated slices and nothing else can move (a deferred slice can, once a slot frees). The run stops looping
+    // and waits for the user.
+    const paused = esc.length > 0 && batch.length === 0 && running.length === 0 && deferred.length === 0 && wait.needsVerify.length === 0 && wait.needsReview.length === 0;
+    return { profile: c.journal.profile, slots, running, promoted, batch: batch.map(s => brief(s, c.journal.slices[s.id])), waiting, deferred, ...(capacity ? { capacity } : {}), ...wait,
+      ...(esc.length ? { escalations: esc } : {}), ...(paused ? { paused: true } : {}), done: c.plan.slices.every(s => settled(c.journal.slices[s.id].state)) };
   },
 
   // The lead's choice of width, for a journal that exists. It runs under the journal lock, and the save keeps the old
@@ -1055,6 +1060,23 @@ function locked(b: Base, text: string, waitMs: number, fn: (c: Ctx) => Promise<R
 }
 
 export async function main(argv: string[], deps: Deps): Promise<Result> {
+  return withEscalation(await dispatchCommand(argv, deps), argv, deps);
+}
+
+// Every command that leaves a slice FAILED or BLOCKED says who decides next: the user. No loop retries it. The reason
+// comes from the journal, as in `ae next`. A charter stop or a discarded (unstable) run moved nothing, so it gets none.
+// A module's own advice (the same-blocker loop) is kept as `advice`.
+function withEscalation(r: Result, argv: string[], deps: Deps): Result {
+  if (r.stop || r.unstable || typeof r.slice !== 'string' || (r.state !== 'FAILED' && r.state !== 'BLOCKED')) return r;
+  // The command is already recorded: a journal that cannot be read now must not turn it into an error.
+  let rec: SliceRecord | undefined;
+  try { const jfile = journalPath(resolve(deps.cwd, argv[1])); rec = existsSync(jfile) ? loadJournal(jfile).journal.slices[r.slice] : undefined; }
+  catch (e) { return { ...r, escalateWarning: `escalation not built: ${e instanceof Error ? e.message : String(e)}` }; }
+  if (!rec || rec.state !== r.state) return r;
+  return { ...r, escalate: { ...escalationFor(rec), ...(typeof r.escalate === 'string' ? { advice: r.escalate } : {}) } };
+}
+
+async function dispatchCommand(argv: string[], deps: Deps): Promise<Result> {
   const args = parseArgs(argv), now = (deps.now ?? (() => new Date()))();
   if (args.command === 'check') return check(args, deps);
   const planPath = resolve(deps.cwd, args.plan);
