@@ -27,7 +27,7 @@ export const PACK_FILE=/^agentic-harness-pack-([a-z0-9-]+)__([a-z0-9-]+)\.mdc$/;
 export const packFile=(id:string)=>`agentic-harness-pack-${id.replace('/','__')}.mdc`;
 // Base installs name Cursor "cursor-files"; pack manifests and receipts name it "cursor".
 export const packPlatform=(platform:string)=>platform==='cursor-files'?'cursor':platform;
-export type Receipt={platform:string;version:string;files:{path:string;hash:string;backup:string;existed:boolean;scope?:'instructions'|'codex-mcp'|'cursor-mcp'|'cursor-hooks';ownedHash?:string}[];installedAt:string;verification:string};
+export type Receipt={platform:string;version:string;files:{path:string;hash:string;backup:string;existed:boolean;scope?:'claude-env'|'instructions'|'codex-mcp'|'cursor-mcp'|'cursor-hooks';ownedHash?:string}[];installedAt:string;verification:string};
 // retired: the earlier Cursor rule file was removed and a copy saved. warnings: something the user must fix by hand. Neither is stored in the receipt.
 export type InstallResult=Receipt&{retired?:{path:string;backup:string};warnings?:string[]};
 // scope 'file' means the pack owns the whole file (Cursor); otherwise it owns one marker section.
@@ -53,7 +53,26 @@ export function section(text:string,[begin,end]:readonly [string,string]):[numbe
   if(a<0||b<a||text.indexOf(begin,a+1)>=0||text.indexOf(end,b+1)>=0)throw new Error('Missing, malformed, or duplicate managed markers.');
   return [a,b+end.length];
 }
+const BASH_LIMIT='BASH_MAX_OUTPUT_LENGTH';
+type ClaudeSettings=Record<string,unknown>&{env?:Record<string,unknown>};
+function claudeSettings(text:string):ClaudeSettings {
+  const object=(v:unknown):v is Record<string,unknown>=>typeof v==='object'&&v!==null&&!Array.isArray(v);
+  try {
+    const value:unknown=JSON.parse(text.trim()||'{}');
+    if(object(value)&&(value.env===undefined||object(value.env)))return value;
+  } catch { /* Report the path without echoing settings. */ }
+  throw new Error('Claude settings.json and its env must be JSON objects.');
+}
+function restoreLimit(text:string,original:string) {
+  const settings=claudeSettings(text),prior=claudeSettings(original);
+  if(settings.env?.[BASH_LIMIT]!=='8000')return text;
+  if(prior.env&&Object.hasOwn(prior.env,BASH_LIMIT))settings.env[BASH_LIMIT]=prior.env[BASH_LIMIT];
+  else delete settings.env[BASH_LIMIT];
+  if(!prior.env&&!Object.keys(settings.env).length)delete settings.env;
+  return JSON.stringify(settings,null,2)+'\n';
+}
 function owned(text:string,scope:Receipt['files'][number]['scope']) {
+  if(scope==='claude-env')return JSON.stringify(claudeSettings(text).env?.[BASH_LIMIT]??null);
   if(scope==='cursor-mcp'){const servers=JSON.parse(text).mcpServers;return JSON.stringify(servers?.[MCP_KEY]);}
   if(scope==='cursor-hooks')return JSON.stringify((JSON.parse(text).hooks?.sessionStart??[]).filter(isOurHook));
   if(!scope)return text;
@@ -118,6 +137,9 @@ export async function install(root:string,platform:string, home=homedir(), selec
   } else if(platform==='claude') {
     const path=primaryTarget(platform,home)!;
     files.push({path,text:managed((await safeRead(path)).text,output['claude/CLAUDE.md'])});
+    const config=join(claudeHome(home),'settings.json'),settings=claudeSettings((await safeRead(config)).text);
+    settings.env={...settings.env,[BASH_LIMIT]:'8000'};
+    files.push({path:config,text:JSON.stringify(settings,null,2)+'\n'});
   } else if(platform==='antigravity') {
     // Antigravity (agy) loads ~/.gemini/GEMINI.md. render() builds the block from release.json, so releases published before this platform need no antigravity/ folder.
     const path=primaryTarget(platform,home)!;
@@ -148,15 +170,24 @@ export async function install(root:string,platform:string, home=homedir(), selec
   const id=new Date().toISOString().replace(/[:.]/g,'-');
   const receipt:Receipt={platform,version:r.version,files:[],installedAt:id,verification:platform==='cursor-files'?'MCP entry and session hook installed; delete the old User Rule once (status lists it under manualSteps); fresh-session behavior not yet verified':'files installed; fresh-session behavior not yet verified'};
   const rule=platform==='cursor-files'?await retiredRule(root):undefined, ruleBackup=join('.state','backups',platform,id,RETIRED_RULE);
-  const earlier=keepOriginal?await previousReceipt(root,platform):null, before:{text:string;existed:boolean}[]=[];
+  const earlier=keepOriginal||platform==='claude'?await previousReceipt(root,platform):null, before:{text:string;existed:boolean}[]=[];
   // Back up every target before making the first change.
   for(const [i,file] of files.entries()){
     const old=await safeRead(file.path),backup=join('.state','backups',platform,id,`${i}.txt`);
     await atomic(join(root,backup),old.text);
     before.push(old);
     // The first backup is carried forward only while the file is exactly what the harness last wrote. After a user edit, the new backup holds that edit.
-    const kept=earlier?.files.find(f=>f.path===file.path), origin=kept&&old.existed&&hash(old.text)===kept.hash?{backup:kept.backup,existed:kept.existed}:{backup,existed:old.existed};
-    const scope=platform==='codex'?(i===0?'instructions':'codex-mcp'):platform==='claude'||platform==='antigravity'?'instructions':platform==='cursor-files'?(i===0?'cursor-mcp':'cursor-hooks'):undefined;
+    const limit=platform==='claude'&&i===1;
+    const kept=earlier?.files.find(f=>f.path===file.path);
+    const unchanged=kept&&old.existed&&hash(old.text)===kept.hash;
+    const origin=unchanged?{backup:kept.backup,existed:kept.existed}:{backup,existed:old.existed};
+    // Rebase the uninstall copy on unrelated edits without losing the pre-install limit.
+    if(limit&&kept&&!unchanged&&old.existed&&owned(old.text,'claude-env')===owned(file.text,'claude-env')){
+      const original=await readFile(await backupFile(root,kept.backup),'utf8');
+      origin.backup=join('.state','backups',platform,id,'restore-settings.json');
+      await atomic(join(root,origin.backup),restoreLimit(old.text,original));
+    }
+    const scope=limit?'claude-env':platform==='codex'?(i===0?'instructions':'codex-mcp'):platform==='claude'||platform==='antigravity'?'instructions':platform==='cursor-files'?(i===0?'cursor-mcp':'cursor-hooks'):undefined;
     receipt.files.push({path:file.path,hash:hash(file.text),...origin,scope,ownedHash:hash(owned(file.text,scope))});
   }
   if(rule?.text!==undefined)await atomic(join(root,ruleBackup),rule.text);
@@ -215,10 +246,16 @@ export async function uninstall(root:string,platform:string) {
   const packs=await packReceipts(root,packPlatform(platform));
   if(packs.length)throw new Error(`Remove packs first: ${packs.map(p=>`pack remove ${p.pack.id} --platform ${packPlatform(platform)}`).join('; ')}`);
   const r=await json<Receipt>(join(root,'.state','installations',platform+'.json'));
-  for(const f of r.files) if(hash(await readFile(f.path,'utf8'))!==f.hash)throw new Error('Installed file changed since installation. Refusing to overwrite newer user changes.');
+  const currentFiles=await Promise.all(r.files.map(f=>safeRead(f.path)));
+  for(const [i,f] of r.files.entries()) if(f.scope!=='claude-env'&&(!currentFiles[i].existed||hash(currentFiles[i].text)!==f.hash))throw new Error('Installed file changed since installation. Refusing to overwrite newer user changes.');
   // Read every backup before the first write, so a missing backup leaves all targets untouched.
   const backups=await Promise.all(r.files.map(async f=>f.existed?readFile(await backupFile(root,f.backup),'utf8'):undefined));
-  for(const [i,f] of r.files.entries()){const text=backups[i];if(text!==undefined)await atomic(f.path,text);else await unlink(f.path);}
+  for(const [i,f] of r.files.entries()){
+    const now=currentFiles[i];
+    if(f.scope==='claude-env'&&hash(now.text)!==f.hash)
+      backups[i]=now.existed?restoreLimit(now.text,backups[i]??''):undefined;
+  }
+  for(const [i,f] of r.files.entries()){if(!currentFiles[i].existed)continue;const text=backups[i];if(text!==undefined)await atomic(f.path,text);else await unlink(f.path);}
   await unlink(join(root,'.state','installations',platform+'.json'));
   return {restored:true,platform};
 }

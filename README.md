@@ -10,6 +10,8 @@ Interactive explainer: [the whole project in figures](https://yeruvamaheswar.git
 - **Immutable releases.** Each release has a SHA-256 digest. The CLI refuses a release whose files changed. `rollback` selects an earlier one.
 - **Skills.** Planning, verification, budgeting, and resuming work (the table below lists them). Most load only when you call them by name.
 - **An evidence engine (`ae`).** It marks a plan slice `VERIFIED` only when it saw the Verify command exit 0.
+- `install claude` backs up Claude settings and sets `env.BASH_MAX_OUTPUT_LENGTH` to `8000`. `uninstall claude` restores the previous limit and preserves later settings edits.
+- `harden PATH` reports repository checks without changes. Add `--write` to save the report and verification files under `.agentic-harness/harden/`.
 - **Enforced controls for Claude Code.** `controls install claude` adds deny and ask rules that Claude Code enforces.
 - **Honest status.** `status` separates `configurationVerified` (the files match) from `behaviorVerified` (a fresh session followed them).
 
