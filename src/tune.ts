@@ -9,12 +9,16 @@ import { PIXEL_MATCHER } from './pixel-guard.ts';
 // Tune features are opt-in Claude Code settings that cut token cost. Each is off until tune install claude --with ID,
 // and the receipt keeps the choice. They are not safety controls; controls/controls.json holds those.
 export type ClaudeHook={event:'PreToolUse';matcher:string;command:string};
-export type Feature={id:string;why:string;hooks:ClaudeHook[]};
+export type Feature={id:string;why:string;hooks:ClaudeHook[];env?:Record<string,string>};
 export const FEATURES:Feature[]=[
   {id:'pixel-guard',why:'Screenshots in the lead session are re-read on every later turn. A PreToolUse hook denies image tools in the lead and asks for a subagent; subagents are not affected.',
     hooks:[{event:'PreToolUse',matcher:PIXEL_MATCHER,command:'{NODE} --experimental-strip-types {CODE_ROOT}/src/pixel-guard-hook.ts'}]},
+  // Claude Code writes Bash output over BASH_MAX_OUTPUT_LENGTH characters to tool-results/<id>.txt and returns the path, the size
+  // and the first 2 KB (observed 2026-12-15, 2.1.348; default 30000). 8000 is near the lead p95 (9,510 chars over 200 sessions).
+  {id:'bash-offload',why:'Large Bash output stays in a file: the session gets its path, size and first 2 KB instead of up to 30,000 characters. Sets env BASH_MAX_OUTPUT_LENGTH to 8000.',
+    hooks:[],env:{BASH_MAX_OUTPUT_LENGTH:'8000'}},
 ];
-export type TuneReceipt={platform:'claude';path:string;enabled:string[];sourceHash:string;hooks:ClaudeHook[];ownedHooks:ClaudeHook[];hash:string;backup:string;existed:boolean;restorable?:boolean;installedAt:string;verification:string};
+export type TuneReceipt={platform:'claude';path:string;enabled:string[];sourceHash:string;hooks:ClaudeHook[];ownedHooks:ClaudeHook[];env?:Record<string,string>;ownedEnv?:Record<string,string>;hash:string;backup:string;existed:boolean;restorable?:boolean;installedAt:string;verification:string};
 const receiptPath=(root:string)=>join(root,'.state','installations','tune-claude.json');
 const supported=(platform:string)=>{if(platform!=='claude')throw new Error('Supported tune platforms: claude.');};
 const previous=(root:string)=>json<TuneReceipt>(receiptPath(root)).catch(e=>{if((e as NodeJS.ErrnoException).code==='ENOENT')return null;throw e;});
@@ -34,7 +38,18 @@ export function resolveHooks(features:Feature[],enabled:string[],root:string,nod
 }
 type HookEntry={type?:string;command?:string};
 type HookGroup={matcher?:string;hooks?:HookEntry[]};
-type Settings={hooks?:Record<string,HookGroup[]>;[key:string]:unknown};
+type Settings={hooks?:Record<string,HookGroup[]>;env?:Record<string,unknown>;[key:string]:unknown};
+export const wantedEnv=(features:Feature[],enabled:string[])=>Object.assign({},...chosen(features,enabled).map(f=>f.env??{})) as Record<string,string>;
+// Removes an owned env value only while it still holds the value this install wrote.
+const isObject=(v:unknown):v is Record<string,unknown>=>typeof v==='object'&&v!==null&&!Array.isArray(v);
+// An env object this removal empties goes too; an env the user left empty, or not an object, stays as it is.
+export function stripEnv(s:Settings,owned:Record<string,string>={}):Settings {
+  if(!isObject(s.env))return s;
+  let removed=false;
+  for(const [k,v] of Object.entries(owned))if(s.env[k]===v){delete s.env[k];removed=true;}
+  if(removed&&!Object.keys(s.env).length)delete s.env;
+  return s;
+}
 function parse(text:string,path:string):Settings {
   if(!text.trim())return {};
   try{const v=JSON.parse(text);if(!v||typeof v!=='object'||Array.isArray(v))throw 0;return v;}
@@ -68,7 +83,16 @@ export async function tuneInstall(root:string,platform:string,choice:{with?:stri
   // A hooks value of the wrong shape would be lost by the merge below, so refuse it.
   if(settings.hooks!==undefined&&(typeof settings.hooks!=='object'||settings.hooks===null||Array.isArray(settings.hooks))||hooks.some(h=>settings.hooks?.[h.event]!==undefined&&!Array.isArray(settings.hooks[h.event])))
     throw new Error(`${path}: hooks is not an object of arrays. Nothing was written.`);
-  if(old)stripHooks(settings,old.ownedHooks);
+  const env=wantedEnv(features,enabled), ownedEnv:Record<string,string>={}, warnings:string[]=[];
+  // Only a feature that sets env needs env to be an object; pixel-guard alone does not read it.
+  if(Object.keys(env).length&&settings.env!==undefined&&!isObject(settings.env))throw new Error(`${path}: env is not an object. Nothing was written.`);
+  if(old){stripHooks(settings,old.ownedHooks);stripEnv(settings,old.ownedEnv);}
+  for(const [k,v] of Object.entries(env)){
+    const have=settings.env?.[k];
+    if(have===undefined){settings.env={...settings.env,[k]:v};ownedEnv[k]=v;}
+    // A value the user set stays; verify keeps reporting it until the user removes it or the feature is turned off.
+    else if(have!==v)warnings.push(`${k} is already ${JSON.stringify(have)} in ${path}; left as is. Remove it and reinstall to use ${v}.`);
+  }
   const ownedHooks:ClaudeHook[]=[];
   for(const h of hooks)if(!hasHook(settings,h)){
     settings.hooks={...settings.hooks,[h.event]:[...groups(settings,h.event),{matcher:h.matcher,hooks:[{type:'command',command:h.command}]}]};
@@ -80,21 +104,22 @@ export async function tuneInstall(root:string,platform:string,choice:{with?:stri
   const backup=old?.backup??join('.state','backups','tune-claude',id,'settings.json');
   if(!old)await atomic(join(root,backup),current.text);
   const restorable=old?old.restorable!==false&&hash(current.text)===old.hash:true;
-  const receipt:TuneReceipt={platform:'claude',path,enabled,sourceHash:sourceHash(features,enabled),hooks,ownedHooks,hash:hash(text),backup,existed:old?.existed??current.existed,restorable,installedAt:id,verification:'settings written; fresh-session behavior not yet verified'};
+  const receipt:TuneReceipt={platform:'claude',path,enabled,sourceHash:sourceHash(features,enabled),hooks,ownedHooks,env,ownedEnv,hash:hash(text),backup,existed:old?.existed??current.existed,restorable,installedAt:id,verification:'settings written; fresh-session behavior not yet verified'};
   await mkdir(dirname(path),{recursive:true});
   await atomic(path,text);
   try{await saveJSON(receiptPath(root),receipt);}
   catch(e){if(current.existed)await atomic(path,current.text);else await unlink(path);throw e;}
-  return receipt;
+  return warnings.length?{...receipt,warnings}:receipt;
 }
 export async function tuneVerify(root:string,platform:string,features=FEATURES) {
   supported(platform);
   const r=await previous(root);
-  if(!r)return {platform,installed:false,enabled:[],configurationVerified:false,behaviorVerified:false,missingHooks:[],note:'Not installed. Run: harness tune install claude --with ID'};
+  if(!r)return {platform,installed:false,enabled:[],configurationVerified:false,behaviorVerified:false,missingHooks:[],wrongEnv:[],note:'Not installed. Run: harness tune install claude --with ID'};
   let settings:Settings={};try{settings=parse((await safeRead(r.path)).text,r.path);}catch{}
   // Hook commands hold the node path found at install, so verify checks the hooks the receipt recorded.
   const missingHooks=r.hooks.filter(h=>!hasHook(settings,h)), sourceChanged=sourceHash(features,r.enabled)!==r.sourceHash;
-  return {platform,installed:true,path:r.path,enabled:r.enabled,missingHooks,sourceChanged,configurationVerified:!missingHooks.length&&!sourceChanged,behaviorVerified:false,note:sourceChanged?'A tune feature changed since install. Run: harness tune install claude':r.verification};
+  const wrongEnv=Object.entries(r.env??{}).filter(([k,v])=>settings.env?.[k]!==v).map(([k,v])=>({key:k,want:v,have:settings.env?.[k]??null}));
+  return {platform,installed:true,path:r.path,enabled:r.enabled,missingHooks,wrongEnv,sourceChanged,configurationVerified:!missingHooks.length&&!wrongEnv.length&&!sourceChanged,behaviorVerified:false,note:sourceChanged?'A tune feature changed since install. Run: harness tune install claude':r.verification};
 }
 export async function tuneUninstall(root:string,platform:string) {
   supported(platform);
@@ -104,7 +129,7 @@ export async function tuneUninstall(root:string,platform:string) {
   // Untouched since install: restore the original bytes. Changed since: remove only the owned entries and keep the rest.
   // A file the user deleted stays deleted.
   if(untouched){const original=await readFile(await backupFile(root,r.backup),'utf8');if(r.existed)await atomic(r.path,original);else await unlink(r.path);}
-  else if(now.existed)await atomic(r.path,JSON.stringify(stripHooks(parse(now.text,r.path),r.ownedHooks),null,2)+'\n');
+  else if(now.existed)await atomic(r.path,JSON.stringify(stripEnv(stripHooks(parse(now.text,r.path),r.ownedHooks),r.ownedEnv),null,2)+'\n');
   await unlink(receiptPath(root));
   return {removed:true,platform,path:r.path,restoredOriginalBytes:untouched};
 }

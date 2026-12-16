@@ -225,3 +225,81 @@ test('the CLI refuses --with with only commas; the deny reason does not tell the
  assert.equal(r.code,1);assert.match(r.stderr,/Missing IDs after --with/);
  assert.match(REASON,/only the user does that/);assert.doesNotMatch(REASON,/--without/);
 });
+test('bash-offload sets BASH_MAX_OUTPUT_LENGTH to 8000, keeps other env, and uninstall removes only that value',async()=>{
+ const {root,home,path}=await fixture(JSON.stringify({env:{FOO:'1'}}));
+ const r=await tuneInstall(root,'claude',{with:['bash-offload']},home);
+ assert.deepEqual(r.ownedEnv,{BASH_MAX_OUTPUT_LENGTH:'8000'});assert.equal('warnings' in r,false);
+ assert.deepEqual((await read(path)).env,{FOO:'1',BASH_MAX_OUTPUT_LENGTH:'8000'});
+ assert.equal((await tuneVerify(root,'claude')).configurationVerified,true);
+ const s=await read(path);s.env.FOO='2';await writeFile(path,JSON.stringify(s));
+ await tuneUninstall(root,'claude');
+ assert.deepEqual((await read(path)).env,{FOO:'2'});
+});
+test('bash-offload leaves a value the user set, warns, and verify reports it',async()=>{
+ const {root,home,path}=await fixture(JSON.stringify({env:{BASH_MAX_OUTPUT_LENGTH:'20000'}}));
+ const r=await tuneInstall(root,'claude',{with:['bash-offload']},home);
+ assert.deepEqual(r.ownedEnv,{});
+ assert.match(('warnings' in r?r.warnings:[]).join(),/already "20000"/);
+ assert.equal((await read(path)).env.BASH_MAX_OUTPUT_LENGTH,'20000');
+ const v=await tuneVerify(root,'claude');
+ assert.equal(v.configurationVerified,false);assert.deepEqual(v.wrongEnv,[{key:'BASH_MAX_OUTPUT_LENGTH',want:'8000',have:'20000'}]);
+ const s=await read(path);s.model='x';await writeFile(path,JSON.stringify(s));
+ await tuneUninstall(root,'claude');
+ assert.equal((await read(path)).env.BASH_MAX_OUTPUT_LENGTH,'20000','a value the user set survives uninstall');
+});
+test('bash-offload: --without drops the owned value on reinstall; both features install together; a non-object env is refused',async()=>{
+ const {root,home,path}=await fixture('{}');
+ await tuneInstall(root,'claude',{with:['pixel-guard','bash-offload']},home);
+ let s=await read(path);
+ assert.equal(s.env.BASH_MAX_OUTPUT_LENGTH,'8000');assert.equal(guardCommand(s).length,1);
+ await tuneInstall(root,'claude',{without:['bash-offload']},home);
+ s=await read(path);
+ assert.equal(s.env,undefined);assert.equal(guardCommand(s).length,1);
+ assert.equal((await tuneVerify(root,'claude')).configurationVerified,true);
+ const b=await fixture(JSON.stringify({env:'x'}));
+ await assert.rejects(tuneInstall(b.root,'claude',{with:['bash-offload']},b.home),/env is not an object/);
+ assert.equal(await readFile(b.path,'utf8'),JSON.stringify({env:'x'}));
+});
+// bash-offload review round 1 regressions (Antigravity gemini-4-neon, 2026-12-15).
+test('bash-offload: an empty or non-object env the user left stays; pixel-guard alone ignores env (regression)',async()=>{
+ for(const env of [{},[],null,'x']){
+  const {root,home,path}=await fixture(JSON.stringify({env}));
+  await tuneInstall(root,'claude',{with:['pixel-guard']},home);
+  await tuneInstall(root,'claude',{},home);
+  assert.deepEqual((await read(path)).env,env,JSON.stringify(env));
+  const s=await read(path);s.theme='dark';await writeFile(path,JSON.stringify(s));
+  await tuneUninstall(root,'claude');
+  assert.deepEqual((await read(path)).env,env,JSON.stringify(env));
+ }
+ for(const env of [[],null]){
+  const {root,home,path}=await fixture(JSON.stringify({env}));
+  await assert.rejects(tuneInstall(root,'claude',{with:['bash-offload']},home),/env is not an object/);
+  assert.equal(await readFile(path,'utf8'),JSON.stringify({env}));
+ }
+});
+test('bash-offload: the same value already set is not owned and stays; a value the user changed after install stays (regression)',async()=>{
+ const a=await fixture(JSON.stringify({env:{BASH_MAX_OUTPUT_LENGTH:'8000'}}));
+ const r=await tuneInstall(a.root,'claude',{with:['bash-offload']},a.home);
+ assert.deepEqual(r.ownedEnv,{});assert.equal('warnings' in r,false);
+ const s=await read(a.path);s.theme='dark';await writeFile(a.path,JSON.stringify(s));
+ await tuneUninstall(a.root,'claude');
+ assert.equal((await read(a.path)).env.BASH_MAX_OUTPUT_LENGTH,'8000');
+ const b=await fixture('{}');
+ await tuneInstall(b.root,'claude',{with:['bash-offload','pixel-guard']},b.home);
+ const t=await read(b.path);t.env.BASH_MAX_OUTPUT_LENGTH='20000';await writeFile(b.path,JSON.stringify(t));
+ await tuneInstall(b.root,'claude',{},b.home);
+ assert.equal((await read(b.path)).env.BASH_MAX_OUTPUT_LENGTH,'20000');
+ await tuneUninstall(b.root,'claude');
+ assert.equal((await read(b.path)).env.BASH_MAX_OUTPUT_LENGTH,'20000');
+});
+test('bash-offload: a receipt from before env support verifies, reinstalls and uninstalls (regression)',async()=>{
+ const {root,home,path}=await fixture('{}');
+ await tuneInstall(root,'claude',{with:['pixel-guard']},home);
+ const file=join(root,'.state','installations','tune-claude.json'),receipt=await read(file);
+ delete receipt.env;delete receipt.ownedEnv;await writeFile(file,JSON.stringify(receipt));
+ assert.equal((await tuneVerify(root,'claude')).configurationVerified,true);
+ await tuneInstall(root,'claude',{with:['bash-offload']},home);
+ assert.equal((await read(path)).env.BASH_MAX_OUTPUT_LENGTH,'8000');
+ await tuneUninstall(root,'claude');
+ assert.equal(await readFile(path,'utf8'),'{}');
+});
