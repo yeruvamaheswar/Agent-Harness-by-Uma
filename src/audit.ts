@@ -1,13 +1,15 @@
-import {readFile,access} from 'node:fs/promises';
+import {readFile,access,lstat} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
 import {homedir} from 'node:os';
-import {join,resolve} from 'node:path';
+import {dirname,join,resolve} from 'node:path';
 import {activeVersion,current} from './core.ts';
 import {verifyInstall,primaryTarget,unmanagedText} from './install.ts';
+import {CODE_ROOT} from './env.ts';
 import {cursorUserRules} from './manual-steps.ts';
 import {repoVerify} from './repo.ts';
 import {skillsStatus} from './skills.ts';
 
-// Shared interface 2: the audit report. Reuses verifyInstall, cursorUserRules, skillsStatus, and repoVerify; it adds no check of its own.
+// Shared interface 2: the audit report. Reuses verifyInstall, cursorUserRules, skillsStatus, and repoVerify; also checks the installed plan builder.
 export type Finding={scope:'release'|'host'|'skill'|'repo';target:string;code:string;expected:string|null;actual:string|null;detail:string;fix:string};
 export type HostEntry={platform:string;kind:'managed-file'|'mcp'|'manual-confirm';version:string|null;expected:string|null;versionMatches:boolean;configurationVerified:boolean;manualNeeded?:boolean;confirmedAt?:string;overrides?:string[]};
 export type SkillEntry={name:string;agentsState:string;claudeState:string;receipt:boolean;optional:boolean};
@@ -20,6 +22,40 @@ type InventoryRepo={path:string;class:string;install:boolean;observedRelease:str
 const OPTIONAL_SKILLS=['thread-continuity'];
 const HOSTS:[string,HostEntry['kind']][]=[['claude','managed-file'],['codex','managed-file'],['antigravity','managed-file'],['cursor-files','mcp']];
 const H='npm run harness --';
+const sha256=(data:Buffer)=>createHash('sha256').update(data).digest('hex');
+const quote=(path:string)=>`'${path.replace(/'/g,"'\\''")}'`;
+
+async function auditBuilder(home:string,source?:string):Promise<Finding|null> {
+  const refPath=source?join(dirname(source),'bin','md-view.sh'):join(CODE_ROOT,'tools/agents/bin/md-view.sh');
+  let expected:string;
+  try {
+    const refStat=await lstat(refPath);
+    if(!refStat.isFile())return null;
+    expected=sha256(await readFile(refPath));
+  } catch {return null;}
+  const installedPath=join(home,'.agents','bin','md-view.sh');
+  const backup=quote(installedPath+'.bak');
+  const fix=`test ! -e ${backup} && test ! -L ${backup} && mv ${quote(installedPath)} ${quote(installedPath+'.bak')} && cp ${quote(refPath)} ${quote(installedPath)}`;
+  let st;
+  try {st=await lstat(installedPath);}
+  catch(e) {
+    if(['ENOENT','ENOTDIR'].includes((e as NodeJS.ErrnoException).code??''))return null;
+    return {scope:'host',target:'md-view.sh',code:'builder-unsafe',expected,actual:null,detail:`Installed plan builder ${installedPath} cannot be inspected: ${(e as Error).message}.`,fix};
+  }
+  if(st.isSymbolicLink()||!st.isFile()) {
+    const kind=st.isSymbolicLink()?'symlink':st.isDirectory()?'directory':'non-file';
+    return {scope:'host',target:'md-view.sh',code:'builder-unsafe',expected,actual:kind,detail:`Installed plan builder ${installedPath} is a ${kind}, expected a regular file.`,fix};
+  }
+  let actual:string;
+  try {actual=sha256(await readFile(installedPath));}
+  catch(e) {
+    return {scope:'host',target:'md-view.sh',code:'builder-unsafe',expected,actual:'unreadable',detail:`Installed plan builder ${installedPath} cannot be read: ${(e as Error).message}.`,fix};
+  }
+  if(actual!==expected) {
+    return {scope:'host',target:'md-view.sh',code:'builder-stale',expected,actual,detail:`Installed plan builder ${installedPath} differs from ${refPath} (expected ${expected.slice(0,12)}, actual ${actual.slice(0,12)}).`,fix};
+  }
+  return null;
+}
 
 export async function readRepoInventory(file:string):Promise<InventoryRepo[]> {
   let data:any;
@@ -69,6 +105,9 @@ export async function auditHarness(root:string,options:AuditOptions={}):Promise<
   const step=active?await cursorUserRules(root,active):null;
   hosts.push({platform:'cursor-user-rules',kind:'manual-confirm',version:step?.confirmedVersion??null,expected,versionMatches:!!step&&!step.needed,configurationVerified:!!step&&!step.needed,manualNeeded:step?.needed??true});
   if(!step||step.needed)find({scope:'host',target:'cursor-user-rules',code:'manual-step-needed',expected,actual:step?.confirmedVersion??null,detail:step?.instruction??'No active release to paste.',fix:`${H} confirm cursor-user-rules`});
+
+  const builderFinding=await auditBuilder(home,options.source);
+  if(builderFinding)find(builderFinding);
 
   const skills:SkillEntry[]=[];
   for(const s of await skillsStatus(root,[],skillOptions)) {

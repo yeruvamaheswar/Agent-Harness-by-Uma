@@ -190,6 +190,7 @@ Put secret values only in your shell or in the ignored env files (`.env.local`, 
 | `uninstall` refuses | You edited the installed file after installation. Compare with the backup in `.state/backups/` and reconcile by hand |
 | `verify` shows a mismatch | Reinstall the platform, or restore the release folder from Git. The CLI rejects a release whose digest changed |
 | A skill shows `stale` or `modified` in `skills status` | Source changed, or the installed copy was edited. `skills install NAME --replace` updates it after a backup |
+| `audit` reports `builder-stale` or `builder-unsafe` | The installed `~/.agents/bin/md-view.sh` differs from `tools/agents/bin/md-view.sh`, or is not a readable regular file (such as a symlink, directory, or unreadable file). Move it aside to a `.bak` backup first (`mv`), then copy `tools/agents/bin/md-view.sh` to `~/.agents/bin/md-view.sh` |
 | `status` lists the `cursor-user-rules` step as needed | Follow its instruction: after `install cursor-files`, delete the old User Rule once; then run `confirm cursor-user-rules` |
 | `ae check` exits 2 | The guard answered `ask` or `deny`. The JSON names the rule. This is the guard working, not an error |
 
