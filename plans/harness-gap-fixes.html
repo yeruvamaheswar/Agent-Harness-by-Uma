@@ -210,7 +210,7 @@ footer{margin-top:3.5rem;padding-top:.8rem;border-top:1px solid var(--rule);font
 }
 </style>
 </head>
-<body data-hash="0eb7bba50aa0" data-repo="Agent-Harness-by-Uma-main">
+<body data-hash="132cf82c1393" data-repo="Agent-Harness-by-Uma-main">
 <script type="text/plain" id="src">---
 kind: plan
 title: Harness gap fixes (verify before review, triage, circuit breakers, telemetry, context caps)
@@ -302,8 +302,8 @@ flowchart LR
 - Interfaces: `CHECKED` in `STATES`; `escalations` and `paused` in `ae next`; `--tokens N` on finish, fail, block, review; telemetry row `{v,at,plan,slice,event,provider,model,effort,outcome,retries,tokens,pools}`; `routing.ts assign --telemetry FILE`; `get_document {offset,max_chars}`; `triage.ts --files N --lines N --risk LIST`.
 
 ## Isolation
-- Clean base check: `git -C /Users/UmaYeruva/Code-Git-Repos/Agent-Harness-by-Uma-main status --porcelain` empty before slice 1 except this plan; branch `harness/gap-fixes-2026-12-15` from origin/main ae9ce9d.
-- Engine: `node --experimental-strip-types /Users/UmaYeruva/Code-Git-Repos/Agent-Harness-by-Uma-main/tools/agents/skills/autonomous-engineering/scripts/ae.ts` (the repo copy, so slice 1's order applies to later slices).
+- Clean base check: `git status --porcelain` empty before slice 1 except this plan; branch `harness/gap-fixes-2026-12-15` from origin/main ae9ce9d.
+- Engine: `node --experimental-strip-types tools/agents/skills/autonomous-engineering/scripts/ae.ts` (the repo copy, so slice 1's order applies to later slices).
 - Fixtures: every test makes its own `mkdtemp` folder under the trial TMPDIR; no shared cache; no network; no writes to the home folder.
 - New files are tracked with `git add -N` so the candidate has no untracked files. Commits only on this branch.
 - Schema impact: journal gains state CHECKED and optional `tokens`; old journals load unchanged. API impact: `get_document` gains optional fields.
@@ -540,7 +540,7 @@ Slice 1, Claude lead: add CHECKED, reorder verify and review, write tests/ae-rev
     <div><span class="lbl">Status</span><div class="val" id="status"></div></div>
     <div><span class="lbl">Dated</span><div class="val" id="dated"></div></div>
     <div><span class="lbl">Entries done</span><div class="val" id="count"></div></div>
-    <div><span class="lbl">Page</span><div class="val hash">0eb7bba50aa0</div></div>
+    <div><span class="lbl">Page</span><div class="val hash">132cf82c1393</div></div>
   </header>
   <div class="layout">
     <nav class="contents" aria-label="Contents"><span class="lbl">Contents</span><ol id="toc"></ol></nav>
@@ -548,7 +548,7 @@ Slice 1, Claude lead: add CHECKED, reorder verify and review, write tests/ae-rev
       <div class="gutter" id="gutter" aria-hidden="true"></div>
       <section id="brief" class="sec" style="margin-top:0" aria-label="Brief"></section>
       <div id="sections"></div>
-      <footer>Generated from plans/harness-gap-fixes.md in Agent-Harness-by-Uma-main by md-view.sh · built 2026-12-16 02:49 · page 0eb7bba50aa0 (source + template). Agents: edit harness-gap-fixes.md, then rebuild. Never edit this page.</footer>
+      <footer>Generated from plans/harness-gap-fixes.md in Agent-Harness-by-Uma-main by md-view.sh · built 2026-12-16 07:52 · page 132cf82c1393 (source + template). Agents: edit harness-gap-fixes.md, then rebuild. Never edit this page.</footer>
     </main>
   </div>
 </div>

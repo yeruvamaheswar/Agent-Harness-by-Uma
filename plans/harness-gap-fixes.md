@@ -89,8 +89,8 @@ flowchart LR
 - Interfaces: `CHECKED` in `STATES`; `escalations` and `paused` in `ae next`; `--tokens N` on finish, fail, block, review; telemetry row `{v,at,plan,slice,event,provider,model,effort,outcome,retries,tokens,pools}`; `routing.ts assign --telemetry FILE`; `get_document {offset,max_chars}`; `triage.ts --files N --lines N --risk LIST`.
 
 ## Isolation
-- Clean base check: `git -C /Users/UmaYeruva/Code-Git-Repos/Agent-Harness-by-Uma-main status --porcelain` empty before slice 1 except this plan; branch `harness/gap-fixes-2026-12-15` from origin/main ae9ce9d.
-- Engine: `node --experimental-strip-types /Users/UmaYeruva/Code-Git-Repos/Agent-Harness-by-Uma-main/tools/agents/skills/autonomous-engineering/scripts/ae.ts` (the repo copy, so slice 1's order applies to later slices).
+- Clean base check: `git status --porcelain` empty before slice 1 except this plan; branch `harness/gap-fixes-2026-12-15` from origin/main ae9ce9d.
+- Engine: `node --experimental-strip-types tools/agents/skills/autonomous-engineering/scripts/ae.ts` (the repo copy, so slice 1's order applies to later slices).
 - Fixtures: every test makes its own `mkdtemp` folder under the trial TMPDIR; no shared cache; no network; no writes to the home folder.
 - New files are tracked with `git add -N` so the candidate has no untracked files. Commits only on this branch.
 - Schema impact: journal gains state CHECKED and optional `tokens`; old journals load unchanged. API impact: `get_document` gains optional fields.
