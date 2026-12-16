@@ -109,9 +109,20 @@ function sources(candidates:Candidate[],disabledFiles=new Set<string>()):SkillSo
       ...(hidden.length?{hidden}:{}),...(duplicates.length?{duplicates}:{}),...(disabledByConfig.length?{disabledByConfig}:{}),...(c.note?{note:c.note}:{})};
   });
 }
+// Skill names and descriptions load into every session. The budget flags a platform whose loaded skill metadata
+// passes SKILL_BUDGET_CHARS, names the largest skills, and lists any description over SKILL_DESCRIPTION_MAX
+// (skills install refuses those for the harness's own skills).
+export const SKILL_DESCRIPTION_MAX=600, SKILL_BUDGET_CHARS=12000;
+export function skillBudget(list:SkillSource[]) {
+  const loaded=list.filter(s=>['always','enabled','unknown'].includes(s.enablement)).flatMap(s=>s.skills??[]);
+  const usedChars=loaded.reduce((n,s)=>n+s.chars,0);
+  return {limitChars:SKILL_BUDGET_CHARS,usedChars,over:usedChars>SKILL_BUDGET_CHARS,
+    largest:[...loaded].sort((a,b)=>b.chars-a.chars).slice(0,5),
+    overDescriptionCap:loaded.filter(s=>s.chars-s.name.length>SKILL_DESCRIPTION_MAX).map(s=>s.name)};
+}
 function totals(list:SkillSource[]) {
   const sum=(pick:(s:SkillSource)=>boolean)=>{const l=list.filter(pick);return {count:l.reduce((n,s)=>n+s.count,0),...size(l.reduce((n,s)=>n+s.chars,0))};};
-  return {counted:sum(s=>s.enablement==='always'||s.enablement==='enabled'),enablementUnknown:sum(s=>s.enablement==='unknown'),excluded:sum(s=>s.enablement==='disabled'||s.enablement==='not in config')};
+  return {counted:sum(s=>s.enablement==='always'||s.enablement==='enabled'),enablementUnknown:sum(s=>s.enablement==='unknown'),excluded:sum(s=>s.enablement==='disabled'||s.enablement==='not in config'),budget:skillBudget(list)};
 }
 async function instructionFiles(paths:{path:string;loads:string}[]) {
   const files=[];

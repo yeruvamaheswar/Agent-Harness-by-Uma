@@ -4,6 +4,15 @@ import { dirname, resolve, relative, isAbsolute, join } from 'node:path';
 
 export type Document = { id: string; title: string; domain: string; sourceUrl: string | null; content: string };
 export type Snapshot = { core: string; documents: Document[]; provenance: string };
+
+// get_document returns one page, so a long reference never floods the caller's context. nextOffset reads the rest.
+export const DOCUMENT_PAGE_DEFAULT = 6000, DOCUMENT_PAGE_MAX = 20000;
+export function documentPage(d: Document, offset = 0, maxChars = DOCUMENT_PAGE_DEFAULT) {
+  if (!Number.isInteger(offset) || offset < 0) throw new Error('offset must be a whole number, 0 or more');
+  if (!Number.isInteger(maxChars) || maxChars < 1 || maxChars > DOCUMENT_PAGE_MAX) throw new Error(`max_chars must be a whole number from 1 to ${DOCUMENT_PAGE_MAX}`);
+  const content = d.content.slice(offset, offset + maxChars), end = offset + content.length, truncated = end < d.content.length;
+  return { ...d, content, offset, totalChars: d.content.length, truncated, ...(truncated ? { nextOffset: end } : {}) };
+}
 export type Release = Snapshot & { version: string; digest: string; createdAt: string };
 export type Config = { schemaVersion: number; notionVersion: string; core: string; coreNotionPageId: string | null; documents: (Omit<Document, 'content'> & {path: string; notionPageId: string | null})[] };
 export const hash = (s: string) => createHash('sha256').update(s).digest('hex');

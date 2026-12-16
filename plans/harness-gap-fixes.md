@@ -252,8 +252,8 @@ One decision requested / recommendation / resume check:
 - Observability: context audit shows used, limit and the largest skills
 - Documentation: README and docs/skills.md name the caps
 - Promotion: both test files are discovered by npm test through tests/*.test.ts
-- State: PLANNED
-- Evidence: none
+- State: VERIFIED
+- Evidence: verify exit 0: ae verify plans/harness-gap-fixes.md 4 -> "3/3 clean trials passed · /var/folders/c4/zd_gcgn532105p93s62s1cvh0000gn/T/ae..." (head 1cf806d78, files 7c3d7f0a346b, 2026-12-16T07:50:49.264Z)
 
 ### Slice 5: integration and docs
 - Goal: the combined candidate passes every check and the docs match the code

@@ -70,7 +70,7 @@ How the parts work together:
     `multi-agent-planning` writes a plan in `plans/<slug>.md`, split into slices. Each slice names a builder, a reviewer, and a fallback, with a model and effort. One routing table (`multi-agent-planning/references/routing-table.json`) picks a primary, a fallback from another provider, and a parallel wave per task type, so work spreads across Claude, Codex, Grok Build, and Antigravity. The reviewer always comes from another provider. Grok only reviews. Check it with `node --experimental-strip-types tools/agents/skills/multi-agent-planning/scripts/routing.ts check`; refresh it with the `refresh-models` skill. Grok Build slots take their models from your pstack rule (`~/.cursor/rules/pstack-models.mdc`) at run time; `routing.ts pstack --write` refreshes the committed snapshot. `subagent-budget` decides how many children to start. There is no fixed cap. See [docs/multi-agent-planning.md](docs/multi-agent-planning.md) and [docs/subagent-budget.md](docs/subagent-budget.md).
 4. **Coordination and evidence.** The `ae` engine reads the plan and keeps a journal next to it. A slice moves from `PLANNED` to `VERIFIED` only after the engine sees its Verify command exit 0. A command guard allows, asks about, or denies each command the engine runs. [docs/workflows.md](docs/workflows.md) runs the engine on a throwaway plan, step by step.
 5. **Memory, context, and handoffs.** There is no hidden memory. State lives in files: the plan, the journal, the handoff note, and the checkpoint. After a crash, `ae recover PLAN` reports drift and the next step. The `continue-work` skill resumes a task in a fresh session from that trail. When a usage limit is near, the engine can move a slice to another agent. `usage` reads a snapshot file you write, because there is no live usage source. See workflows 4 and 5.
-6. **Retrieval.** A read-only MCP server (`src/mcp.ts`) lets agents search the released reference documents. Search is local keyword search.
+6. **Retrieval.** A read-only MCP server (`src/mcp.ts`) lets agents search the released reference documents. Search is local keyword search. `get_document` returns one page (6,000 chars by default, `max_chars` up to 20,000); pass `nextOffset` as `offset` to read on.
 
 **Design OS.** A separate project of design skills (brief, direction, specification, visual review, handoff).
 It lives in its own repository, `designOS-by-Uma`, which may be private. This repo does not install it.
@@ -145,7 +145,7 @@ pstack, tStack, and Matt Pocock's skills live in their own repos (matt-skills, p
 - Prove one small end-to-end slice, then expand (tracer bullets).
 - Prefer evidence over claims. Status output separates `configurationVerified` (the files match) from `behaviorVerified` (a fresh session followed them). The second one stays `false` until someone checks.
 - Back up before every change, record a receipt, and never delete outside Git.
-- Keep context small. Most skills load only when you call them by name.
+- Keep context small. Most skills load only when you call them by name. Caps keep it small: `skills install` refuses a skill description over 600 chars, `context audit` flags loaded skill metadata over 12,000 chars, `get_document` returns 6,000 chars a page, and `ae finish` keeps 1,000 chars of a worker's summary.
 
 **How it differs from a folder of prompts.**
 

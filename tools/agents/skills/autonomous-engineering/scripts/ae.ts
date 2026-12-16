@@ -70,6 +70,10 @@ const SLICE_COMMANDS = ['start', 'finish', 'fail', 'block', 'unblock', 'checkpoi
 // Phase 3 of a two-phase run waits this long for the lock, so a short command of another process (it holds the lock
 // for well under a second) does not discard a long check. --wait-lock raises it, up to 60 s.
 const RELOCK_WAIT_MS = 5_000;
+// A worker's finish summary reaches the lead through the journal and `ae status`; a longer one is clipped so a
+// verbose worker cannot flood the lead's context. The worker's full report stays in its own thread.
+export const SUMMARY_MAX = 1000;
+const clipSummary = (s: string | undefined) => s === undefined || s.length <= SUMMARY_MAX ? s : `${s.slice(0, SUMMARY_MAX)} [clipped: ${s.length} chars, kept ${SUMMARY_MAX}]`;
 
 function parseCheck(rest: string[]): Args {
   const plan = rest[0] && !rest[0].startsWith('--') ? rest.shift()! : '', flags = new Map<string, string>();
@@ -416,7 +420,7 @@ const handlers: Record<string, (c: Ctx) => Promise<Result> | Result> = {
     const { s, rec } = c.slice(c.args.slice), from = rec.state;
     expect(rec, s.id, 'IN_PROGRESS');
     const h = guard(c, s, rec, 'finish'), a = openAttempt(rec), at = c.now.toISOString();
-    if (a) { a.outcome = 'finished'; a.endedAt = at; a.summary = c.args.flags.get('summary'); runHook('attemptEnded', h, a); }
+    if (a) { a.outcome = 'finished'; a.endedAt = at; a.summary = clipSummary(c.args.flags.get('summary')); runHook('attemptEnded', h, a); }
     move(rec, 'AGENT_FINISHED', 'worker reported done (a claim, not verified)', at);
     return { ...fromTo(rec, s.id, from), next: verifyCommand(s) ? 'verify (deterministic checks), then review' : 'review, then verify --manual' };
   },

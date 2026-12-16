@@ -8,6 +8,8 @@ The command uses the repo root (`--root DIR` when supplied); it does not install
 
 Status describes maturity, not proof that a skill follows its instructions in every session.
 
+A skill's description loads into every session of every platform, so `skills install` refuses one over 600 chars, also with `--replace`. A test keeps every skill in `tools/agents/skills/` under that cap.
+
 ## autonomous-engineering
 Group: Execution
 Status: beta
