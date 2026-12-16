@@ -1,6 +1,6 @@
 // Usage report: price-weighted token use per session, read from local agent transcripts.
 // Claude Code: ~/.claude/projects/<project>/<session>.jsonl, and <session>/subagents/*.jsonl for children.
-// Codex: ~/.codex/sessions/YYYY/MM/DD/*.jsonl (token_usage_record lines).
+// Codex: ~/.codex/sessions/YYYY/MM/DD/*.jsonl (token_usage_record or token_count lines).
 // Nothing is sent anywhere. The output is a summary; it never echoes transcript text.
 import { readFile, readdir, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -101,16 +101,24 @@ export function parseClaudeSession(text: string, file: string, kind: 'lead' | 'c
 export function parseCodexSession(text: string, file: string): SessionUsage {
   const s: SessionUsage = { file, platform: 'codex', kind: 'lead', project: '', requests: [], toolText: {}, toolCalls: {}, toolImages: {} };
   const seen = new Set<string>();
-  for (const row of lines(text)) {
+  const rows=lines(text);
+  // Some versions emit both formats. Response records have stable IDs and model names.
+  const records=rows.some(row=>row.type==='token_usage_record');
+  for (const row of rows) {
     const payload = obj(row.payload);
     if (!s.project && typeof payload.cwd === 'string') s.project = basename(payload.cwd);
-    if (row.type !== 'token_usage_record') continue;
-    const id = str(payload.response_id);
+    const info=obj(payload.info);
+    if (records ? row.type!=='token_usage_record' : row.type!=='event_msg'||payload.type!=='token_count') continue;
+    const u=obj(records?payload.usage:info.last_token_usage);
+    if(typeof u.input_tokens!=='number'||typeof u.output_tokens!=='number')continue;
+    const total=obj(info.total_token_usage);
+    const id=records?str(payload.response_id):JSON.stringify([total.total_tokens,total.input_tokens,total.output_tokens,
+      Object.keys(total).length?null:row.timestamp??u]);
     if (id !== null) {
       if (seen.has(id)) continue;
       seen.add(id);
     }
-    const u = obj(payload.usage), input = num(u.input_tokens), cached = num(u.cached_input_tokens);
+    const input = num(u.input_tokens), cached = num(u.cached_input_tokens);
     const tokens: Tokens = { uncached: Math.max(input - cached, 0), cacheRead: cached, cacheWrite5m: num(u.cache_write_input_tokens), cacheWrite1h: 0, output: num(u.output_tokens) };
     s.requests.push({ model: str(payload.model), tokens, context: input });
   }

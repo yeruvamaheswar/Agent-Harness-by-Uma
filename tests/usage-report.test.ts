@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, rm, writeFile, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DEFAULT_WEIGHTS, modelSwitches, parseClaudeSession, parseCodexSession, parseWeights, summarize, units, usageReport, formatUsageReport } from '../src/usage-report.ts';
-import { rowUnits } from '../src/evals.ts';
+import { rowUnits, parseStream } from '../src/evals.ts';
 
 const usage = (u: Record<string, unknown>) => ({ input_tokens: 2, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, output_tokens: 10, ...u });
 const line = (v: unknown) => JSON.stringify(v);
@@ -98,4 +98,19 @@ test('eval rowUnits: null without cache fields; Codex cached part comes out of i
   assert.equal(rowUnits({ ...base, platform: 'claude' }), null);
   assert.equal(rowUnits({ ...base, platform: 'claude', cacheReadTokens: 1000, cacheWriteTokens: 0 }), 100 + 100 + 50);
   assert.equal(rowUnits({ ...base, platform: 'codex', cacheReadTokens: 60, cacheWriteTokens: 0 }), 40 + 6 + 50);
+});
+
+test('Codex event snapshots count one request per cumulative total, without duplicating usage records',async()=>{
+ const raw=await readFile(join(import.meta.dirname,'fixtures/usage/codex-rollout.jsonl'),'utf8');
+ const s=parseCodexSession([raw,raw].join('\n'),'rollout');
+ assert.deepEqual(s.requests.map(r=>r.tokens),[{uncached:3508,cacheRead:41856,cacheWrite5m:0,cacheWrite1h:0,output:322}]);
+ const rec=line({type:'token_usage_record',payload:{response_id:'a',usage:{input_tokens:45364,cached_input_tokens:41856,output_tokens:322}}});
+ assert.equal(parseCodexSession([raw,rec].join('\n'),'mixed').requests.length,1);
+});
+test('one-hour writes cost the same in Claude transcripts and evaluation results',()=>{
+ const u=usage({input_tokens:0,output_tokens:0,cache_creation_input_tokens:1000,cache_creation:{ephemeral_1h_input_tokens:1000}});
+ const parsed=parseStream(line({type:'result',usage:u}));
+ const expected=units(parseClaudeSession(line({message:{id:'1',usage:u}}),'f').requests[0].tokens);
+ assert.equal(expected,2000);
+ assert.equal(rowUnits({...parsed,platform:'claude'}),expected);
 });

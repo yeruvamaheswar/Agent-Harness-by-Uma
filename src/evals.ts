@@ -1408,6 +1408,7 @@ export type ParsedStream = {
   outputTokens: number | null;
   cacheReadTokens: number | null;
   cacheWriteTokens: number | null;
+  cacheWrite1hTokens?: number;
   estCostUsd: number | null;
 };
 
@@ -1480,6 +1481,11 @@ export function parseStream(raw: string): ParsedStream {
       parsed.outputTokens = numberOrNull(message.usage?.output_tokens);
       parsed.cacheReadTokens = numberOrNull(message.usage?.cache_read_input_tokens);
       parsed.cacheWriteTokens = numberOrNull(message.usage?.cache_creation_input_tokens);
+      const hour=numberOrNull(message.usage?.cache_creation?.ephemeral_1h_input_tokens);
+      if(hour!==null){
+        parsed.cacheWrite1hTokens=hour;
+        parsed.cacheWriteTokens??=hour+(numberOrNull(message.usage?.cache_creation?.ephemeral_5m_input_tokens)??0);
+      }
       parsed.estCostUsd = numberOrNull(message.total_cost_usd);
     }
   }
@@ -1911,6 +1917,7 @@ export type EvalResult = {
   outputTokens: number | null;
   cacheReadTokens: number | null;
   cacheWriteTokens: number | null;
+  cacheWrite1hTokens?: number;
   estCostUsd: number | null;
   errorCategory: ErrorCategory;
   errorDetail?: string; // a short reason written by the runner; never agent output
@@ -1988,6 +1995,7 @@ function mergeParsed(first: ParsedStream, second: ParsedStream): ParsedStream {
     outputTokens: addOrNull(first.outputTokens, second.outputTokens),
     cacheReadTokens: addOrNull(first.cacheReadTokens, second.cacheReadTokens),
     cacheWriteTokens: addOrNull(first.cacheWriteTokens, second.cacheWriteTokens),
+    cacheWrite1hTokens: (first.cacheWrite1hTokens??0)+(second.cacheWrite1hTokens??0),
     estCostUsd: addOrNull(first.estCostUsd, second.estCostUsd),
   };
 }
@@ -2095,6 +2103,7 @@ export async function runCase(testCase: EvalCase, options: RunOptions): Promise<
       outputTokens: parsed.outputTokens,
       cacheReadTokens: parsed.cacheReadTokens,
       cacheWriteTokens: parsed.cacheWriteTokens,
+      cacheWrite1hTokens: parsed.cacheWrite1hTokens,
       estCostUsd: parsed.estCostUsd,
       errorCategory,
     };
@@ -2182,6 +2191,7 @@ const rowSchema = z.strictObject({
   outputTokens: nullableNumber,
   cacheReadTokens: nullableNumber.optional(), // rows written before 2026-12-15 have none
   cacheWriteTokens: nullableNumber.optional(),
+  cacheWrite1hTokens: z.number().nonnegative().optional(),
   estCostUsd: nullableNumber,
   errorCategory: z.enum(['timeout', 'runner-error', 'unsupported']).nullable(),
   errorDetail: z.string().optional(),
@@ -2327,10 +2337,10 @@ function median(values: Array<number | null>): number | null {
 
 // Price-weighted units of one run (see usage-report.ts). Null when the row has no cache fields:
 // without them the cached part of the prompt is unknown and the number would be wrong.
-export function rowUnits(row: Pick<ResultRow, 'platform' | 'inputTokens' | 'outputTokens' | 'cacheReadTokens' | 'cacheWriteTokens'>): number | null {
+export function rowUnits(row: Pick<ResultRow, 'platform' | 'inputTokens' | 'outputTokens' | 'cacheReadTokens' | 'cacheWriteTokens' | 'cacheWrite1hTokens'>): number | null {
   if (row.inputTokens === null || row.outputTokens === null || row.cacheReadTokens == null || row.cacheWriteTokens == null) return null;
   const uncached = row.platform === 'codex' ? Math.max(row.inputTokens - row.cacheReadTokens, 0) : row.inputTokens;
-  return units({ uncached, cacheRead: row.cacheReadTokens, cacheWrite5m: row.cacheWriteTokens, cacheWrite1h: 0, output: row.outputTokens });
+  return units({ uncached, cacheRead: row.cacheReadTokens, cacheWrite5m: Math.max(0,row.cacheWriteTokens-(row.cacheWrite1hTokens??0)), cacheWrite1h: row.cacheWrite1hTokens??0, output: row.outputTokens });
 }
 
 function unitsPerPass(rows: ResultRow[]): number | null {

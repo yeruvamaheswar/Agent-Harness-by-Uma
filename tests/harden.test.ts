@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,writeFile,readFile,mkdir,access,stat,symlink,readdir} from 'node:fs/promises';
+import {mkdtemp,writeFile,readFile,mkdir,access,stat,symlink,readdir,link,rename} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join,dirname} from 'node:path';
 import {execFile} from 'node:child_process';
@@ -184,4 +184,27 @@ test('--write refuses a work repo listed in the inventory; the CLI refuses unkno
   const r=await cli(dir,extra);
   assert.equal(r.code,1,extra);assert.match(r.stderr,/Unknown harden argument/);
  }
+});
+
+test('hard-linked verification output never changes an external file or its mode',async()=>{
+ const dir=await repo(NODE),root=await harnessRoot([dir]),outside=join(root,'outside');
+ await writeFile(outside,'preserve',{mode:0o600});
+ await mkdir(join(dir,HARDEN_DIR),{recursive:true});
+ await link(outside,join(dir,HARDEN_DIR,'verify.sh'));
+ await assert.rejects(harden(root,dir,{write:true}),/hard link/);
+ assert.equal(await readFile(outside,'utf8'),'preserve');
+ assert.equal((await stat(outside)).mode&0o777,0o600);
+ assert.deepEqual(await readdir(join(dir,HARDEN_DIR)),['verify.sh']);
+});
+test('a symlink replacing a tracked parent does not expose outside code',async()=>{
+ const dir=await repo(NODE),root=await harnessRoot();
+ await rename(join(dir,'src'),join(root,'outside'));
+ await symlink(join(root,'outside'),join(dir,'src'));
+ assert.equal((await scanRepo(dir)).suppressions.total,0);
+});
+test('CI requires executable test steps, not a workflow label or echo',async()=>{
+ const file='.github/workflows/ci.yml',dir=await repo({...NODE,[file]:'name: npm test\nsteps:\n  - run: echo npm test\n'});
+ assert.equal(status(await scanRepo(dir)).ci,'fail');
+ await writeFile(join(dir,file),'steps:\n  - run: |\n      npm ci\n      npm test\n');
+ assert.equal(status(await scanRepo(dir)).ci,'ok');
 });

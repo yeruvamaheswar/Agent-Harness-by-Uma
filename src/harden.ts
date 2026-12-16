@@ -23,6 +23,11 @@ const MAX_BYTES=1_000_000;
 // Only a regular file of at most MAX_BYTES is read: a tracked symlink may point outside the repo or at a device.
 async function text(repo:string,file:string):Promise<string|undefined> {
   try {
+    let parent=repo;
+    for(const part of file.split('/').slice(0,-1)){
+      parent=join(parent,part);
+      if(!(await lstat(parent)).isDirectory())return undefined;
+    }
     const st=await lstat(join(repo,file));
     if(!st.isFile()||st.size>MAX_BYTES)return undefined;
     const t=await readFile(join(repo,file),'utf8');return t.includes('\0')?undefined:t;
@@ -57,6 +62,24 @@ function pythonCommands(pyproject:string,files:Set<string>,list:string[]):Comman
   return out;
 }
 
+// Recognize common CI command fields and their indented script bodies, never labels.
+function ciCommands(yaml:string):string[] {
+  const commands:string[]=[];
+  let block:number|undefined;
+  for(const raw of yaml.split('\n')){
+    const line=raw.replace(/(^|\s)#.*$/,'').trimEnd();
+    if(!line)continue;
+    const indent=line.length-line.trimStart().length;
+    if(block!==undefined&&indent<=block)block=undefined;
+    const field=line.match(/^\s*(?:-\s+)?(?:run|script|command):\s*(.*)$/);
+    if(!field&&block===undefined)continue;
+    const value=field?field[1]:line.trim().replace(/^-\s+/,'');
+    if(field)block=/^(?:[|>][+-]?)?$/.test(value)?indent:undefined;
+    if(value)commands.push(...value.replace(/^(['"])(.*)\1$/,'$2').split(/\s*(?:&&|;)\s*/));
+  }
+  return commands;
+}
+
 export async function scanRepo(path:string,now=new Date()):Promise<HardenReport> {
   const repo=await gitRoot(path), list=await tracked(repo), files=new Set(list);
   const stack:string[]=[], commands:Command[]=[], noDeps:string[]=[];
@@ -88,9 +111,10 @@ export async function scanRepo(path:string,now=new Date()):Promise<HardenReport>
   add({id:'lint',title:'Lint',target:'recommended',status:lints.length?'ok':'missing',detail:lints.map(c=>c.command).join('; ')||'No lint command found.',fix:lints.length?undefined:'Add a lint script.'});
 
   const ci=list.filter(f=>/^\.github\/workflows\/[^/]+\.ya?ml$/.test(f)||f==='.gitlab-ci.yml'||f==='.circleci/config.yml');
-  // Comments do not run: drop YAML comment lines and trailing comments before matching.
-  const ciText=(await Promise.all(ci.map(f=>text(repo,f)))).join('\n').split('\n').map(l=>l.replace(/(^|\s)#.*$/,'')).join('\n');
-  const ciRunsTests=tests.length>0&&(tests.some(c=>ciText.includes(c.command))||/\b(npm|pnpm|yarn|bun) (run )?test\b|\bpytest\b|\bcargo test\b|\bgo test\b/.test(ciText));
+  const scripts=await Promise.all(ci.map(async f=>ciCommands(await text(repo,f)??'')));
+  const ciRunsTests=tests.length>0&&scripts.flat().some(cmd=>
+    tests.some(c=>cmd===c.command||cmd.startsWith(c.command+' '))||
+    /^(?:(?:npm|pnpm|yarn|bun) (?:run )?test|(?:python3? -m )?pytest|cargo test|go test)(?:\s|$)/.test(cmd));
   add({id:'ci',title:'CI runs the tests',target:'required',status:!ci.length?'missing':ciRunsTests?'ok':'fail',detail:ci.length?`${ci.join(', ')}${ciRunsTests?'':': no test command found in CI'}`:'No CI workflow found.',fix:ci.length&&ciRunsTests?undefined:'Add a CI workflow that runs the test command on every push and pull request.'});
 
   const wantLocks=stack.filter(s=>LOCKS[s]&&!noDeps.includes(s)), missingLocks=wantLocks.filter(s=>!LOCKS[s].some(f=>files.has(f)));
@@ -146,13 +170,16 @@ export async function harden(root:string,path:string,options:{write?:boolean;all
   if(!options.allowWorkRepo&&!await listed(root,report.repo))throw new Error(`${report.repo} is not a personal repo in ${INVENTORY}. Scan without --write, or add --allow-work-repo after the owner approves. Nothing was written.`);
   const dir=join(report.repo,HARDEN_DIR), written:string[]=[];
   // Every write stays inside the harden folder: no part of the path, and no output file, may be a symlink.
-  const kind=(p:string)=>lstat(p).then(st=>st.isSymbolicLink()?'symlink':st.isDirectory()?'dir':'file',e=>{if((e as NodeJS.ErrnoException).code==='ENOENT')return 'none';throw e;});
+  const kind=(p:string)=>lstat(p).then(st=>st.isSymbolicLink()?'symlink':st.isDirectory()?'dir':!st.isFile()?'special file':st.nlink>1?'hard link':'file',e=>{if((e as NodeJS.ErrnoException).code==='ENOENT')return 'none';throw e;});
   for(const part of [join(report.repo,'.agentic-harness'),dir]){
     const k=await kind(part);
-    if(k==='symlink'||k==='file')throw new Error(`${part} is a ${k}, not a folder. Nothing was written.`);
+    if(k!=='none'&&k!=='dir')throw new Error(`${part} is a ${k}, not a folder. Nothing was written.`);
   }
   const outputs=['report.md','report.json','verify.sh',LESSONS_FILE];
-  for(const name of outputs)if(['symlink','dir'].includes(await kind(join(dir,name))))throw new Error(`${join(dir,name)} is a symlink or a folder. Nothing was written.`);
+  for(const name of outputs){
+    const k=await kind(join(dir,name));
+    if(k!=='none'&&k!=='file')throw new Error(`${join(dir,name)} is a ${k}. Nothing was written.`);
+  }
   await mkdir(dir,{recursive:true});
   if(await realpath(dir)!==join(await realpath(report.repo),HARDEN_DIR))throw new Error(`${dir} resolves outside the repo. Nothing was written.`);
   const put=async(name:string,body:string)=>{await writeFile(join(dir,name),body);written.push(`${HARDEN_DIR}/${name}`);};
