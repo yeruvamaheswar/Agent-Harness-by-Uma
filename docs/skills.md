@@ -71,6 +71,13 @@ Needs: A Render deployment, deploy failure, or render.yaml file to inspect.
 Example: Ask the agent to check render.yaml before a Render deployment.
 Result: Guidance on port binding, storage, service limits, Linux paths, secrets, health checks, regions, and Blueprint configuration. It does not itself deploy a service.
 
+## repo-harden
+Group: Quality
+Status: experimental
+Needs: A Git repo path; approval before --write, and before any work repo.
+Example: Invoke /repo-harden ~/Code/my-app to get the score, the open checks, and proposed slices.
+Result: A read-only report of tests, type check, lint, CI, lockfile, secrets, and suppressions; after approval, .agentic-harness/harden/ with report.md, report.json, verify.sh, and a lessons.jsonl ledger.
+
 ## subagent-budget
 Group: Planning
 Status: stable

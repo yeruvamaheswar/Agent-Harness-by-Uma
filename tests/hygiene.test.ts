@@ -9,9 +9,7 @@ import { join } from 'node:path';
 const ROOT = join(import.meta.dirname, '..');
 const tracked = (...globs: string[]) => execFileSync('git', ['ls-files', '-z', '--', ...globs], { cwd: ROOT, encoding: 'utf8' }).split('\0').filter(Boolean);
 
-// Built from parts so this file does not match itself.
-const SUPPRESSIONS = ['\\b' + ['as', 'any'].join(' ') + '\\b', '@ts-' + 'ignore', '@ts-' + 'expect-error', '@ts-' + 'nocheck', 'eslint-' + 'disable', '#\\s*' + 'noqa', 'type:\\s*' + 'ignore'];
-export const suppressionHits = (text: string) => SUPPRESSIONS.filter((p) => new RegExp(p).test(text));
+import { suppressionHits } from '../src/hygiene.ts';
 
 test('no type or lint suppressions in tracked code', () => {
   const hits = tracked('*.ts', '*.js', '*.mjs', '*.py', '*.sh').flatMap((file) =>
