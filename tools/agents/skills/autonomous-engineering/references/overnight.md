@@ -59,7 +59,7 @@ One fresh child owns one slice. The lead keeps the plan, the journal, and the re
 
 ```text
 ae next -> dispatch + handoff -> child builds -> finish (a claim)
-        -> review (a different session) -> verify (the evidence) -> ae next
+        -> verify (the evidence) -> review (a different session) -> ae next
 ```
 
 | Step | Mode in SKILL.md | Rule here |
@@ -121,6 +121,7 @@ A thread becomes unreliable by symptoms you can see. Act on a signal you observe
 Stop, write the report, and end when one of these is true:
 - `ae next` gives `done: true`.
 - `ae next` gives `stop: "deadline"` or `stop: "budget"`.
+- `ae next` gives `paused: true`: a circuit breaker or a spent fallback ladder escalated a slice to the user (`escalations`).
 - Every remaining slice is BLOCKED or FAILED, or waits on one.
 - A command needs authority the charter does not hold.
 - The engine reports an error outside your authority.

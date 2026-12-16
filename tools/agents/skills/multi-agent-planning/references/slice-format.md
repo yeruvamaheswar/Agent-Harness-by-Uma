@@ -76,6 +76,7 @@ One `### Slice N: name` heading per slice. One field per line, in this order.
 | `READY` | Every dependency is `VERIFIED`, `ACCEPTED`, or `INTEGRATED` | coordinator |
 | `IN_PROGRESS` | A worker has it | coordinator |
 | `AGENT_FINISHED` | The worker returned work. This is a claim | coordinator |
+| `CHECKED` | `Verify:` ran and passed on the finished work. It waits for the cross-family review | coordinator, from engine output |
 | `BLOCKED` | The worker wrote its blocked file | coordinator |
 | `FAILED` | Its check failed and the attempt budget is spent | coordinator |
 | `REVIEWED` | An independent reviewer read the diff | reviewer |
@@ -83,11 +84,12 @@ One `### Slice N: name` heading per slice. One field per line, in this order.
 | `ACCEPTED` | A person signed off on a manual `Verify:` step. Nobody observed command output. `Evidence:` names the person and quotes the note | coordinator, from the person's note. Only for a slice whose `Verify:` has no command |
 | `INTEGRATED` | Merged into the target branch, with approval where required | integrator |
 
-- Forward path: `PLANNED` → `READY` → `IN_PROGRESS` → `AGENT_FINISHED` → `REVIEWED` → `VERIFIED` → `INTEGRATED`. A manual check goes `REVIEWED` → `ACCEPTED` → `INTEGRATED` instead.
+- Forward path: `PLANNED` → `READY` → `IN_PROGRESS` → `AGENT_FINISHED` → `CHECKED` → `VERIFIED` → `INTEGRATED`. The deterministic checks run first; the cross-family review approves only a `CHECKED` candidate, so a reviewer never reads a failing diff. With `Review: CI`, a pass goes straight to `VERIFIED`. A manual check goes `AGENT_FINISHED` → `REVIEWED` → `ACCEPTED` → `INTEGRATED`. A journal from the old order may still hold `REVIEWED` before verify; `ae verify` finishes it.
 - `BLOCKED` and `FAILED` are side states. `BLOCKED` returns to `IN_PROGRESS` only after the user unblocks it. Exception: a provider error in the host; see "Provider error" in `routing.md`.
 - A plan-only run leaves every slice `PLANNED`.
 - Attempt budget: three. First, one bounded fix by the builder. Second, the escalation step. Third, the `Fallback:` owner. The next failure sets `FAILED`.
-- `AGENT_FINISHED` is never `VERIFIED`.
+- Circuit breakers: a third review rejection sets `FAILED`, and a third stop since the last unblock sets `BLOCKED` (`resume-cap`). Both stop the loop and escalate to the user, who decides: re-scope or unblock the slice, route it to the Risk panel, or drop it. An empty fallback ladder pauses and escalates to the user.
+- `AGENT_FINISHED` is never `VERIFIED`. `CHECKED` is not `VERIFIED` until the review approves it.
 - A person's sign-off gives `ACCEPTED`, never `VERIFIED`. `ACCEPTED` satisfies a dependency and may become `INTEGRATED`. Reports list it apart from `VERIFIED`. When its files change after the sign-off, it returns to `AGENT_FINISHED`.
 - `Evidence:` for `VERIFIED` quotes `Verify:` output that the reviewer, the coordinator, or CI observed. The worker's summary is not evidence.
 - `VERIFIED`, `ACCEPTED`, and `INTEGRATED` need an `Evidence:` pointer.

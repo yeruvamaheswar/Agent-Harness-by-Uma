@@ -47,7 +47,7 @@ if re.search(r"(?m)^planner:[ \t]*[\"'`]?multi-agent-(?:planning|slice-planner)[
         return out
     def hit(a, b):
         return a == b or (a.endswith("/") and b.startswith(a)) or (b.endswith("/") and a.startswith(b))
-    states = {"PLANNED", "READY", "IN_PROGRESS", "AGENT_FINISHED", "BLOCKED", "FAILED", "REVIEWED", "VERIFIED", "ACCEPTED", "INTEGRATED"}
+    states = {"PLANNED", "READY", "IN_PROGRESS", "AGENT_FINISHED", "CHECKED", "BLOCKED", "FAILED", "REVIEWED", "VERIFIED", "ACCEPTED", "INTEGRATED"}
     need = ("Goal:", "Review:", "Fallback:", "Wave:", "Accept:", "Verify:", "State:", "Evidence:")
     slices, waves = [], {}
     for m in re.finditer(r"^### (Slice[^\n]*)\n(.*?)(?=^#{1,3} |\Z)", text, re.S | re.M):

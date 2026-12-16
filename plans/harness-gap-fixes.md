@@ -282,8 +282,8 @@ One decision requested / recommendation / resume check:
 - Observability: The diagram shows CHECKED order, caps and the telemetry edge
 - Documentation: core.md, SKILL.md, engine.md, production.md, slice-format.md, routing.md, diagram JSON
 - Promotion: no new test file; all files run in tests/*.test.ts
-- State: PLANNED
-- Evidence: none
+- State: VERIFIED
+- Evidence: verify exit 0: ae verify plans/harness-gap-fixes.md 5 -> "3/3 clean trials passed · /var/folders/c4/zd_gcgn532105p93s62s1cvh0000gn/T/ae..." (head 5070a0b4d, files e07007f89d3c, 2026-12-16T08:36:56.982Z)
 
 ## Waves
 Waves 1 to 5 run one slice each, in order. Critical path: slice 1, 2, 3, 4, 5.
@@ -302,11 +302,16 @@ Slice 1, Claude lead: add CHECKED, reorder verify and review, write tests/ae-rev
 ## Model results
 | Slice | Model | Effort | Result | Evidence |
 |---|---|---|---|---|
-| 1 | not run | not run | not run | none |
-| 2 | not run | not run | not run | none |
-| 3 | not run | not run | not run | none |
-| 4 | not run | not run | not run | none |
-| 5 | not run | not run | not run | none |
+| 1 | Claude (opus/high) builds; Antigravity (gemini-4-neon/high) reviews | high | VERIFIED after 1 rejection (4 findings fixed); commit 1edafc0 | slice 1 Evidence line |
+| 2 | Claude (opus/high) builds; Antigravity (gemini-4-neon/high) reviews | high | VERIFIED after 1 rejection and 1 flaky verify trial; commit c92a344 | slice 2 Evidence line |
+| 3 | Claude (opus/high) builds; Antigravity (gemini-4-neon/high) reviews | high | VERIFIED after 1 rejection (9 findings fixed); commit 1cf806d | slice 3 Evidence line |
+| 4 | Claude (opus/high) builds; Antigravity (gemini-4-neon/high) reviews | high | VERIFIED after 1 rejection (5 triage findings fixed); commit 5070a0b | slice 4 Evidence line |
+| 5 | Claude (opus/high) builds; Antigravity (gemini-4-neon/high) reviews | high | VERIFIED after 2 rejections (7 and 1 doc findings fixed); final integration review of the whole branch approved | slice 5 Evidence line |
+
+- Reviewer change: the user asked on 2026-12-15 for Neon reviews ("Take review from Neon model"), so every slice used Antigravity (gemini-4-neon/high) in place of the planned Codex CLI (gpt-6.3-astra/high).
 
 ## Execution state
-- Counts: planned 5, running 0, blocked 0, reviewed 0, verified 0, integrated 0.
+- Counts: planned 0, running 0, blocked 0, reviewed 0, verified 5, integrated 0 (`ae status`: VERIFIED 5, done true).
+- Full suite 1653/1653 and `npm run typecheck` pass on the final candidate; workflow 6a ran in a throwaway folder (all blocks exit 0).
+- Drift check 2026-12-16T08:47Z: finding — three slices changed files outside their `Files:` lists: slice 1 the autonomous-engineering SKILL.md and engine.md, slice 4 README.md, docs/README.md and docs/skills.md (also against its `Out of scope: docs/`), slice 5 tools/agents/bin/md-view.sh — kept: each is a doc or builder line the slice's Documentation or Accept row needs (the page builder rejected the new CHECKED state), and each passed the Neon review; no unrequested feature, dependency or configuration.
+- Drift check 2026-12-16T08:49Z (second reader, Antigravity gemini-4-neon/medium): finding — the same three out-of-Files edits, plus slice 5 changed one runtime string (journal.ts:399, the rejection-cap reason now says "escalate to the user") although its Blast radius says no runtime change — kept: a wording fix the final review asked for, covered by tests/ae-circuit-breakers.test.ts; hallucination check clean against the journal, `ae status`, the commits and `tsc`; no push, merge, publish or install.

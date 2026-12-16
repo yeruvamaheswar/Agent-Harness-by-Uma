@@ -55,7 +55,7 @@ Full rules: `references/routing.md`.
 
 ## States and evidence
 
-`PLANNED → READY → IN_PROGRESS → AGENT_FINISHED → REVIEWED → VERIFIED → INTEGRATED`. `BLOCKED` and `FAILED` are side states. A plan-only run leaves every slice `PLANNED`. Each slice gets three attempts: a bounded fix, one escalation step, then the `Fallback:` owner.
+`PLANNED → READY → IN_PROGRESS → AGENT_FINISHED → CHECKED → VERIFIED → INTEGRATED`. `CHECKED` means `Verify:` passed; the cross-family review then approves it. A manual check goes `AGENT_FINISHED → REVIEWED → ACCEPTED`. `BLOCKED` and `FAILED` are side states. A plan-only run leaves every slice `PLANNED`. Each slice gets three attempts: a bounded fix, one escalation step, then the `Fallback:` owner.
 
 - `AGENT_FINISHED` means a worker returned work. It is a claim.
 - `REVIEWED` means another session read the diff.
@@ -80,8 +80,8 @@ A worker that lacks authorization, credentials, a settled contract, or an extern
 
 ## Review and integration
 
-1. The reviewer reads the actual diff, not the builder's summary.
-2. The coordinator runs the slice's `Verify:` command and records the output.
+1. The coordinator runs the slice's `Verify:` command and records the output. A failing diff never goes to review.
+2. The reviewer reads the actual diff of the checked slice, not the builder's summary. A third rejection stops the loop and goes to you.
 3. The integrator, who did not build the slice, applies the reviewed change to the target branch.
 4. Before a merge or a release, you run the smoke test that the plan lists. Only you can mark it done.
 

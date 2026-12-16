@@ -98,7 +98,7 @@ Claude is always the lead. Only a Claude lead picks a replacement. A Codex, Grok
 5. For each entry in `handoffs`, do its `next`. Run REVIEW for `needsReview` and `ae verify PLAN N` for `needsVerify`. Redo nothing VERIFIED or ACCEPTED unless its evidence is stale.
 
 ## Stop conditions
-Stop and report when `ae next` gives `done: true` or a stop reason; when every remaining slice is BLOCKED, FAILED, or waits on one; when a command needs authority the user did not grant, or the engine reports an error you cannot fix; or when the user asks you to stop.
+Stop and report when `ae next` gives `done: true`, a stop reason, or `paused: true` (a circuit breaker or an empty fallback ladder escalated a slice to the user; its `escalations` say why); when every remaining slice is BLOCKED, FAILED, or waits on one; when a command needs authority the user did not grant, or the engine reports an error you cannot fix; or when the user asks you to stop.
 
 ## Report at the end
 - Run `drift-check` before you write the report.

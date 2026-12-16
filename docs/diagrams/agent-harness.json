@@ -84,6 +84,12 @@
           "kind": "state"
         },
         {
+          "id": "telemetry",
+          "label": "Run telemetry",
+          "sub": "plans/*.telemetry.jsonl",
+          "kind": "state"
+        },
+        {
           "id": "usage",
           "label": "Pool usage budget",
           "sub": "under 50% preferred, steps at 70/90%",
@@ -135,6 +141,12 @@
           "id": "panel",
           "label": "Risk panel",
           "sub": "2 builders + judge, 3 pools",
+          "kind": "gate"
+        },
+        {
+          "id": "pause",
+          "label": "Pause + escalate",
+          "sub": "ladder spent: ask the user",
           "kind": "gate"
         }
       ]
@@ -195,7 +207,7 @@
         {
           "id": "hmcp",
           "label": "agentic_harness MCP",
-          "sub": "src/mcp.ts, read-only",
+          "sub": "src/mcp.ts, read-only, paged",
           "kind": "tool"
         },
         {
@@ -216,6 +228,12 @@
           "label": "Prompt intake",
           "sub": "policy loaded",
           "kind": "core"
+        },
+        {
+          "id": "triage",
+          "label": "Fast-path triage",
+          "sub": "triage.ts: 2 files, 150 lines, no risk",
+          "kind": "gate"
         },
         {
           "id": "preflight",
@@ -242,21 +260,27 @@
           "kind": "agent"
         },
         {
-          "id": "lreview",
-          "label": "Review",
-          "sub": "ae review, other family",
+          "id": "verify",
+          "label": "Verify",
+          "sub": "ae verify, 3 trials + drift-check",
           "kind": "gate"
         },
         {
-          "id": "verify",
-          "label": "Verify",
-          "sub": "ae verify + drift-check",
+          "id": "lreview",
+          "label": "Review",
+          "sub": "ae review, other family, CHECKED only",
           "kind": "gate"
         },
         {
           "id": "ship",
           "label": "Ship",
           "sub": "user approves commit, push, merge",
+          "kind": "gate"
+        },
+        {
+          "id": "escalate",
+          "label": "Escalate to user",
+          "sub": "caps spent: 2 rejects, 2 resumes",
           "kind": "gate"
         }
       ]
@@ -380,7 +404,7 @@
     {
       "from": "sdir",
       "to": "clients",
-      "label": "descriptions"
+      "label": "descriptions, 600 max"
     },
     {
       "from": "clients",
@@ -403,9 +427,34 @@
       "label": "draws"
     },
     {
+      "from": "telemetry",
+      "to": "usage",
+      "label": "observed %"
+    },
+    {
+      "from": "strong",
+      "to": "review",
+      "label": "non-risk diff"
+    },
+    {
+      "from": "ladder",
+      "to": "pause",
+      "label": "spent"
+    },
+    {
       "from": "intake",
+      "to": "triage",
+      "label": "sizes task"
+    },
+    {
+      "from": "triage",
       "to": "preflight",
-      "label": "asks once"
+      "label": "full path"
+    },
+    {
+      "from": "triage",
+      "to": "exec",
+      "label": "fast path"
     },
     {
       "from": "preflight",
@@ -419,7 +468,7 @@
     },
     {
       "from": "exec",
-      "to": "lreview",
+      "to": "verify",
       "label": "finished"
     },
     {
@@ -428,28 +477,38 @@
       "label": "worker stops"
     },
     {
+      "from": "verify",
+      "to": "lreview",
+      "label": "CHECKED"
+    },
+    {
       "from": "lreview",
       "to": "exec",
-      "label": "rejects",
+      "label": "rejects, max 2",
       "back": true,
-      "bend": -90
+      "bend": -170
     },
     {
       "from": "lreview",
-      "to": "verify",
-      "label": "approved"
-    },
-    {
-      "from": "verify",
       "to": "ship",
-      "label": "verified"
+      "label": "approved"
     },
     {
       "from": "failover",
       "to": "exec",
-      "label": "resumes",
+      "label": "resumes, max 2",
       "back": true,
       "bend": 90
+    },
+    {
+      "from": "lreview",
+      "to": "escalate",
+      "label": "3rd reject"
+    },
+    {
+      "from": "failover",
+      "to": "escalate",
+      "label": "3rd stop"
     }
   ],
   "spacing": {

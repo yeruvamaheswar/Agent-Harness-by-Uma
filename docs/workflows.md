@@ -167,21 +167,21 @@ This block finishes the throwaway plan with the engine. You play the builder: yo
 cd "$DEMO"
 echo ready > notes.txt
 ae finish plans/demo.md 1 --summary "wrote notes.txt"
-ae review plans/demo.md 1 --by demo-reviewer --note "notes.txt says ready"
 ae verify plans/demo.md 1
+ae review plans/demo.md 1 --by demo-reviewer --note "notes.txt says ready"
 ae next plans/demo.md
 ae start plans/demo.md 2 --provider claude --model opus --task-id demo-builder-3
 echo done > summary.txt
 ae finish plans/demo.md 2 --summary "wrote summary.txt"
-ae review plans/demo.md 2 --by demo-reviewer --note "summary.txt says done"
 ae verify plans/demo.md 2
+ae review plans/demo.md 2 --by demo-reviewer --note "summary.txt says done"
 echo "APPROVED: run the demo plan overnight" > approval.txt
 ae charter plans/demo.md --approval approval.txt:1 --deadline 2099-01-01T08:00:00-06:00 --cap codex/auto/unknown=3 --branch overnight-demo
 ae check plans/demo.md -- git status
 ae report plans/demo.md
 ```
 
-Expect each `verify` to print `"state": "VERIFIED"` with an `exitCode` of 0 in its evidence, and `report` to list both slices under "Verified with engine evidence". `ae check ... -- git status` prints `"decision": "allow"`.
+Expect each `verify` to print `"state": "CHECKED"` with an `exitCode` of 0 in its evidence, each `review` to print `"state": "VERIFIED"`, and `report` to list both slices under "Verified with engine evidence". `ae check ... -- git status` prints `"decision": "allow"`.
 
 The guard also refuses commands. A push to `main` is `ask`, and the process exits 2, so this example is plain text:
 

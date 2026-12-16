@@ -396,7 +396,7 @@ export function recordFailure(rec: SliceRecord, attempt: Attempt, at: string, re
   const capped = rejections > MAX_REVIEW_REJECTIONS;
   const to: State = count >= limit || repeat || capped ? 'FAILED' : 'READY';
   const why = repeat ? `no progress: same failure ${NO_PROGRESS} times (${attempt.signature})` : count >= limit ? `fix budget spent (${count}/${limit})`
-    : capped ? `review rejection cap: rejection ${rejections} (max ${MAX_REVIEW_REJECTIONS}); escalate to the user or the Risk panel` : `failure ${count}/${limit}`;
+    : capped ? `review rejection cap: rejection ${rejections} (max ${MAX_REVIEW_REJECTIONS}); escalate to the user` : `failure ${count}/${limit}`;
   move(rec, to, `${reason}; ${why}`.slice(0, 400), at);
   if (to === 'READY') delete rec.review;
   return { to, why };
