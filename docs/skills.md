@@ -85,6 +85,13 @@ Needs: T3 Code, Node 24 or later, Git, an approved handoff row, and readable app
 Example: Explicitly name thread-continuity for an approved task handoff to one fresh T3 thread.
 Result: Handoff records and checker evidence for matching checkout and approval fields, with one successor writer. A reviewer must confirm recorded fields against T3; the checker cannot prove their authorship.
 
+## tldraw-explain
+Group: Quality
+Status: beta
+Needs: Node 24, Chrome, network access to esm.sh for the layout check; a tldraw MCP server for a live canvas (optional).
+Example: Ask the agent to explain how a repo's routing works, or to draw the architecture of a service.
+Result: A JSON spec, a `.tldr` file, a PNG, and a passed layout check (no overlaps, labeled arrows), plus a live canvas when a tldraw MCP server is connected, and a short walkthrough per frame.
+
 ## verify
 Group: Quality
 Status: beta
