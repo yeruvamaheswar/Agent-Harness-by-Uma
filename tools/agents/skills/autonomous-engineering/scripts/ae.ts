@@ -232,8 +232,9 @@ async function runTrials(checks: Production['checks'], root: string, timeoutMs: 
       const remaining = timeoutMs - (performance.now() - started);
       const run: RunResult = remaining > 0 ? await runCommand(command, root, remaining, { dir, index })
         : { timedOut: true, output: 'aggregate timeout', durationMs: 0 };
+      // Grade the real output. Redaction can mask a passing summary line, so it applies only to what is stored.
       const safe = redact(run.output);
-      const passed = run.exitCode === 0 && passedOutput(safe, expected);
+      const passed = run.exitCode === 0 && passedOutput(run.output, expected);
       log(safe);
       log(`exit=${run.exitCode ?? run.signal ?? 'timeout'} expected=${expected} result=${passed ? 'PASS' : 'FAIL'}`);
       if (!passed) return { ...run, transcript, exitCode: run.exitCode || 1, output: label + ' failed. Inspect ' + transcript,
