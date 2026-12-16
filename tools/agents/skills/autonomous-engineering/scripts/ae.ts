@@ -17,6 +17,8 @@ import {
   AUTHORITY, budgetFor, JOURNAL_CAP_BYTES, JOURNAL_WARN_BYTES, MAX_CHECKPOINTS, MAX_WAIT_LOCK_S, PROFILE_NAMES, awaiting, closeStaleHandoffs, escalationFor, escalations, handoffOpen, createJournal, evidenceLine, failureSignature, failures, fingerprint, inspectLock, isProfile, journalBytes, journalPath, loadJournal, LockBusy, move,
   faultPoint, nextBatch, orphanTempFiles, outputTail, profileForMode, promoteReady, recordFailure, refuseSymlinks, saveJournal, settled, syncJournal, within, withLock, writeAtomic,
 } from './journal.ts';
+import { appendTelemetry, parseTokens, snapshotPools, telemetryPath, TELEMETRY_VERSION } from './telemetry.ts';
+import type { TelemetryEvent, TelemetryRow } from './telemetry.ts';
 import type { Attempt, Checkpoint, Evidence, Handoff, Journal, ProfileChange, SliceRecord } from './journal.ts';
 import { parsePlan, setSliceFields, verifyCommand } from './plan.ts';
 import type { Plan, Slice, State } from './plan.ts';
@@ -40,7 +42,7 @@ type Args = { command: string; plan: string; slice?: string; flags: Map<string, 
 // Files the engine itself rewrites, as canonical repo paths: real root to real plan folder. They never count toward a slice fingerprint.
 const engineOwned = (root: string, planPath: string, jfile: string) => {
   const realRoot = realpathSync(root), dir = realpathSync(dirname(planPath));
-  return new Set([planPath, planPath.replace(/\.md$/, '.html'), jfile, jfile + '.bak', jfile + '.lock', ...orphanTempFiles(planPath, jfile, jfile + '.bak')].map(p => relative(realRoot, join(dir, basename(p)))));
+  return new Set([planPath, planPath.replace(/\.md$/, '.html'), jfile, jfile + '.bak', jfile + '.lock', telemetryPath(planPath), ...orphanTempFiles(planPath, jfile, jfile + '.bak')].map(p => relative(realRoot, join(dir, basename(p)))));
 };
 type Base = { args: Args; plan: Plan; now: Date; root: string; planPath: string; cwd: string; jfile: string; probe: () => ProbeReading };
 // `discard`: the handler found that nothing may be recorded (an unstable two-phase run); the save is skipped.
@@ -52,7 +54,7 @@ const USAGE = `usage: ae.ts <command> PLAN [SLICE] [flags]\n       ae.ts check [
 const FLAGS = ['allow', 'profile', 'provider', 'model', 'effort', 'task-id', 'summary', 'reason', 'by', 'note', 'timeout', 'ref', 'manual', 'caps', 'host', 'apply', 'reject',
   'snapshot', 'policy', 'agent', 'remaining', 'to', 'lead', 'done', 'next', 'json', 'approval', 'deadline', 'cap', 'branch', 'replace', 'heavy-rss-mb',
   'key', 'risk', 'status', 'question', 'answer', 'recommended', 'rollback', 'source', 'scope', 'class', 'code', 'retryable', 'reset-at', 'operation', 'launch-key', 'kind', 'active',
-  'decision', 'watch', 'supersedes', 'evidence', 'run-check', 'workspace', 'lead-id', 'label', 'claim', 'takeover', 'observed', 'release', 'disarmed', 'thread-id', 'mode', 'exception', 'wait-lock'];
+  'decision', 'watch', 'supersedes', 'evidence', 'run-check', 'workspace', 'lead-id', 'label', 'claim', 'takeover', 'observed', 'release', 'disarmed', 'thread-id', 'mode', 'exception', 'wait-lock', 'tokens'];
 const BOOLEAN = ['manual', 'apply', 'reject', 'json', 'replace', 'active', 'run-check', 'claim', 'takeover', 'release'];
 // Free text that the journal, the plan, or the output can hold. It is redacted when it is read, before anything stores it.
 const FREE_TEXT = ['summary', 'reason', 'by', 'note', 'ref', 'task-id', 'provider', 'model', 'effort', 'agent', 'to', 'lead', 'done', 'next',
@@ -1059,8 +1061,43 @@ function locked(b: Base, text: string, waitMs: number, fn: (c: Ctx) => Promise<R
   }, waitMs);
 }
 
+// A recorded task boundary also appends one telemetry row, which routing's pool budget reads (closed loop).
 export async function main(argv: string[], deps: Deps): Promise<Result> {
-  return withEscalation(await dispatchCommand(argv, deps), argv, deps);
+  // The flags as the command reads them (the last value of a repeated flag; nothing after `ae check --`). A bad
+  // --tokens estimate is refused before anything is written.
+  const args = parseArgs(argv), tokens = args.command === 'check' ? null : parseTokens(args.flags.get('tokens'));
+  const r = withEscalation(await dispatchCommand(argv, deps), argv, deps);
+  const warning = recordTelemetry(args, deps, r, tokens);
+  return warning ? { ...r, telemetryWarning: warning } : r;
+}
+
+const TELEMETRY_EVENT: Record<string, TelemetryEvent> = { finish: 'work', fail: 'work', block: 'work', review: 'review', verify: 'verify', interrupt: 'interrupt', usage: 'usage' };
+
+// One row for a command that recorded a task boundary. A refused command threw before this; a discarded (unstable)
+// run recorded nothing; `usage` without --snapshot observed nothing. A write failure is a warning, never an error.
+function recordTelemetry(args: Args, deps: Deps, r: Result, tokens: number | null): string | undefined {
+  const event = TELEMETRY_EVENT[args.command];
+  if (!event || r.unstable || r.stop || typeof r.slice !== 'string') return undefined;
+  const planPath = resolve(deps.cwd, args.plan);
+  try {
+    const jfile = journalPath(planPath), rec = existsSync(jfile) ? loadJournal(jfile).journal.slices[r.slice] : undefined;
+    const kind = event === 'review' || event === 'verify' ? event : 'work';
+    const a = rec?.attempts.filter(x => x.kind === kind).at(-1);
+    const row: TelemetryRow = { v: TELEMETRY_VERSION, at: (deps.now ?? (() => new Date()))().toISOString(), plan: basename(planPath), slice: r.slice, event, tokens,
+      ...(a?.provider ? { provider: a.provider } : {}), ...(a?.model ? { model: a.model } : {}), ...(a?.effort ? { effort: a.effort } : {}),
+      outcome: String(r.to ?? r.state ?? ''), retries: rec ? failures(rec).length : 0 };
+    if (event === 'interrupt') {
+      // a quota or rate stop is an observed reading: that worker's pool is spent until its reset
+      const i = r.interruption as { class?: string; resetAt?: string } | undefined, w = rec?.attempts.filter(x => x.kind === 'work').at(-1);
+      if ((i?.class === 'quota' || i?.class === 'rate') && w?.provider) { row.pools = { [w.provider]: 100 }; if (i.resetAt) row.resetAt = i.resetAt; }
+    }
+    if (event === 'usage') {
+      const snap = args.flags.get('snapshot');
+      if (!snap) return undefined;
+      row.pools = snapshotPools(JSON.parse(readFileSync(resolve(deps.cwd, snap), 'utf8')));
+    }
+    return appendTelemetry(telemetryPath(planPath), [row]);
+  } catch (e) { return redact(`telemetry not written: ${e instanceof Error ? e.message : String(e)}`); }
 }
 
 // Every command that leaves a slice FAILED or BLOCKED says who decides next: the user. No loop retries it. The reason
@@ -1083,7 +1120,7 @@ async function dispatchCommand(argv: string[], deps: Deps): Promise<Result> {
   if (!existsSync(planPath)) throw new Error(`plan not found: ${planPath}`);
   const jfile = journalPath(planPath);
   // The engine writes next to the plan. Refuse planted links and a plans folder that leaves the repo.
-  refuseSymlinks(planPath, jfile, jfile + '.bak', jfile + '.lock');
+  refuseSymlinks(planPath, jfile, jfile + '.bak', jfile + '.lock', telemetryPath(planPath));
   const text = readFileSync(planPath, 'utf8'), plan = parsePlan(text, args.plan);
   const root = repoRoot(deps.cwd, planPath);
   // The plan and every engine file (all next to the plan) must really be inside the repo, after symlinks resolve.

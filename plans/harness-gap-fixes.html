@@ -210,7 +210,7 @@ footer{margin-top:3.5rem;padding-top:.8rem;border-top:1px solid var(--rule);font
 }
 </style>
 </head>
-<body data-hash="b629d2ad326e" data-repo="Agent-Harness-by-Uma-main">
+<body data-hash="9d71700d0450" data-repo="Agent-Harness-by-Uma-main">
 <script type="text/plain" id="src">---
 kind: plan
 title: Harness gap fixes (verify before review, triage, circuit breakers, telemetry, context caps)
@@ -435,8 +435,8 @@ One decision requested / recommendation / resume check:
 - Observability: Each row names plan, slice, event and outcome
 - Documentation: engine.md and routing.md describe the file and the default
 - Promotion: tests/ae-telemetry.test.ts is discovered by npm test through tests/*.test.ts
-- State: PLANNED
-- Evidence: none
+- State: VERIFIED
+- Evidence: verify exit 0: ae verify plans/harness-gap-fixes.md 3 -> "3/3 clean trials passed · /var/folders/c4/zd_gcgn532105p93s62s1cvh0000gn/T/ae..." (head c92a344fb, files 15bf321a84d3, 2026-12-16T07:18:24.801Z)
 
 ### Slice 4: context caps and triage
 - Goal: bounded documents, skill metadata and worker summaries, plus a triage script
@@ -502,7 +502,7 @@ One decision requested / recommendation / resume check:
 Waves 1 to 5 run one slice each, in order. Critical path: slice 1, 2, 3, 4, 5.
 
 ### Ready now
-- Slice 3: telemetry to budget (wave 3 sequential)
+- Slice 4: context caps and triage (wave 4 sequential)
 
 ## Usage
 Lead on the Claude pool; one Codex review per slice through delegate_task. No numbers observed for pool quota.
@@ -535,7 +535,7 @@ Slice 1, Claude lead: add CHECKED, reorder verify and review, write tests/ae-rev
     <div><span class="lbl">Status</span><div class="val" id="status"></div></div>
     <div><span class="lbl">Dated</span><div class="val" id="dated"></div></div>
     <div><span class="lbl">Entries done</span><div class="val" id="count"></div></div>
-    <div><span class="lbl">Page</span><div class="val hash">b629d2ad326e</div></div>
+    <div><span class="lbl">Page</span><div class="val hash">9d71700d0450</div></div>
   </header>
   <div class="layout">
     <nav class="contents" aria-label="Contents"><span class="lbl">Contents</span><ol id="toc"></ol></nav>
@@ -543,7 +543,7 @@ Slice 1, Claude lead: add CHECKED, reorder verify and review, write tests/ae-rev
       <div class="gutter" id="gutter" aria-hidden="true"></div>
       <section id="brief" class="sec" style="margin-top:0" aria-label="Brief"></section>
       <div id="sections"></div>
-      <footer>Generated from plans/harness-gap-fixes.md in Agent-Harness-by-Uma-main by md-view.sh · built 2026-12-16 00:58 · page b629d2ad326e (source + template). Agents: edit harness-gap-fixes.md, then rebuild. Never edit this page.</footer>
+      <footer>Generated from plans/harness-gap-fixes.md in Agent-Harness-by-Uma-main by md-view.sh · built 2026-12-16 01:31 · page 9d71700d0450 (source + template). Agents: edit harness-gap-fixes.md, then rebuild. Never edit this page.</footer>
     </main>
   </div>
 </div>

@@ -1,11 +1,13 @@
 // The routing table: one JSON file (references/routing-table.json) is the single source of truth.
 // model-tiers.md shows it as a generated block; the planner, subagent-budget, and the engine read it from here.
-// Usage: node --experimental-strip-types routing.ts check|render [--write]|assign SPEC [--usage FILE]|diff PROPOSED.json|pstack [--write] [--rule FILE]|balance [--log FILE] [--plan SPEC] [--today ISO]
+// Usage: node --experimental-strip-types routing.ts check|render [--write]|assign SPEC [--usage FILE] [--telemetry FILE[,FILE]|none]|diff PROPOSED.json|pstack [--write] [--rule FILE]|balance [--log FILE] [--plan SPEC] [--today ISO]
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { DRIVER, familyOf, parseModelRef } from '../../autonomous-engineering/scripts/dispatch.ts';
 import type { ModelRef } from '../../autonomous-engineering/scripts/dispatch.ts';
 import { parseSnapshot } from '../../autonomous-engineering/scripts/usage.ts';
+import { readTelemetryFiles } from '../../autonomous-engineering/scripts/telemetry.ts';
+import type { TelemetryRow } from '../../autonomous-engineering/scripts/telemetry.ts';
 
 export type Size = 'cheap' | 'mid' | 'strong';
 export type Row = { id: string; task: string; size: Size; primary: string; fallback: string; wave: string[]; escalate: string; basis: string; locked_by?: string };
@@ -235,6 +237,30 @@ export function poolUsage(raw: unknown, t: Table): Record<string, number> {
   }
   return out;
 }
+
+// Pool usage from run telemetry (ae writes plans/<slug>.telemetry.jsonl): the newest reading per pool wins, because
+// usage falls after a reset. A reading counts until its resetAt, or for TELEMETRY_FRESH_MS when it has none.
+export const TELEMETRY_FRESH_MS = 5 * 3600_000;
+export function telemetryUsage(rows: TelemetryRow[], t: Table, now = new Date()): Record<string, number> {
+  const latest: Record<string, { at: number; pct: number }> = {};
+  const byDriver = Object.fromEntries(Object.entries(DRIVER).map(([agent, driver]) => [driver.toLowerCase(), agent]));
+  for (const r of rows) {
+    if (!r.pools) continue;
+    // a time that does not parse makes the reading invalid: skipped, never fresh forever
+    const at = Date.parse(r.at), reset = r.resetAt === undefined ? undefined : Date.parse(r.resetAt);
+    if (Number.isNaN(at) || Number.isNaN(reset) || (reset !== undefined ? reset <= now.getTime() : now.getTime() - at > TELEMETRY_FRESH_MS)) continue;
+    for (const [name, pct] of Object.entries(r.pools)) {
+      if (typeof pct !== 'number' || !Number.isFinite(pct) || pct < 0 || pct > 100) continue;
+      let key: string;
+      try { key = normalizeProvider(byDriver[name.toLowerCase()] ?? name, t); } catch { continue; }
+      if (!latest[key] || latest[key].at <= at) latest[key] = { at, pct };
+    }
+  }
+  return Object.fromEntries(Object.entries(latest).map(([k, v]) => [k, v.pct]));
+}
+// Two readings of one pool (a snapshot and telemetry): the busier one wins, so the budget never under-counts.
+export const mergeUsage = (...maps: Record<string, number>[]) =>
+  maps.reduce<Record<string, number>>((out, m) => { for (const [k, v] of Object.entries(m)) out[k] = Math.max(out[k] ?? 0, v); return out; }, {});
 
 const LADDER = ['low', 'medium', 'high', 'xhigh', 'max'];
 export function lowerEffort(text: string, steps: number, t: Table): string {
@@ -612,11 +638,11 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const argv = process.argv.slice(2), cmd = argv[0], t = loadTable();
   const usage = (msg?: string): never => {
     if (msg) console.error(msg);
-    console.error('usage: routing.ts check | render [--write] | assign "1:scoped-code,2:ui" [--down Codex,Claude] [--usage SNAPSHOT.json] | diff PROPOSED.json | pstack [--write] [--rule FILE] | balance [--log FILE] [--plan SPEC] [--today ISO]');
+    console.error('usage: routing.ts check | render [--write] | assign "1:scoped-code,2:ui" [--down Codex,Claude] [--usage SNAPSHOT.json] [--telemetry FILE[,FILE]|none] | diff PROPOSED.json | pstack [--write] [--rule FILE] | balance [--log FILE] [--plan SPEC] [--today ISO]');
     process.exit(2);
   };
   const flag = (name: string) => { const i = argv.indexOf(name); if (i < 0) return undefined; const v = argv[i + 1]; if (!v || v.startsWith('--')) usage(`${name} needs a value`); return v; };
-  const positional = argv.slice(1).filter((a, i, all) => !a.startsWith('--') && !['--down', '--rule', '--usage', '--log', '--plan', '--today'].includes(all[i - 1]));
+  const positional = argv.slice(1).filter((a, i, all) => !a.startsWith('--') && !['--down', '--rule', '--usage', '--telemetry', '--log', '--plan', '--today'].includes(all[i - 1]));
   if (cmd === 'check') {
     let errs = validateTable(t);
     const st = staleness(t);
@@ -646,7 +672,11 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     const slices = spec.split(',').filter(Boolean).map(x => { const [id, task] = x.split(':'); if (!id || !task) usage(`bad slice "${x}": write id:row`); return { id, task }; });
     const usageFile = flag('--usage');
     const live = routedTable(t).table;
-    const used = usageFile ? poolUsage(JSON.parse(readFileSync(usageFile, 'utf8')), live) : {};
+    // closed loop: telemetry the engine recorded counts with any snapshot. Default: every plans/*.telemetry.jsonl here.
+    const tflag = flag('--telemetry');
+    const { rows, warnings } = tflag === 'none' ? { rows: [], warnings: [] } : readTelemetryFiles(tflag ? tflag.split(',') : undefined);
+    for (const w of warnings) console.error(w);
+    const used = mergeUsage(usageFile ? poolUsage(JSON.parse(readFileSync(usageFile, 'utf8')), live) : {}, telemetryUsage(rows, live));
     console.log(JSON.stringify(assignWave(slices, live, down, used), null, 2));
   } else if (cmd === 'diff') {
     if (!positional[0]) usage('diff needs the proposed table file');

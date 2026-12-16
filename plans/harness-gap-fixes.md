@@ -222,8 +222,8 @@ One decision requested / recommendation / resume check:
 - Observability: Each row names plan, slice, event and outcome
 - Documentation: engine.md and routing.md describe the file and the default
 - Promotion: tests/ae-telemetry.test.ts is discovered by npm test through tests/*.test.ts
-- State: PLANNED
-- Evidence: none
+- State: VERIFIED
+- Evidence: verify exit 0: ae verify plans/harness-gap-fixes.md 3 -> "3/3 clean trials passed · /var/folders/c4/zd_gcgn532105p93s62s1cvh0000gn/T/ae..." (head c92a344fb, files 15bf321a84d3, 2026-12-16T07:18:24.801Z)
 
 ### Slice 4: context caps and triage
 - Goal: bounded documents, skill metadata and worker summaries, plus a triage script

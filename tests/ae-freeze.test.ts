@@ -24,7 +24,8 @@ const FROZEN = {
   'packet section list': 'fcbab8b12e3a2d302540efda9d5f4a78d2c3361db6d6f45a96e4bf49706b6395',
   'COMMANDS line': 'ed8fd3f95ae19fb0522ab455dac64fc0b666148be0130a979b3b30721e21ea99',
   // Re-pinned by slice 3 (review-1 F2, CH-2): the 17 flag names of slices 3, 4, 7, 8, and 9 were added.
-  'FLAGS lines': '1c6b3cf9d64781d0d610d2ae22dad96f74c9bd962e683eb39bd227e277f973c4',
+  // Re-pinned by plans/harness-gap-fixes.md slice 3 (REQ-6, lead-reviewed): the flag --tokens was added.
+  'FLAGS lines': 'a24e7f2624b64e90e3417a1bc7b07c6861006f76c572561b6882fb934f5eec1c',
   'BOOLEAN line': 'cdb90ba787f8f97340e767d66bd286fe81d1c9d65427566b619ebe28fa04c2fc',
 };
 
