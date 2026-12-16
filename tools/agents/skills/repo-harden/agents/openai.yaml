@@ -1,0 +1,5 @@
+interface:
+  display_name: "Repo harden"
+  short_description: "Scan a repo's checks and propose fixes as slices"
+policy:
+  allow_implicit_invocation: false
