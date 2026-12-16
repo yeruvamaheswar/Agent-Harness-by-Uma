@@ -68,7 +68,7 @@ function repo(planText: string) {
   const written: { cmd: string; text: string }[] = [];
   // every command; the journal as it is on disk after it
   const run = async (...argv: string[]) => {
-    const out = await main(argv, { cwd: dir, now }) as any;
+    const out = await main(argv, { cwd: dir, now });
     try { written.push({ cmd: argv.join(' '), text: readFileSync(jfile, 'utf8') }); } catch { /* no journal yet */ }
     return out;
   };
@@ -108,8 +108,9 @@ test('Accept 3: the 66c3cd6 journal fixture loads and saves with the same meanin
 
   // the new engine reads it with the same meaning
   const st = await r.run('status', r.plan);
-  assert.deepEqual(Object.fromEntries(st.slices.map((s: any) => [s.id, s.state])), { 1: 'VERIFIED', 2: 'READY', 3: 'BLOCKED' }, 'no slice moved: the definitions match');
-  assert.equal(st.slices[1].failures, 1);
+  const slices = st.slices as { id: string; state: string; failures: number }[];
+  assert.deepEqual(Object.fromEntries(slices.map((s) => [s.id, s.state])), { 1: 'VERIFIED', 2: 'READY', 3: 'BLOCKED' }, 'no slice moved: the definitions match');
+  assert.equal(slices[1].failures, 1);
   assert.equal(st.decisions, undefined, 'no decisions section for a journal without decisions');
   assert.deepEqual((await r.run('decisions', r.plan)).decisions, []);
   assert.equal((await r.run('decide', r.plan, '--key', 'storage.engine')).result, 'ask');

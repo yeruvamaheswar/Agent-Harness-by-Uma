@@ -32,7 +32,7 @@ test('the shipped controls.json loads and has the 7 approved controls',async()=>
  );
 });
 test('claudeRules fills the harness root and splits deny from ask',()=>{
- assert.deepEqual(claudeRules(SOURCE.controls as any,'/h','/c'),{deny:['Bash(git push --force:*)','Edit(//h/.state/**)','Edit(//c/controls/**)'],ask:['Bash(git push origin main:*)']});
+ assert.deepEqual(claudeRules(SOURCE.controls as Control[],'/h','/c'),{deny:['Bash(git push --force:*)','Edit(//h/.state/**)','Edit(//c/controls/**)'],ask:['Bash(git push origin main:*)']});
 });
 test('install adds rules, keeps other settings, and verify passes',async()=>{
  const {root,home,file,path}=await fixture(JSON.stringify({model:'opus',permissions:{allow:['Bash(ls:*)'],deny:['Bash(rm -rf:*)']}}));

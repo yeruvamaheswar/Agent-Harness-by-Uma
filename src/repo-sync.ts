@@ -19,7 +19,7 @@ export async function syncRepos(root:string,file=join(root,INVENTORY)):Promise<R
     let mode:'full'|'pointer';
     try {mode=JSON.parse(await readFile(join(r.path,'.agentic-harness/manifest.json'),'utf8')).mode==='pointer'?'pointer':'full';}
     catch(e) {if((e as NodeJS.ErrnoException).code==='ENOENT'){results.push({path:r.path,skipped:'No harness install yet. Run repo install once to opt this repo in.'});continue;}results.push({path:r.path,error:(e as Error).message});continue;}
-    try {const x=await repoInstall(root,r.path,{pointer:mode==='pointer'});results.push({path:r.path,version:x.release.version,mode});}
+    try {const x=await repoInstall(root,r.path,{mode});results.push({path:r.path,version:x.release.version,mode});}
     catch(e) {results.push({path:r.path,error:(e as Error).message});}
   }
   return results;

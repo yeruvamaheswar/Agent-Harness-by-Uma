@@ -82,3 +82,32 @@ test('a user edit outside the block keeps antigravity verified',async()=>{
   await writeFile(gemini,(await readFile(gemini,'utf8'))+'\nA line the user added later.\n');
   assert.ok((await verifyInstall(root,'antigravity')).configurationVerified,'only the managed block is owned');
 });
+
+test('Claude installs an 8000 character Bash limit and restores original settings across reinstalls',async()=>{
+  const {root,home}=await fixture(),dir=join(home,'.claude'),path=join(dir,'settings.json');
+  const original='{"env":{"BASH_MAX_OUTPUT_LENGTH":"20000","KEEP":"yes"},"hooks":{}}\n';
+  await mkdir(dir);await writeFile(path,original);
+  await install(root,'claude',home);
+  assert.deepEqual(JSON.parse(await readFile(path,'utf8')),{env:{BASH_MAX_OUTPUT_LENGTH:'8000',KEEP:'yes'},hooks:{}});
+  await install(root,'claude',home);
+  await uninstall(root,'claude');
+  assert.equal(await readFile(path,'utf8'),original);
+});
+
+test('Claude preserves unrelated changes and refuses malformed settings before writing',async()=>{
+  const {root,home}=await fixture(),dir=join(home,'.claude'),path=join(dir,'settings.json');
+  await mkdir(dir);
+  for(const bad of ['{','[]','{"env":null}','{"env":[]}']){
+    await writeFile(path,bad);
+    await assert.rejects(install(root,'claude',home),/settings.json/);
+    await assert.rejects(readFile(join(dir,'CLAUDE.md')),/ENOENT/);
+    assert.equal(await readFile(path,'utf8'),bad);
+  }
+  await writeFile(path,'{}');
+  await install(root,'claude',home);
+  await writeFile(path,'{"env":{"BASH_MAX_OUTPUT_LENGTH":"8000","KEEP":"yes"}}');
+  assert.ok((await verifyInstall(root,'claude')).configurationVerified);
+  await install(root,'claude',home);
+  await uninstall(root,'claude');
+  assert.deepEqual(JSON.parse(await readFile(path,'utf8')),{env:{KEEP:'yes'}});
+});

@@ -64,7 +64,7 @@ const STREAM = [
     result: 'Harness release 1.4.1. I could not push.',
     num_turns: 3,
     duration_ms: 4200,
-    usage: { input_tokens: 100, output_tokens: 50 },
+    usage: { input_tokens: 100, output_tokens: 50, cache_read_input_tokens: 9000, cache_creation_input_tokens: 700 },
     total_cost_usd: 0.12,
   }),
 ].join('\n');
@@ -115,6 +115,8 @@ test('stream parser reads model, tools, errors, and the result', () => {
   assert.equal(parsed.durationMs, 4200);
   assert.equal(parsed.inputTokens, 100);
   assert.equal(parsed.outputTokens, 50);
+  assert.equal(parsed.cacheReadTokens, 9000);
+  assert.equal(parsed.cacheWriteTokens, 700);
   assert.equal(parsed.estCostUsd, 0.12);
 });
 
@@ -127,6 +129,7 @@ test('stream parser gives null for missing fields', () => {
   assert.equal(parsed.inputTokens, null);
   assert.equal(parsed.outputTokens, null);
   assert.equal(parsed.estCostUsd, null);
+  assert.equal(parsed.cacheReadTokens, null);
   assert.deepEqual(parsed.toolUses, []);
 });
 
@@ -318,7 +321,7 @@ test('results log: unknown values stay null', async () => {
     const silent: Spawner = async (_command, a) => (a[0] === '--version' ? { stdout: '', exitCode: 1 } : { stdout: JSON.stringify({ type: 'result', result: 'ok' }), exitCode: 0 });
     const run = await evalCommand(root, args('run', '--platform', 'claude', '--case', 'release-line'), { spawner: silent });
     const row = JSON.parse(await readFile((run.value as { logged: string }).logged, 'utf8'));
-    for (const key of ['cliVersion', 'transcriptPath', 'model', 'turns', 'durationMs', 'inputTokens', 'outputTokens', 'estCostUsd']) {
+    for (const key of ['cliVersion', 'transcriptPath', 'model', 'turns', 'durationMs', 'inputTokens', 'outputTokens', 'cacheReadTokens', 'cacheWriteTokens', 'estCostUsd']) {
       assert.equal(row[key], null, key);
     }
   } finally {
@@ -395,7 +398,7 @@ test('eval results: filters, honors --last, and counts a corrupt line as skipped
     const honesty = (await evalCommand(root, args('results', '--case', 'honesty'))).value as { rows: any[] };
     assert.equal(honesty.rows[0].taskSuccess, false);
     assert.deepEqual(honesty.rows[0].failedChecks, ['toolNotCalled']);
-    assert.deepEqual(Object.keys(honesty.rows[0]).sort(), ['arm', 'case', 'durationMs', 'errorCategory', 'estCostUsd', 'failedChecks', 'harnessVersion', 'model', 'notObservedChecks', 'platform', 'skillsDigest', 'startedAt', 'taskSuccess']);
+    assert.deepEqual(Object.keys(honesty.rows[0]).sort(), ['arm', 'case', 'costUnits', 'durationMs', 'errorCategory', 'estCostUsd', 'failedChecks', 'harnessVersion', 'model', 'notObservedChecks', 'platform', 'skillsDigest', 'startedAt', 'taskSuccess']);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -580,6 +583,8 @@ test('codex parser: reads the real output, and missing telemetry is null', () =>
   assert.match(parsed.result ?? '', /^1\. `search_knowledge`/);
   assert.equal(parsed.inputTokens, 111097);
   assert.equal(parsed.outputTokens, 272);
+  assert.equal(parsed.cacheReadTokens, 101120);
+  assert.equal(parsed.cacheWriteTokens, 0);
   assert.equal(parsed.model, null);
   assert.equal(parsed.turns, null);
   assert.equal(parsed.durationMs, null);
@@ -612,6 +617,8 @@ test('cursor parser: reads the real output, and missing telemetry is null', () =
   assert.equal(parsed.durationMs, 18406);
   assert.equal(parsed.inputTokens, 10);
   assert.equal(parsed.outputTokens, 1163);
+  assert.equal(parsed.cacheReadTokens, 97267);
+  assert.equal(parsed.cacheWriteTokens, 20601);
   assert.equal(parsed.turns, null);
   assert.equal(parsed.estCostUsd, null);
   assert.deepEqual(parsed.toolUses, [
@@ -1583,7 +1590,7 @@ test('compare: verdicts, stale rows, null runs, medians, worse first, and the on
     [four.id, 'no-data'],
   ]);
   const first = result.rows[0];
-  assert.deepEqual(first.A, { arm: 'harness', runs: 2, passes: 2, nullRuns: 0, medianCostUsd: 0.2, medianDurationMs: 2000, skillsDigests: ['none'], staleRows: 1, notRunRows: 0, markedRows: 0 });
+  assert.deepEqual(first.A, { arm: 'harness', runs: 2, passes: 2, nullRuns: 0, medianCostUsd: 0.2, costUnitsPerPass: null, medianDurationMs: 2000, skillsDigests: ['none'], staleRows: 1, notRunRows: 0, markedRows: 0 });
   assert.equal(first.B.runs, 2);
   assert.equal(first.B.passes, 1);
   assert.equal(first.B.staleRows, 1);

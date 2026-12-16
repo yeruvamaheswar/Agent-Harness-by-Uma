@@ -71,6 +71,13 @@ Needs: A Render deployment, deploy failure, or render.yaml file to inspect.
 Example: Ask the agent to check render.yaml before a Render deployment.
 Result: Guidance on port binding, storage, service limits, Linux paths, secrets, health checks, regions, and Blueprint configuration. It does not itself deploy a service.
 
+## repo-harden
+Group: Quality
+Status: experimental
+Needs: A Git repo path; approval before --write, and before any work repo.
+Example: Invoke /repo-harden ~/Code/my-app to get the score, the open checks, and proposed slices.
+Result: A read-only report of tests, type check, lint, CI, lockfile, secrets, and suppressions; after approval, .agentic-harness/harden/ with report.md, report.json, verify.sh, and a lessons.jsonl ledger.
+
 ## subagent-budget
 Group: Planning
 Status: stable
@@ -84,6 +91,13 @@ Status: experimental
 Needs: T3 Code, Node 24 or later, Git, an approved handoff row, and readable approval provenance. This tracer is not installed; read it by path.
 Example: Explicitly name thread-continuity for an approved task handoff to one fresh T3 thread.
 Result: Handoff records and checker evidence for matching checkout and approval fields, with one successor writer. A reviewer must confirm recorded fields against T3; the checker cannot prove their authorship.
+
+## tldraw-explain
+Group: Quality
+Status: beta
+Needs: Node 24, Chrome, network access to esm.sh for the layout check; a tldraw MCP server for a live canvas (optional).
+Example: Ask the agent to explain how a repo's routing works, or to draw the architecture of a service.
+Result: A JSON spec, a `.tldr` file, a PNG, and a passed layout check (no overlaps, labeled arrows), plus a live canvas when a tldraw MCP server is connected, and a short walkthrough per frame.
 
 ## verify
 Group: Quality

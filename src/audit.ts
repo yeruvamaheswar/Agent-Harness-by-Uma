@@ -1,13 +1,15 @@
-import {readFile,access} from 'node:fs/promises';
+import {readFile,access,lstat} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
 import {homedir} from 'node:os';
-import {join,resolve} from 'node:path';
+import {dirname,join,resolve} from 'node:path';
 import {activeVersion,current} from './core.ts';
-import {verifyInstall} from './install.ts';
+import {verifyInstall,primaryTarget,unmanagedText} from './install.ts';
+import {CODE_ROOT} from './env.ts';
 import {cursorUserRules} from './manual-steps.ts';
 import {repoVerify} from './repo.ts';
 import {skillsStatus} from './skills.ts';
 
-// Shared interface 2: the audit report. Reuses verifyInstall, cursorUserRules, skillsStatus, and repoVerify; it adds no check of its own.
+// Shared interface 2: the audit report. Reuses verifyInstall, cursorUserRules, skillsStatus, and repoVerify; also checks the installed plan builder.
 export type Finding={scope:'release'|'host'|'skill'|'repo';target:string;code:string;expected:string|null;actual:string|null;detail:string;fix:string};
 export type HostEntry={platform:string;kind:'managed-file'|'mcp'|'manual-confirm';version:string|null;expected:string|null;versionMatches:boolean;configurationVerified:boolean;manualNeeded?:boolean;confirmedAt?:string;overrides?:string[]};
 export type SkillEntry={name:string;agentsState:string;claudeState:string;receipt:boolean;optional:boolean};
@@ -20,6 +22,40 @@ type InventoryRepo={path:string;class:string;install:boolean;observedRelease:str
 const OPTIONAL_SKILLS=['thread-continuity'];
 const HOSTS:[string,HostEntry['kind']][]=[['claude','managed-file'],['codex','managed-file'],['antigravity','managed-file'],['cursor-files','mcp']];
 const H='npm run harness --';
+const sha256=(data:Buffer)=>createHash('sha256').update(data).digest('hex');
+const quote=(path:string)=>`'${path.replace(/'/g,"'\\''")}'`;
+
+async function auditBuilder(home:string,source?:string):Promise<Finding|null> {
+  const refPath=source?join(dirname(source),'bin','md-view.sh'):join(CODE_ROOT,'tools/agents/bin/md-view.sh');
+  let expected:string;
+  try {
+    const refStat=await lstat(refPath);
+    if(!refStat.isFile())return null;
+    expected=sha256(await readFile(refPath));
+  } catch {return null;}
+  const installedPath=join(home,'.agents','bin','md-view.sh');
+  const backup=quote(installedPath+'.bak');
+  const fix=`test ! -e ${backup} && test ! -L ${backup} && mv ${quote(installedPath)} ${quote(installedPath+'.bak')} && cp ${quote(refPath)} ${quote(installedPath)}`;
+  let st;
+  try {st=await lstat(installedPath);}
+  catch(e) {
+    if(['ENOENT','ENOTDIR'].includes((e as NodeJS.ErrnoException).code??''))return null;
+    return {scope:'host',target:'md-view.sh',code:'builder-unsafe',expected,actual:null,detail:`Installed plan builder ${installedPath} cannot be inspected: ${(e as Error).message}.`,fix};
+  }
+  if(st.isSymbolicLink()||!st.isFile()) {
+    const kind=st.isSymbolicLink()?'symlink':st.isDirectory()?'directory':'non-file';
+    return {scope:'host',target:'md-view.sh',code:'builder-unsafe',expected,actual:kind,detail:`Installed plan builder ${installedPath} is a ${kind}, expected a regular file.`,fix};
+  }
+  let actual:string;
+  try {actual=sha256(await readFile(installedPath));}
+  catch(e) {
+    return {scope:'host',target:'md-view.sh',code:'builder-unsafe',expected,actual:'unreadable',detail:`Installed plan builder ${installedPath} cannot be read: ${(e as Error).message}.`,fix};
+  }
+  if(actual!==expected) {
+    return {scope:'host',target:'md-view.sh',code:'builder-stale',expected,actual,detail:`Installed plan builder ${installedPath} differs from ${refPath} (expected ${expected.slice(0,12)}, actual ${actual.slice(0,12)}).`,fix};
+  }
+  return null;
+}
 
 export async function readRepoInventory(file:string):Promise<InventoryRepo[]> {
   let data:any;
@@ -55,10 +91,23 @@ export async function auditHarness(root:string,options:AuditOptions={}):Promise<
     if(expected&&!versionMatches)find({scope:'host',target:platform,code:'version-mismatch',expected,actual:v.version,detail:`${platform} runs ${v.version}; the active release is ${expected}.`,fix:`${H} install ${platform}`});
     if(!v.configurationVerified)find({scope:'host',target:platform,code:'host-drift',expected,actual:v.version,detail:v.overrides.length?`An override file shadows the install: ${v.overrides.join(', ')}.`:`Installed files differ from the receipt: ${v.files.filter(f=>!f.matches).map(f=>f.path).join(', ')}.`,fix:`${H} install ${platform}`});
   }
+  // Hand-added text outside the managed block: it costs tokens every turn and no release updates it.
+  for(const h of hosts.filter(h=>h.kind==='managed-file'&&h.version!==null)) {
+    const path=primaryTarget(h.platform,home); if(!path)continue;
+    const extra=unmanagedText(await readFile(path,'utf8').catch(()=>''));
+    if(!extra)continue;
+    const headings=extra.split('\n').filter(l=>/^#{1,6} /.test(l)).map(l=>l.replace(/^#+ /,'')).join('; ')||'no headings';
+    find({scope:'host',target:h.platform,code:'host-unmanaged-text',expected:null,actual:`${Buffer.byteLength(extra)} bytes`,detail:`${path} holds ${Buffer.byteLength(extra)} bytes outside the harness block (${headings}). Every session loads it, and no release can see or update it.`,fix:'Move it into a skill (loaded on demand) or into knowledge/core.md and publish a release; then remove it from the file.'});
+  }
+  // A repo in full mode on a machine whose Claude Code or Codex already has the global policy loads it twice.
+  const globalPolicy=hosts.some(h=>['claude','codex'].includes(h.platform)&&h.version!==null);
   // No tool can read Cursor User Rules. The entry shows the user's own confirmation, not proof.
   const step=active?await cursorUserRules(root,active):null;
   hosts.push({platform:'cursor-user-rules',kind:'manual-confirm',version:step?.confirmedVersion??null,expected,versionMatches:!!step&&!step.needed,configurationVerified:!!step&&!step.needed,manualNeeded:step?.needed??true});
   if(!step||step.needed)find({scope:'host',target:'cursor-user-rules',code:'manual-step-needed',expected,actual:step?.confirmedVersion??null,detail:step?.instruction??'No active release to paste.',fix:`${H} confirm cursor-user-rules`});
+
+  const builderFinding=await auditBuilder(home,options.source);
+  if(builderFinding)find(builderFinding);
 
   const skills:SkillEntry[]=[];
   for(const s of await skillsStatus(root,[],skillOptions)) {
@@ -81,6 +130,7 @@ export async function auditHarness(root:string,options:AuditOptions={}):Promise<
       try {
         const v=await repoVerify(r.path) as Awaited<ReturnType<typeof repoVerify>>&{mode?:string};
         repos.push({path:r.path,class:r.class,install:r.install,expected,version:v.release.version,mode:v.mode??'full',configurationVerified:v.configurationVerified,error:null});
+        if(globalPolicy&&(v.mode??'full')==='full')find({scope:'repo',target:r.path,code:'repo-duplicate-policy',expected:'pointer',actual:'full',detail:`${r.path} holds the full policy, and this machine's Claude Code or Codex also loads it globally, so each request carries it twice. Pointer mode keeps one copy in .agentic-harness/policy.md for agents without the global install.`,fix:`${H} repo install ${r.path} --pointer`});
         if(!v.configurationVerified)find({scope:'repo',target:r.path,code:'repo-drift',expected,actual:v.release.version,detail:`A Harness block differs from its receipt in ${r.path}.`,fix});
         if(expected&&v.release.version!==expected)find({scope:'repo',target:r.path,code:'repo-version-mismatch',expected,actual:v.release.version,detail:`${r.path} is on ${v.release.version}; the active release is ${expected}.`,fix});
       } catch(e) {

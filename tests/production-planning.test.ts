@@ -137,6 +137,20 @@ test('a zero-exit TAP report with a skipped regression still fails', async () =>
   assert.equal((await r.verify()).verified, false);
 });
 
+test('a passing suite is graded on its real output even when a test name looks like a secret', async () => {
+  // Raw TAP from this repo's own redaction tests. Its escaped quotes make redact() mask the totals and the expected line.
+  const report = readFileSync(new URL('./fixtures/redaction-tap.tap', import.meta.url), 'utf8');
+  const r = setup(spec, "if(mode==='suite') { process.stdout.write(fs.readFileSync('suite.tap','utf8')); }");
+  r.put('suite.tap', report);
+  execFileSync('git', ['add', 'suite.tap'], { cwd: r.cwd });
+  await r.init(); await r.finish(); await r.review();
+  const result = await r.verify();
+  assert.equal(result.verified, true, String(result.output));
+  const transcript = readFileSync(String(result.transcript), 'utf8');
+  assert.doesNotMatch(transcript, /A1b2C3d4E5|hunter2/);
+  assert.equal(transcript.match(/result=PASS/g)?.length, 15);
+});
+
 test('production multi-package plans require a final combined candidate gate', () => {
   const first = spec.slice(spec.indexOf('### Slice 1'));
   const second = first.replace('Slice 1','Slice 2').replace('sample.md 1','sample.md 2').replace('Depends on: none','Depends on: slice 1').replace('Wave: 1 sequential','Wave: 2 integration');

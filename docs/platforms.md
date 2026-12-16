@@ -128,8 +128,8 @@ A cloud agent sees only a clone of the project repository. It does not see your 
 
 ```bash
 npm run harness -- repo install PATH --dry-run   # print the planned writes; change nothing
-npm run harness -- repo install PATH             # write the block and the receipt
-npm run harness -- repo install PATH --pointer   # write a short pointer block and the policy file
+npm run harness -- repo install PATH             # new repo: pointer block + policy file; existing repo: keep its mode
+npm run harness -- repo install PATH --full      # write the full policy into the block
 npm run harness -- repo verify PATH              # compare each block with the receipt
 npm run harness -- repo uninstall PATH           # remove only the Harness block
 ```
@@ -169,7 +169,7 @@ Rules:
 
 Rules:
 
-- **Pointer mode:** see [Pointer mode](#pointer-mode). Full mode is the default.
+- **Mode:** a new install uses [Pointer mode](#pointer-mode) (since 2026-12-15). An existing install keeps its recorded mode; a receipt without `mode` is full. `--full` or `--pointer` names a mode and switches to it.
 - **Dry run:** `--dry-run` works for `repo install` and `repo uninstall`. It prints the writes and deletes and changes nothing.
 - **Checks first:** every check runs before the first write. A refusal changes nothing.
 - **Verify:** `repo verify PATH` reads only the receipt and the target files. It works in a clone with no `releases/` folder. It prints `matches` per file, `release`, `configurationVerified`, and `behaviorVerified: false`. The exit code is non-zero when a block does not match.
@@ -183,7 +183,7 @@ Rules:
 
 ### Pointer mode
 
-`repo install PATH --pointer` is an opt-in mode. Full mode stays the default.
+Pointer mode is the default for a new install (since 2026-12-15): a machine with the global policy would otherwise load it twice on every request. Full mode is `repo install PATH --full`. Existing installs keep their mode, and a release sync (`activate`, `rollback`) never switches it.
 
 What it writes:
 
@@ -193,7 +193,7 @@ What it writes:
 
 Rules:
 
-- **Switch modes:** run `repo install PATH --pointer` on a full-mode install to switch to pointer mode. Run `repo install PATH` without `--pointer` to switch back; that removes the policy file. Each run sets the mode, so add `--pointer` to every upgrade of a pointer-mode repo.
+- **Switch modes:** run `repo install PATH --pointer` on a full-mode install to switch to pointer mode. Run `repo install PATH --full` to switch back; that removes the policy file. A run with neither flag keeps the recorded mode. `audit --repos FILE` reports each full-mode repo on a machine with the global policy as `repo-duplicate-policy`.
 - **Verify:** `repo verify PATH` also prints `mode` and `policy.matches`. The policy file must exist, be a regular file, and match the hash in the receipt.
 - **Edited policy file:** if `.agentic-harness/policy.md` differs from the receipt or is missing, `repo install` and `repo uninstall` refuse and change nothing. Restore the file. Or delete it and `.agentic-harness/manifest.json`, then run `repo install PATH --adopt`.
 - **Existing file:** if `.agentic-harness/policy.md` exists and the receipt does not own it, `repo install PATH --pointer` refuses and changes nothing.
@@ -204,11 +204,11 @@ Trade-off:
 
 - Full mode puts the policy in the instruction file. The agent loads it without any action.
 - Pointer mode saves start context in a local session, which already has the policy at user scope. Measured first-call cost of the full block in such a session: +1,279 tokens on Claude Code and +860 on Codex.
-- In pointer mode, an agent with no user-scope policy, for example a cloud agent, must choose to read the file. That is not guaranteed. It is untested on every cloud runtime.
+- In pointer mode, an agent with no user-scope policy, for example a cloud agent, must choose to read the file. That is not guaranteed. One Claude Code cloud session in pointer mode was observed reading `.agentic-harness/policy.md` before its first task (2026-10-10, release 1.4.1; the `claude-cloud` record in `src/platforms.ts`). One session is not a guarantee. Codex cloud and Cursor cloud agents are untested in pointer mode.
 
 Limits:
 
-- Cloud loading is untested on Claude Code cloud, Codex cloud, and Cursor cloud agents. A matching block does not prove that a cloud session loaded it.
+- Cloud loading: one Claude Code cloud session in pointer mode loaded the repo `CLAUDE.md` and read the policy file (2026-10-10). Codex cloud and Cursor cloud agents are untested. A matching block does not prove that a cloud session loaded it.
 - Loading through the `@AGENTS.md` import is untested in fresh sessions until the fresh-session check is rerun.
 - If the two installers leave in a different order than they arrived, the last one to leave tidies up. When Harness installs first and uninstalls first, the DesignOS uninstall deletes the `AGENTS.md` it empties and the stub, because the layout is installer-made (`claude_via_import`, an exact stub, nothing else in `AGENTS.md`). A user-written empty `AGENTS.md` next to such a stub goes too. Anything else in `AGENTS.md` keeps both files.
 - A local session in a full-mode repo loads the policy from user scope and from repo scope. Pointer mode removes most of that duplicate cost.

@@ -10,6 +10,8 @@ Interactive explainer: [the whole project in figures](https://yeruvamaheswar.git
 - **Immutable releases.** Each release has a SHA-256 digest. The CLI refuses a release whose files changed. `rollback` selects an earlier one.
 - **Skills.** Planning, verification, budgeting, and resuming work (the table below lists them). Most load only when you call them by name.
 - **An evidence engine (`ae`).** It marks a plan slice `VERIFIED` only when it saw the Verify command exit 0.
+- `install claude` backs up Claude settings and sets `env.BASH_MAX_OUTPUT_LENGTH` to `8000`. `uninstall claude` restores the previous limit and preserves later settings edits.
+- `harden PATH` reports repository checks without changes. Add `--write` to save the report and verification files under `.agentic-harness/harden/`.
 - **Enforced controls for Claude Code.** `controls install claude` adds deny and ask rules that Claude Code enforces.
 - **Honest status.** `status` separates `configurationVerified` (the files match) from `behaviorVerified` (a fresh session followed them).
 
@@ -107,8 +109,10 @@ pstack, tStack, and Matt Pocock's skills live in their own repos (matt-skills, p
 | multi-agent-planning | stable | Plan software work as verified slices and route each slice to an agent, model, and effort. | /multi-agent-planning; Codex $multi-agent-planning. Also loads by description. |
 | refresh-models | beta | Refresh the model routing table from live discovery and current benchmarks, show the proposed diff, and apply it only after the user approves. | /refresh-models; Codex $refresh-models. Also loads by description. |
 | render-rules | stable | Platform rules and a render.yaml Blueprint checklist for deploying to Render. | /render-rules; Codex $render-rules. Also loads by description. |
+| repo-harden | experimental | Scan one repo's tests, type checks, lint, CI, lockfiles, secrets, and suppressions, then propose fixes as slices. | /repo-harden; Codex $repo-harden. Load only by name. |
 | subagent-budget | stable | Decide how many subagents to start, which provider and model each gets, and at what effort, so usage is spent where it pays and no provider sits idle. | /subagent-budget; Codex $subagent-budget. Also loads by description. |
 | thread-continuity | experimental | Hand a T3 Code task to one fresh thread with the same project, checkout, mode, and the user's original approval, so the successor continues without asking again and never writes beside its predecessor. | /thread-continuity; Codex $thread-continuity. Load only by name. |
+| tldraw-explain | beta | Explain a codebase, architecture, data or control flow, implementation plan, debugging path, or project build as a checked multi-frame tldraw diagram, drawn from the real source files. | /tldraw-explain; Codex $tldraw-explain. Also loads by description. |
 | verify | beta | Check a built product against its contract in a fresh session and report what passes, fails, or is unknown. | /verify; Codex $verify. Load only by name. |
 <!-- END GENERATED: skills -->
 
@@ -186,6 +190,7 @@ Put secret values only in your shell or in the ignored env files (`.env.local`, 
 | `uninstall` refuses | You edited the installed file after installation. Compare with the backup in `.state/backups/` and reconcile by hand |
 | `verify` shows a mismatch | Reinstall the platform, or restore the release folder from Git. The CLI rejects a release whose digest changed |
 | A skill shows `stale` or `modified` in `skills status` | Source changed, or the installed copy was edited. `skills install NAME --replace` updates it after a backup |
+| `audit` reports `builder-stale` or `builder-unsafe` | The installed `~/.agents/bin/md-view.sh` differs from `tools/agents/bin/md-view.sh`, or is not a readable regular file (such as a symlink, directory, or unreadable file). Move it aside to a `.bak` backup first (`mv`), then copy `tools/agents/bin/md-view.sh` to `~/.agents/bin/md-view.sh` |
 | `status` lists the `cursor-user-rules` step as needed | Follow its instruction: after `install cursor-files`, delete the old User Rule once; then run `confirm cursor-user-rules` |
 | `ae check` exits 2 | The guard answered `ask` or `deny`. The JSON names the rule. This is the guard working, not an error |
 

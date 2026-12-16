@@ -1,0 +1,89 @@
+TAP version 13
+# Subtest: redact: every case of the old filter is masked at least as much as before
+    # Subtest: "API_KEY=A1b2C3d4E5A1b2C3d4E5"
+    ok 1 - "API_KEY=A1b2C3d4E5A1b2C3d4E5"
+      ---
+      duration_ms: 0.109416
+      type: 'test'
+      ...
+    # Subtest: "export GITHUB_TOKEN=\\"A1b2C3d4E5A1b2C3d4E5\\" next"
+    ok 2 - "export GITHUB_TOKEN=\\"A1b2C3d4E5A1b2C3d4E5\\" next"
+      ---
+      duration_ms: 0.029875
+      type: 'test'
+      ...
+    # Subtest: "DB_PASSWORD='hunter2' MY_SECRET=x"
+    ok 3 - "DB_PASSWORD='hunter2' MY_SECRET=x"
+      ---
+      duration_ms: 0.030792
+      type: 'test'
+      ...
+    # Subtest: "api_key=A1b2C3d4E5"
+    ok 4 - "api_key=A1b2C3d4E5"
+      ---
+      duration_ms: 0.02925
+      type: 'test'
+      ...
+    # Subtest: "Authorization: Bearer A1b2C3d4E5A1b2C3d4E5A1b2C3d4E5"
+    ok 5 - "Authorization: Bearer A1b2C3d4E5A1b2C3d4E5A1b2C3d4E5"
+      ---
+      duration_ms: 0.030125
+      type: 'test'
+      ...
+    # Subtest: "before\\nX-Api-Key: \\"header-value\\"\\nX-Request-Id: \\"abc\\"\\nafter"
+    ok 6 - "before\\nX-Api-Key: \\"header-value\\"\\nX-Request-Id: \\"abc\\"\\nafter"
+      ---
+      duration_ms: 0.037166
+      type: 'test'
+      ...
+    # Subtest: "before\\nX-Api-Key: 'header-value'\\nX-Request-Id: \\"abc\\"\\nafter"
+    ok 7 - "before\\nX-Api-Key: 'header-value'\\nX-Request-Id: \\"abc\\"\\nafter"
+      ---
+      duration_ms: 0.029042
+      type: 'test'
+      ...
+    # Subtest: "before\\nX-Auth-Token: \\"header-value\\"\\nX-Request-Id: \\"abc\\"\\nafter"
+    ok 8 - "before\\nX-Auth-Token: \\"header-value\\"\\nX-Request-Id: \\"abc\\"\\nafter"
+      ---
+      duration_ms: 0.028583
+      type: 'test'
+      ...
+    # Subtest: "before\\nX-Auth-Token: 'header-value'\\nX-Request-Id: \\"abc\\"\\nafter"
+    ok 9 - "before\\nX-Auth-Token: 'header-value'\\nX-Request-Id: \\"abc\\"\\nafter"
+      ---
+      duration_ms: 0.356541
+      type: 'test'
+      ...
+    # Subtest: "before\\nAuthorization: \\"header-value\\"\\nX-Request-Id: \\"abc\\"\\nafter"
+    ok 10 - "before\\nAuthorization: \\"header-value\\"\\nX-Request-Id: \\"abc\\"\\nafter"
+      ---
+      duration_ms: 0.091458
+      type: 'test'
+      ...
+    # Subtest: "before\\nAuthorization: 'header-value'\\nX-Request-Id: \\"abc\\"\\nafter"
+    ok 11 - "before\\nAuthorization: 'header-value'\\nX-Request-Id: \\"abc\\"\\nafter"
+      ---
+      duration_ms: 0.04225
+      type: 'test'
+      ...
+    # Subtest: "before\\nProxy-Authorization: \\"header-value\\"\\nX-Request-Id: \\"abc\\"\\nafter"
+    ok 12 - "before\\nProxy-Authorization: \\"header-value\\"\\nX-Request-Id: \\"abc\\"\\nafter"
+      ---
+      duration_ms: 0.036959
+      type: 'test'
+      ...
+    # Subtest: "before\\nProxy-Authorization: 'header-value'\\nX-Request-Id: \\"abc\\"\\nafter"
+    ok 13 - "before\\nProxy-Authorization: 'header-value'\\nX-Request-Id: \\"abc\\"\\nafter"
+      ---
+      duration_ms: 0.033583
+      type: 'test'
+      ...
+    # Subtest: "X-Api-Key: \\"ab\\\\\\"cd-SECRET\\""
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0

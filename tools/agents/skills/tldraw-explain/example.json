@@ -1,0 +1,28 @@
+{
+  "prefix": "ex",
+  "kinds": {
+    "core": { "color": "blue", "label": "Core logic" },
+    "tool": { "color": "green", "label": "Tools and MCPs" },
+    "agent": { "color": "orange", "label": "Model routing and agents" },
+    "state": { "color": "violet", "label": "Storage and state" },
+    "gate": { "color": "red", "label": "Gates and circuit breakers" }
+  },
+  "frames": [
+    { "id": "entry", "title": "Entry Points", "dir": "LR", "nodes": [
+      { "id": "cli", "label": "CLI", "sub": "src/cli.ts", "kind": "core" },
+      { "id": "router", "label": "Router", "sub": "src/route.ts", "kind": "agent" },
+      { "id": "db", "label": "State store", "sub": ".state/", "kind": "state" }
+    ]},
+    { "id": "verify", "title": "Verification", "dir": "TB", "nodes": [
+      { "id": "gate", "label": "Release gate", "kind": "gate" },
+      { "id": "mcp", "label": "MCP server", "sub": "src/mcp.ts", "kind": "tool" }
+    ]}
+  ],
+  "rows": [["entry", "verify"]],
+  "edges": [
+    { "from": "cli", "to": "router", "label": "routes task" },
+    { "from": "router", "to": "db", "label": "writes" },
+    { "from": "gate", "to": "mcp", "label": "checks" },
+    { "from": "db", "to": "gate", "label": "feeds" }
+  ]
+}

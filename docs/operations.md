@@ -39,9 +39,10 @@ npm run harness -- skills catalog --check
 npm run harness -- eval list
 npm run harness -- context audit
 npm run harness -- asks --dir <transcripts folder> [--days 30] [--json]
+npm run harness -- usage report [--last 200] [--json]
 ```
 
-`npm test` runs every automated test in temporary homes. It reports its own test count; read it from the output instead of from this page. Automated tests do not call live services or touch your real settings. Behavior cases (`eval run`) start a real headless agent session and spend tokens, so run them on purpose. CI runs typecheck, tests, the pack catalog freshness check, the skills catalog check, and a secret scan (`.github/workflows/checks.yml`). Fresh-session acceptance steps are in [../tests/README.md](../tests/README.md).
+`npm test` runs every automated test in temporary homes. While you work, `npm run test:file -- tests/<name>.test.ts` runs one file in seconds; run the full suite before a commit. It reports its own test count; read it from the output instead of from this page. Automated tests do not call live services or touch your real settings. Behavior cases (`eval run`) start a real headless agent session and spend tokens, so run them on purpose. CI runs typecheck, tests (including `tests/hygiene.test.ts`: no type or lint suppressions, a `docs/README.md` row for every CLI command, and fresh plan pages; and the routing test: `model-tiers.md` and `routing.md` match `routing-table.json`), the pack catalog freshness check, the skills catalog check, and a secret scan (`.github/workflows/checks.yml`). Fresh-session acceptance steps are in [../tests/README.md](../tests/README.md).
 
 ## Asks metrics
 
