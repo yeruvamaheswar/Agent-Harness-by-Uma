@@ -25,6 +25,7 @@ import { register } from './hooks.ts';
 import type { HookCtx, Hooks, RunCtx } from './hooks.ts';
 import { handoffOpen } from './journal.ts';
 import type { Attempt, Journal, SliceRecord } from './journal.ts';
+import { verifyCommand } from './plan.ts';
 import type { Slice } from './plan.ts';
 import { DEFAULT_POLICY, parsePolicy, rankCandidates } from './usage.ts';
 
@@ -244,7 +245,8 @@ const pendingException = new WeakMap<SliceRecord, { reason: string; problem: str
 function guardReviewer(c: RunCtx, s: Slice, rec: SliceRecord) {
   pendingException.delete(rec);
   // the core refuses a CI review and a slice in the wrong state with its own messages
-  if (s.review === 'CI' || !(rec.state === 'AGENT_FINISHED' || (rec.state === 'REVIEWED' && c.flags.has('reject')))) return;
+  // A command-Verify slice in AGENT_FINISHED is not reviewable yet: the core says "run ae verify first".
+  if (s.review === 'CI' || !((rec.state === 'AGENT_FINISHED' && !verifyCommand(s)) || rec.state === 'CHECKED' || (rec.state === 'REVIEWED' && c.flags.has('reject')))) return;
   const reviewer = reviewerFamily(c, s);
   const problem = reviewer && reviewerProblem(reviewer, workFamilies(s, rec), s.id);
   if (!problem) return;

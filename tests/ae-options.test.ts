@@ -270,13 +270,14 @@ test('Accept 6: a reviewer from a family with a work attempt is refused without 
   await interrupt(r, 'quota');
   await handOff(r, LEAD); // a Claude work attempt
   await r.run('finish', r.plan, '1');
+  await r.run('verify', r.plan, '1'); // the reviewer reads a checked candidate
   const before = r.raw();
   await assert.rejects(r.run('review', r.plan, '1', '--by', REVIEW, '--note', 'ok'), /review refused: the reviewer's family Claude .*work attempt 2 \(Claude \(opus\/high\)\).*--exception/);
   await assert.rejects(r.run('review', r.plan, '1', '--by', 'rev', '--model', 'gpt-6.1-sol', '--note', 'ok'), /family OpenAI .*work attempt 1/);
   await assert.rejects(r.run('review', r.plan, '1', '--by', 'Cursor (auto)', '--note', 'ok'), /model family is unknown/);
   assert.equal(r.raw(), before, 'nothing was written');
   const ok = await r.run('review', r.plan, '1', '--by', REVIEW, '--note', 'diff read', '--exception', 'only Claude has quota; a fresh session');
-  assert.equal(ok.to, 'REVIEWED');
+  assert.equal(ok.to, 'VERIFIED');
   assert.equal(ok.reviewerException.reason, 'only Claude has quota; a fresh session');
   assert.match(r.journal().slices['1'].attempts.at(-1)!.reason!, /^reviewer family exception: only Claude has quota/);
 });
@@ -285,7 +286,8 @@ test('Accept 6: another family, a person, or an exception passes; an unknown bui
   const r = repo();
   await started(r);
   await r.run('finish', r.plan, '1');
-  assert.equal((await r.run('review', r.plan, '1', '--by', 'Antigravity (gemini-3-pro)', '--note', 'ok')).to, 'REVIEWED', 'Gemini did not build it');
+  await r.run('verify', r.plan, '1');
+  assert.equal((await r.run('review', r.plan, '1', '--by', 'Antigravity (gemini-3-pro)', '--note', 'ok')).to, 'VERIFIED', 'Gemini did not build it');
   // unit rules
   const s = { id: '1', model: 'Cursor (auto)', fallback: '', review: REVIEW } as Slice;
   const rec = { attempts: [{ n: 1, kind: 'work', at: 'x' }] } as unknown as SliceRecord;
@@ -303,8 +305,9 @@ test('Accept 6: another family, a person, or an exception passes; an unknown bui
   await l.run('next', l.plan, '--lead-id', 'L1');
   const key = (await l.run('start', l.plan, '1', '--lead-id', 'L1')).launchKey;
   await l.run('finish', l.plan, '1', '--launch-key', key, '--lead-id', 'L1');
+  await l.run('verify', l.plan, '1', '--lead-id', 'L1');
   await assert.rejects(l.run('review', l.plan, '1', '--by', 'rev', '--note', 'ok', '--lead-id', 'L1'), /the slice's Review line \(Claude \(opus\/medium\)\)/);
-  assert.equal((await l.run('review', l.plan, '1', '--by', 'rev', '--model', 'gpt-6.1-sol', '--note', 'ok', '--lead-id', 'L1')).to, 'REVIEWED');
+  assert.equal((await l.run('review', l.plan, '1', '--by', 'rev', '--model', 'gpt-6.1-sol', '--note', 'ok', '--lead-id', 'L1')).to, 'VERIFIED');
 });
 
 // ---- Accept 7: nothing switches back by itself ----

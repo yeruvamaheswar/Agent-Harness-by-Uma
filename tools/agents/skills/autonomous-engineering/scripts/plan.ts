@@ -7,7 +7,7 @@ import type { Production } from './production.ts';
 // Plan reader for the multi-agent-planning format (references/slice-format.md).
 // It reads slice blocks and rewrites only the State and Evidence lines of one block.
 
-export const STATES = ['PLANNED', 'READY', 'IN_PROGRESS', 'AGENT_FINISHED', 'BLOCKED', 'FAILED', 'REVIEWED', 'VERIFIED', 'ACCEPTED', 'INTEGRATED'] as const;
+export const STATES = ['PLANNED', 'READY', 'IN_PROGRESS', 'AGENT_FINISHED', 'BLOCKED', 'FAILED', 'CHECKED', 'REVIEWED', 'VERIFIED', 'ACCEPTED', 'INTEGRATED'] as const;
 export type State = typeof STATES[number];
 export type WaveKind = 'sequential' | 'parallel' | 'integration';
 // Workload class, for the adaptive profile. `heavy`: the work or Verify runs a heavy job (Playwright e2e, xcodebuild, video encode).

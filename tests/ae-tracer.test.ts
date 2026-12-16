@@ -178,10 +178,10 @@ test('Accept 1: worker B continues worker A from one packet; the finished file i
   assert.equal(wcp.by, 'worker');
   assert.equal(r.sha('a.ts'), aHash, 'the finished file is unchanged');
 
-  // finish, review by another family, verify: VERIFIED
+  // finish, verify (CHECKED), then review by another family: VERIFIED
   await r.run('finish', r.plan, '1', '--launch-key', 'ae:p#1/a2', '--summary', 'b.ts complete');
-  await r.run('review', r.plan, '1', '--by', 'claude-opus-fresh-review', '--note', 'diff read; a.ts untouched');
-  const v = await r.run('verify', r.plan, '1');
+  assert.equal((await r.run('verify', r.plan, '1')).state, 'CHECKED');
+  const v = await r.run('review', r.plan, '1', '--by', 'claude-opus-fresh-review', '--note', 'diff read; a.ts untouched');
   assert.equal(v.verified, true);
   assert.equal(v.state, 'VERIFIED');
   j = r.journal();

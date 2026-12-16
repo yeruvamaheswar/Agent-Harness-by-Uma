@@ -4,7 +4,7 @@ import { closeSync, existsSync, fsyncSync, lstatSync, linkSync, openSync, readdi
 import { basename, dirname, join, posix } from 'node:path';
 import { protectedRel, redact } from './guard.ts';
 import { attemptLimit } from './production.ts';
-import { definitionDigest } from './plan.ts';
+import { definitionDigest, verifyCommand } from './plan.ts';
 import type { Plan, Slice, State } from './plan.ts';
 import type { RunCharter } from './run.ts';
 import type { CapacityDecision, CapacityState } from './capacity.ts';
@@ -101,7 +101,11 @@ const hex12 = (text: string) => createHash('sha256').update(text).digest('hex').
 const ALLOWED: Record<State, State[]> = {
   PLANNED: ['READY'], READY: ['IN_PROGRESS'],
   IN_PROGRESS: ['AGENT_FINISHED', 'BLOCKED', 'READY', 'FAILED'],
-  AGENT_FINISHED: ['REVIEWED', 'VERIFIED', 'ACCEPTED', 'READY', 'FAILED'],
+  // A slice with a Verify command goes AGENT_FINISHED -> verify -> CHECKED -> review -> VERIFIED: deterministic checks
+  // run before a cross-family reviewer reads the diff. REVIEWED is the manual-Verify path (review, then sign-off) and
+  // the order of journals written by older engines.
+  AGENT_FINISHED: ['CHECKED', 'REVIEWED', 'VERIFIED', 'ACCEPTED', 'READY', 'FAILED'],
+  CHECKED: ['VERIFIED', 'READY', 'FAILED', 'AGENT_FINISHED'],
   REVIEWED: ['VERIFIED', 'ACCEPTED', 'READY', 'FAILED'],
   BLOCKED: ['IN_PROGRESS'], FAILED: ['READY'], VERIFIED: ['INTEGRATED', 'AGENT_FINISHED'], INTEGRATED: [],
   // ACCEPTED: a person signed off on a manual Verify step; the engine observed nothing.
@@ -328,7 +332,7 @@ export function createJournal(plan: Plan, profile: ProfileName, allow: string[],
     rec.state = s.state;
     // Plan states are claims. In-flight work restarts. Finished-or-later work needs a verify run.
     if (s.state === 'IN_PROGRESS') move(rec, 'READY', 'imported in-progress claim; restart', at, true);
-    else if (['AGENT_FINISHED', 'REVIEWED', 'VERIFIED', 'ACCEPTED', 'INTEGRATED'].includes(s.state)) move(rec, 'AGENT_FINISHED', 'imported claim; needs verify', at, true, { state: s.state, evidence: redact(s.evidence) });
+    else if (['AGENT_FINISHED', 'CHECKED', 'REVIEWED', 'VERIFIED', 'ACCEPTED', 'INTEGRATED'].includes(s.state)) move(rec, 'AGENT_FINISHED', 'imported claim; needs verify', at, true, { state: s.state, evidence: redact(s.evidence) });
     slices[s.id] = rec;
   }
   return { schemaVersion: 1, plan: plan.path.split('/').pop()!, profile, authority: { allow, grantedBy: 'user', at }, createdAt: at, updatedAt: at, slices };
@@ -478,12 +482,14 @@ export const overlap = (a: string[], b: string[]) => a.some(x => b.some(y => wit
 // ACCEPTED counts for dependencies and done, so a manual-check slice does not block the plan.
 export const settled = (s: State) => s === 'VERIFIED' || s === 'ACCEPTED' || s === 'INTEGRATED';
 
-// Finished work that waits for the coordinator after an interruption: review first, then verify.
+// Finished work that waits for the coordinator: verify first (deterministic), then the cross-family review.
+// A manual Verify step has nothing to run, so its review comes first and the person's sign-off last.
 export function awaiting(journal: Journal, plan: Plan) {
   const at = (pick: (s: Slice, st: State) => boolean) => plan.slices.filter(s => pick(s, journal.slices[s.id].state)).map(s => s.id);
+  const manual = (s: Slice) => !verifyCommand(s);
   return {
-    needsReview: at((s, st) => st === 'AGENT_FINISHED' && s.review !== 'CI'),
-    needsVerify: at((s, st) => st === 'REVIEWED' || (st === 'AGENT_FINISHED' && s.review === 'CI')),
+    needsVerify: at((s, st) => st === 'REVIEWED' || (st === 'AGENT_FINISHED' && (!manual(s) || s.review === 'CI'))),
+    needsReview: at((s, st) => st === 'CHECKED' || (st === 'AGENT_FINISHED' && manual(s) && s.review !== 'CI')),
   };
 }
 

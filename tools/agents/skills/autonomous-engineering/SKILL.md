@@ -54,9 +54,9 @@ For `evaluation: production-v1`, read `../multi-agent-planning/references/produc
    - `BLOCKED.md`: `ae block PLAN N --reason TEXT`. Check the question with step 4 first.
    - The worker stopped, crashed, or was lost, or a provider error or a limit stopped it: FAILOVER mode. A usage warning: USAGE mode.
    - The worker reports that the work itself failed: `ae fail PLAN N --reason TEXT`.
-6. Review the slice (REVIEW mode). Skip this step when `Review:` is `CI`.
-7. Make sure the slice's changes are in the plan's checkout. Then run `ae verify PLAN N`. On failure inspect full evidence before dispatch. Production stops after the third failed attempt. Legacy plans retain the fallback attempt. When it passes, run `drift-check` and write its line in Execution state. At the end of a wave, add its second reader.
-8. After every verify, finish, fail, block, or interrupt, run `ae next` at once and start the new batch. Never wait for the rest of a wave. On T3, each `delegate_task` completion is its own trigger. Repeat until `done` is true, or a stop condition applies.
+6. Make sure the slice's changes are in the plan's checkout. Then run `ae verify PLAN N`: the deterministic checks come first. On failure inspect full evidence before dispatch; never send a failing diff to a reviewer. A pass moves the slice to CHECKED, or to VERIFIED when `Review:` is `CI`. Production stops after the third failed attempt. Legacy plans retain the fallback attempt.
+7. Review the CHECKED slice (REVIEW mode). Its approval moves it to VERIFIED. A manual Verify step has nothing to run: review it first, then `ae verify PLAN N --manual`. When the slice is VERIFIED, run `drift-check` and write its line in Execution state. At the end of a wave, add its second reader.
+8. After every verify, review, finish, fail, block, or interrupt, run `ae next` at once and start the new batch. Never wait for the rest of a wave. On T3, each `delegate_task` completion is its own trigger. Repeat until `done` is true, or a stop condition applies.
 
 - Waves are labels. `ae next` fills free slots across waves. Kept limits: running slices own disjoint files; profile width caps the batch; a `sequential` or `integration` slice runs alone; stop on a usage limit. Run browser-heavy Verify steps one at a time.
 - Never commit, push, merge, or deploy. `ae integrate` needs the user's approval and a real ref. `ae unblock` records a user decision; run it only after the user decides.
@@ -86,7 +86,7 @@ Claude is always the lead. Only a Claude lead picks a replacement. A Codex, Grok
 4. `block`: no candidate qualifies. Run `ae checkpoint`, then `ae block`. Tell the user. Never buy usage or switch to a paid API.
 
 ## REVIEW mode
-1. Pick a reviewer from a different model family than the builder. The reviewer reads the actual diff, not the worker's summary.
+1. Review only a CHECKED slice: its deterministic checks passed on the files the reviewer reads (`ae review` refuses an AGENT_FINISHED slice that has a Verify command). Pick a reviewer from a different model family than the builder. The reviewer reads the actual diff, not the worker's summary.
 2. Record it: `ae review PLAN N --by REVIEWER --note TEXT` (production needs the six-key JSON rubric), or with `--reject` when the reviewer finds a defect. The slice then returns to READY on the attempt ladder.
 3. For a product contract, tell the user to run the `verify` skill in a fresh session.
 

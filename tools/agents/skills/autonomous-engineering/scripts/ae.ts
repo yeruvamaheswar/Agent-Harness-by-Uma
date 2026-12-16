@@ -411,7 +411,7 @@ const handlers: Record<string, (c: Ctx) => Promise<Result> | Result> = {
     const h = guard(c, s, rec, 'finish'), a = openAttempt(rec), at = c.now.toISOString();
     if (a) { a.outcome = 'finished'; a.endedAt = at; a.summary = c.args.flags.get('summary'); runHook('attemptEnded', h, a); }
     move(rec, 'AGENT_FINISHED', 'worker reported done (a claim, not verified)', at);
-    return { ...fromTo(rec, s.id, from), next: 'review, then verify' };
+    return { ...fromTo(rec, s.id, from), next: verifyCommand(s) ? 'verify (deterministic checks), then review' : 'review, then verify --manual' };
   },
 
   block(c) {
@@ -435,10 +435,19 @@ const handlers: Record<string, (c: Ctx) => Promise<Result> | Result> = {
   },
 
   // --reject: the reviewer found a defect. The slice goes back to READY as a failed attempt on the attempt ladder.
+  // A slice with a Verify command is reviewed only once it is CHECKED: its deterministic checks passed on these files.
   review(c) {
     const { s, rec } = c.slice(c.args.slice), from = rec.state, by = need(c.args, 'by'), note = need(c.args, 'note'), reject = c.args.flags.has('reject');
-    expect(rec, s.id, ...(reject ? ['AGENT_FINISHED', 'REVIEWED'] : ['AGENT_FINISHED']));
     if (s.review === 'CI') throw new Error(`slice ${s.id} has Review: CI; run verify instead`);
+    const manual = !verifyCommand(s);
+    if (!manual && rec.state === 'AGENT_FINISHED') throw new Error(`slice ${s.id} is AGENT_FINISHED and its deterministic checks have not passed; run ae verify first. A reviewer never reads a diff that fails them. Nothing was written`);
+    expect(rec, s.id, ...(manual ? (reject ? ['AGENT_FINISHED', 'REVIEWED'] : ['AGENT_FINISHED']) : (reject ? ['CHECKED', 'REVIEWED'] : ['CHECKED'])));
+    // The review binds the checked files: a change after the check needs a new check first.
+    const checked = rec.state === 'CHECKED' ? rec.evidence.filter(e => !e.stale).at(-1) : undefined;
+    // A rejection needs no candidate: it reads nothing and must work even when the tree is not clean.
+    const current = rec.state === 'CHECKED' && !reject ? (s.production ? candidate(c) : fingerprint(c.root, s.files, engineOwned(c.root, c.planPath, c.jfile))) : undefined;
+    if (rec.state === 'CHECKED' && !reject && (s.production ? checked?.candidate : checked?.fingerprint) !== current)
+      throw new Error(`slice ${s.id}: files changed after the check (${(s.production ? checked?.candidate : checked?.fingerprint) ?? 'none'} -> ${current}); run ae verify again before the review. Nothing was written`);
     // every worker that wrote this slice is a builder, also one that handed it off
     const builders = new Set(rec.attempts.filter(a => a.kind === 'work' && a.taskId).map(a => a.taskId));
     if (builders.has(by)) throw new Error(`reviewer "${by}" is a builder's task for this slice; the reviewer must be independent`);
@@ -446,14 +455,20 @@ const handlers: Record<string, (c: Ctx) => Promise<Result> | Result> = {
     const attempt: Attempt = { n: rec.attempts.length + 1, kind: 'review', at, provider: f.get('provider'), model: f.get('model'), effort: f.get('effort') };
     if (reject) {
       attempt.signature = failureSignature(note);
+      // the check covered the rejected candidate; the next attempt needs a new one
+      if (rec.state === 'CHECKED') for (const e of rec.evidence) e.stale = true;
       const out = recordFailure(rec, attempt, at, `review rejected by ${by}: ${note}`);
       return { ...fromTo(rec, s.id, from), failures: failures(rec).length, why: out.why, next: rec.state === 'READY' ? 'dispatch again: the attempt ladder picks the target' : 'FAILED: only unblock --reason (a user decision) restarts it' };
     }
     rec.attempts.push({ ...attempt, outcome: 'finished', endedAt: at, summary: note });
     if (s.production) validateRubric(note);
-    rec.review = { by, note, at, ...(s.production ? { candidate: candidate(c) } : {}) };
+    rec.review = { by, note, at, ...(s.production ? { candidate: current ?? candidate(c) } : {}) };
+    if (rec.state === 'CHECKED') {
+      move(rec, 'VERIFIED', `reviewed by ${by} after a passing check`, rec.review.at);
+      return { ...fromTo(rec, s.id, from), verified: true, evidence: checked, next: 'run ae next: dependents may be READY' };
+    }
     move(rec, 'REVIEWED', `reviewed by ${by}`, rec.review.at);
-    return { ...fromTo(rec, s.id, from), next: 'verify' };
+    return { ...fromTo(rec, s.id, from), next: 'verify --manual (a person signs off)' };
   },
 
   // verify runs in two phases (PHASED below): the lock is held only to check and to record.
@@ -576,7 +591,7 @@ const handlers: Record<string, (c: Ctx) => Promise<Result> | Result> = {
       a.taskId = taskId; h.taskId = taskId;
       for (const k of ['provider', 'model', 'effort'] as const) if (f.get(k)) a[k] = f.get(k);
       h.history.push({ at, phase: 'TRANSFERRED', note: `task ${taskId} attached by lead ${lead}` });
-      return { slice: s.id, state: rec.state, handoff: h, attached: taskId, next: 'the replacement continues; finish, review, and verify as usual' };
+      return { slice: s.id, state: rec.state, handoff: h, attached: taskId, next: 'the replacement continues; finish, verify, and review as usual' };
     }
     if (h.phase === 'CLOSED') throw new Error(`transfer: the last handoff is CLOSED (the slice left IN_PROGRESS); run ae prepare and ae checkpoint again`);
     if (h.phase !== 'CHECKPOINTED') throw new Error(`transfer: the handoff is ${h.phase}; run ae checkpoint first`);
@@ -592,7 +607,7 @@ const handlers: Record<string, (c: Ctx) => Promise<Result> | Result> = {
     h.phase = 'TRANSFERRED'; h.lead = lead; if (taskId) h.taskId = taskId;
     h.history.push({ at, phase: 'TRANSFERRED', note: `lead ${lead} transferred to ${h.to}${taskId ? `, task ${taskId}` : '; no task yet'}` });
     rec.history.push({ at, from: 'IN_PROGRESS', to: 'IN_PROGRESS', reason: `handoff: ${h.from.label} -> ${h.to} (lead ${lead}): ${h.reason}; not a failed attempt` });
-    return { slice: s.id, state: rec.state, handoff: h, failures: failures(rec).length, next: taskId ? 'the replacement continues; finish, review, and verify as usual' : 'ae handoff for the note, delegate it, then ae transfer --task-id ID' };
+    return { slice: s.id, state: rec.state, handoff: h, failures: failures(rec).length, next: taskId ? 'the replacement continues; finish, verify, and review as usual' : 'ae handoff for the note, delegate it, then ae transfer --task-id ID' };
   },
 
   // The lead records that the worker stopped. The attempt stays open; the fix budget does not move (DEC-21).
@@ -712,7 +727,8 @@ function prepareRun(c: Ctx, s: Slice, rec: SliceRecord, command: string, what: s
   if (!(secs > 0) || !Number.isFinite(secs)) throw new Error(`--timeout must be a positive number of seconds`);
   const prepared = new Prepared(command, secs, snapOf(c, s, rec), controls);
   if (s.production) {
-    if (what === 'verify' && rec.review?.candidate !== prepared.snap.fp) throw new Error('production: review missing or stale. Reject stale review and re-review the current candidate.');
+    // A legacy journal reviewed first: that review must still match the candidate. The CHECKED path reviews after verify.
+    if (what === 'verify' && rec.state === 'REVIEWED' && rec.review?.candidate !== prepared.snap.fp) throw new Error('production: review missing or stale. Reject stale review and re-review the current candidate.');
     prepared.checks = s.production.checks;
   }
   return prepared;
@@ -729,13 +745,15 @@ const PHASED: Record<string, Phased> = {
   verify: {
     prepare(c) {
       const { s, rec } = c.slice(c.args.slice), from = rec.state, f = c.args.flags;
-      if (rec.state === 'AGENT_FINISHED' && s.review !== 'CI') throw new Error(`slice ${s.id} is AGENT_FINISHED and not CI-reviewed; run review first`);
-      expect(rec, s.id, 'REVIEWED', 'AGENT_FINISHED');
       const command = verifyCommand(s), manual = f.has('manual');
+      // Deterministic checks first: AGENT_FINISHED (or CHECKED, to check again) runs the command before any review.
       if (command) {
         if (manual) throw new Error(`slice ${s.id} has a Verify command; --manual is refused`);
+        expect(rec, s.id, 'AGENT_FINISHED', 'CHECKED', 'REVIEWED');
         return prepareRun(c, s, rec, command, 'verify');
       }
+      if (rec.state === 'AGENT_FINISHED' && s.review !== 'CI') throw new Error(`slice ${s.id} has a manual Verify step and is not reviewed; run review first, then verify --manual`);
+      expect(rec, s.id, 'REVIEWED', 'AGENT_FINISHED');
       if (!manual) throw new Error(`slice ${s.id} has a manual Verify step; run verify --manual --by NAME --note TEXT`);
       // A person's sign-off is ACCEPTED, never VERIFIED: the engine observed nothing. One phase; nothing runs.
       const evidence: Evidence = { kind: 'manual', by: need(c.args, 'by'), note: need(c.args, 'note'), at: c.now.toISOString(), gitHead: git(c.root, 'rev-parse', 'HEAD') ?? 'none', fingerprint: fingerprint(c.root, s.files, engineOwned(c.root, c.planPath, c.jfile)) };
@@ -756,6 +774,7 @@ const PHASED: Record<string, Phased> = {
         if (run.transcript) appendFileSync(run.transcript, 'FAIL: untracked files after verification\n');
       }
       if (run.exitCode !== 0) {
+        if (rec.state === 'CHECKED') for (const e of rec.evidence) e.stale = true;
         const attempt: Attempt = { n: rec.attempts.length + 1, kind: 'verify', at: c.now.toISOString(), ...(run.transcript ? { transcript: run.transcript } : {}), ...(run.exitCode !== undefined ? { exitCode: run.exitCode } : {}), ...(run.timeout ? { timeout: run.timeout } : {}), ...(run.signal ? { signal: run.signal } : {}), outputTail: tail, signature: failureSignature(tail) };
         const out = recordFailure(rec, attempt, c.now.toISOString(), `verify failed (${run.timedOut ? 'timeout' : run.signal ? `signal ${run.signal}` : `exit ${run.exitCode ?? 'unknown'}`}): ${redact(p.command)}`);
         return { ...fromTo(rec, s.id, from), verified: false, exitCode: run.exitCode, timedOut: run.timedOut, failures: failures(rec).length, why: out.why, outputTail: tail, ...p.controls.report };
@@ -763,9 +782,15 @@ const PHASED: Record<string, Phased> = {
       const evidence: Evidence = { kind: 'command', ...(run.transcript ? { transcript: run.transcript } : {}), command: redact(p.command), exitCode: 0, durationMs: run.durationMs, outputTail: tail, by: 'engine', at: c.now.toISOString(), gitHead: git(c.root, 'rev-parse', 'HEAD') ?? 'none', fingerprint: s.production ? fingerprint(c.root, s.files, engineOwned(c.root, c.planPath, c.jfile)) : now.fp,
         ...(s.production ? { candidate: now.fp } : {}) };
       rec.evidence.push(evidence);
-      // VERIFIED only from a command the engine ran.
-      move(rec, 'VERIFIED', 'verify command exit 0', evidence.at);
-      return { ...fromTo(rec, s.id, from), verified: true, evidence, next: 'run ae next: dependents may be READY', ...p.controls.report };
+      // VERIFIED only from a command the engine ran. A slice with a model reviewer stops at CHECKED: the cross-family
+      // review comes after the deterministic checks, so a reviewer never reads a diff that fails them.
+      if (rec.state === 'REVIEWED' || s.review === 'CI') {
+        move(rec, 'VERIFIED', 'verify command exit 0', evidence.at);
+        return { ...fromTo(rec, s.id, from), verified: true, evidence, next: 'run ae next: dependents may be READY', ...p.controls.report };
+      }
+      if (rec.state === 'AGENT_FINISHED') move(rec, 'CHECKED', 'verify command exit 0; waits for the cross-family review', evidence.at);
+      else rec.history.push({ at: evidence.at, from: rec.state, to: rec.state, reason: 'checked again: verify command exit 0' });
+      return { ...fromTo(rec, s.id, from), verified: false, checked: true, evidence, next: `cross-family review of this candidate: ae review PLAN ${s.id} --by REVIEWER --note TEXT (or --reject)`, ...p.controls.report };
     },
   },
   // checkpoint --run-check: the slice's Verify command, run by the engine. The result goes to `checkpoint.check`,
@@ -851,7 +876,7 @@ async function recover(b: Base, text: string, waitMs: number): Promise<Result> {
     const staleEvidence: Result[] = [];
     for (const s of plan.slices) {
       const rec = journal.slices[s.id];
-      if (rec.state !== 'VERIFIED' && rec.state !== 'ACCEPTED') continue;
+      if (rec.state !== 'VERIFIED' && rec.state !== 'ACCEPTED' && rec.state !== 'CHECKED') continue;
       // Files that fail validation are never read, and their evidence cannot be trusted: report it as stale.
       if (unchecked.has(s.id)) { staleEvidence.push({ slice: s.id, recorded: 'unchecked', current: null, note: 'Files fail validation; not fingerprinted' }); continue; }
       const e = rec.evidence.filter(x => !x.stale).at(-1), cur = fingerprint(root, s.files, engineOwned(root, planPath, jfile));
@@ -914,7 +939,7 @@ async function recover(b: Base, text: string, waitMs: number): Promise<Result> {
 
     let applied: Result[] = [];
     if (apply) {
-      // every stale VERIFIED or ACCEPTED slice, also one with no live evidence at all (recorded: null)
+      // every stale VERIFIED, ACCEPTED or CHECKED slice, also one with no live evidence at all (recorded: null)
       applied = staleEvidence.map(x => {
         const rec = journal.slices[x.slice as string], was = rec.state;
         for (const e of rec.evidence) e.stale = true;
@@ -946,7 +971,7 @@ async function recover(b: Base, text: string, waitMs: number): Promise<Result> {
       next: { batch: nb.batch.map(s => s.id), running: nb.running, waiting: nb.waiting, deferred: nb.deferred, ...(capacity ? { capacity } : {}) },
       done: plan.slices.every(s => settled(journal.slices[s.id].state)),
       ...sections('recoverSection', journal, sectionEnv(b)),
-      ...(apply ? { applied } : { hint: 'read-only: nothing was written. recover --apply demotes stale VERIFIED and ACCEPTED slices and reconciles the plan lines' }),
+      ...(apply ? { applied } : { hint: 'read-only: nothing was written. recover --apply demotes stale CHECKED, VERIFIED and ACCEPTED slices and reconciles the plan lines' }),
       ...(planChanged ? { rebuild: `~/.agents/bin/md-view.sh ${args.plan}` } : {}),
     };
   };
@@ -1077,7 +1102,7 @@ export async function main(argv: string[], deps: Deps): Promise<Result> {
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main(process.argv.slice(2), { cwd: process.cwd() }).then(
-    r => { console.log(process.argv[2] === 'report' && !process.argv.includes('--json') ? renderReport(r) : JSON.stringify(r, null, 2)); if (process.argv[2] === 'verify' && r.transcript && r.verified !== true) process.exitCode = 1; if (process.argv[2] === 'check' && typeof r.exitCode === 'number') process.exitCode = r.exitCode; },
+    r => { console.log(process.argv[2] === 'report' && !process.argv.includes('--json') ? renderReport(r) : JSON.stringify(r, null, 2)); if (process.argv[2] === 'verify' && r.transcript && r.verified !== true && r.checked !== true) process.exitCode = 1; if (process.argv[2] === 'check' && typeof r.exitCode === 'number') process.exitCode = r.exitCode; },
     e => { process.stderr.write(`error: ${e instanceof Error ? e.message : String(e)}\n`); process.exitCode = 1; },
   );
 }

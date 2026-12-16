@@ -52,8 +52,9 @@ const jr = (dir: string) => join(dir, 'plans/sandbox.run.json');
 const rec = (dir: string) => join(dir, 'plans/sandbox.record.json');
 const fixtureReview = (dir: string) => {
   // This is a fixture review, explicitly permitted by the test contract; no live model session.
-  ae(dir, 'review', ['--by', 'Claude (opus/medium)', '--note', 'fixture files checked independently', '--exception', 'fake CLI shim regression fixture, no live reviewer']);
+  // Deterministic checks first, then the review of the checked candidate.
   ae(dir, 'verify', ['--by', 'fixture-lead']);
+  ae(dir, 'review', ['--by', 'Claude (opus/medium)', '--note', 'fixture files checked independently', '--exception', 'fake CLI shim regression fixture, no live reviewer']);
 };
 const scenarios = new Map<string, string>();
 

@@ -153,15 +153,14 @@ test('Accept 4: every journal written in a run that uses every new field passes 
   await r.run('transfer', r.plan, '1', '--lead', LEAD, '--task-id', 'task-1b', '--provider', 'claudeAgent', '--model', 'claude-sonnet-5-5', '--effort', 'high');
   r.put('lib/y.ts', 'export const y = 1;\n');
   await r.run('finish', r.plan, '1', '--launch-key', 'ae:p#1/a2');
-  await r.run('review', r.plan, '1', '--by', 'reviewer', '--note', 'ok');
   await r.run('verify', r.plan, '1');
+  await r.run('review', r.plan, '1', '--by', 'reviewer', '--note', 'ok');
   // slice 2: block and unblock keep the worker's launch key; a failed verify records a number exit code
   await r.run('start', r.plan, '2');
   await r.run('block', r.plan, '2', '--reason', 'waits for the api decision');
   await r.run('unblock', r.plan, '2', '--reason', 'decided');
   await r.run('checkpoint', r.plan, '2', '--launch-key', 'ae:p#2/a1', '--next', 'write b.ts');
   await r.run('finish', r.plan, '2');
-  await r.run('review', r.plan, '2', '--by', 'reviewer', '--note', 'ok');
   await r.run('verify', r.plan, '2');
 
   const j = JSON.parse(r.written.at(-1)!.text) as Journal;
@@ -180,7 +179,7 @@ test('Accept 4: every journal written in a run that uses every new field passes 
   assert.equal(typeof j.slices['2'].attempts.at(-1)!.exitCode, 'number');
   assert.equal(j.schemaVersion, 1);
   // every journal on disk after every command
-  assert.equal(r.written.length, 24, "one journal per command");
+  assert.equal(r.written.length, 23, "one journal per command (slice 2 fails its check, so it gets no review)");
   for (const w of r.written) assertContract(w.text, `after "${w.cmd}"`);
   // and the .bak the last save kept
   assertContract(readFileSync(r.jfile + '.bak', 'utf8'), '.bak');
