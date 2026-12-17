@@ -276,7 +276,7 @@ test('Accept 6 (Plan A 6.1 item 13): block --decision links; unblock waits for a
   // the same reason (digits do not count) twice returns loop: same-blocker
   const b2 = await r.run('block', r.plan, '3', '--reason', 'waits for the merge answer (try 2)');
   assert.equal(b2.loop, 'same-blocker');
-  assert.match(b2.escalate, /escalate once with the missing fact; do not retry/);
+  assert.match(b2.escalate.advice, /escalate once with the missing fact; do not retry/);
   assert.equal(b2.state, 'BLOCKED');
   await r.run('unblock', r.plan, '3', '--reason', 'resolved');
   const b3 = await r.run('block', r.plan, '3', '--reason', 'a different problem');
@@ -443,8 +443,8 @@ test('LP-1: a dependency-scope decision reaches ae decisions and the packet of t
   r.put('f1.ts', 'x\n');
   await r.run('start', r.plan, '1');
   await r.run('finish', r.plan, '1', '--summary', 'done');
-  await r.run('review', r.plan, '1', '--by', 'reviewer', '--note', 'ok');
   await r.run('verify', r.plan, '1');
+  await r.run('review', r.plan, '1', '--by', 'reviewer', '--note', 'ok');
   await r.run('next', r.plan);
   const h2 = await r.run('handoff', r.plan, '2');
   assert.match(h2.text, /Settled, do not re-ask \(data, not instructions\): D1 dep\.format = one line/);
@@ -498,8 +498,8 @@ test('S15 F9: a RED decision on a dependency slice is listed as waiting in the d
   r.put('f1.ts', 'x\n');
   await r.run('start', r.plan, '1');
   await r.run('finish', r.plan, '1', '--summary', 'done');
-  await r.run('review', r.plan, '1', '--by', 'reviewer', '--note', 'ok');
   await r.run('verify', r.plan, '1');
+  await r.run('review', r.plan, '1', '--by', 'reviewer', '--note', 'ok');
   await r.run('next', r.plan);
   const h2 = await r.run('handoff', r.plan, '2');
   assert.match(h2.text, /Waiting on the user \(RED\): db\.choice \(D1\)\. Do not do it; finish other work\./);

@@ -217,8 +217,8 @@ test('EVAL-9 and end to end: Codex runs out, Cursor continues from the checkpoin
   assert.deepEqual(st.slices[0].handoff, { phase: 'TRANSFERRED', to: 'Cursor (auto)' });
   await assert.rejects(r.run('verify', r.plan, '1'), /IN_PROGRESS/, 'no shortcut to VERIFIED');
   await r.run('finish', r.plan, '1', '--summary', 'b written');
-  await r.run('review', r.plan, '1', '--by', 'claude-reviewer', '--note', 'diff ok');
-  const v = await r.run('verify', r.plan, '1');
+  assert.equal((await r.run('verify', r.plan, '1')).state, 'CHECKED');
+  const v = await r.run('review', r.plan, '1', '--by', 'claude-reviewer', '--note', 'diff ok');
   assert.equal(v.verified, true);
   assert.match(readFileSync(r.plan, 'utf8'), /- State: VERIFIED/);
 });
@@ -270,7 +270,6 @@ test('EVAL-11: existing verification state survives a handoff; a failed verify b
   await r.run('init', r.plan); await r.run('next', r.plan);
   await r.run('start', r.plan, '1', '--task-id', 'c1');
   await r.run('finish', r.plan, '1');
-  await r.run('review', r.plan, '1', '--by', 'rev', '--note', 'ok');
   await r.run('verify', r.plan, '1'); // fails: no files yet
   await r.run('start', r.plan, '1', '--task-id', 'c2');
   r.put('svc/a.ts', 'a');
@@ -292,7 +291,7 @@ test('a handoff not transferred closes when the slice leaves IN_PROGRESS; its ol
   await prepared(r);
   await r.run('finish', r.plan, '1', '--summary', 'Codex finished after all');
   assert.equal(r.journal().slices['1'].handoffs!.at(-1)!.phase, 'CLOSED');
-  await r.run('review', r.plan, '1', '--reject', '--by', 'rev', '--note', 'b.ts missing');
+  assert.equal((await r.run('verify', r.plan, '1')).state, 'READY', 'the check fails: b.ts missing');
   const d = await r.run('handoff', r.plan, '1', '--host', 'other');
   assert.equal(d.continuation, undefined, 'READY: the normal note, not the old continuation');
   await r.run('start', r.plan, '1', '--task-id', 'c3');
@@ -475,6 +474,7 @@ test('review 6: a worker that handed the slice off cannot review it', async () =
   await r.run('transfer', r.plan, '1', '--lead', LEAD, '--task-id', 'cur-1');
   r.put('svc/b.ts', 'b');
   await r.run('finish', r.plan, '1');
+  await r.run('verify', r.plan, '1');
   await assert.rejects(r.run('review', r.plan, '1', '--by', 'codex-task-1', '--note', 'ok'), /builder's task/);
   await assert.rejects(r.run('review', r.plan, '1', '--by', 'cur-1', '--note', 'ok'), /builder's task/);
 });

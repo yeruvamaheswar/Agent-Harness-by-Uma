@@ -25,6 +25,7 @@ import { register } from './hooks.ts';
 import type { HookCtx, Hooks, RunCtx } from './hooks.ts';
 import { handoffOpen } from './journal.ts';
 import type { Attempt, Journal, SliceRecord } from './journal.ts';
+import { verifyCommand } from './plan.ts';
 import type { Slice } from './plan.ts';
 import { DEFAULT_POLICY, parsePolicy, rankCandidates } from './usage.ts';
 
@@ -244,7 +245,8 @@ const pendingException = new WeakMap<SliceRecord, { reason: string; problem: str
 function guardReviewer(c: RunCtx, s: Slice, rec: SliceRecord) {
   pendingException.delete(rec);
   // the core refuses a CI review and a slice in the wrong state with its own messages
-  if (s.review === 'CI' || !(rec.state === 'AGENT_FINISHED' || (rec.state === 'REVIEWED' && c.flags.has('reject')))) return;
+  // A command-Verify slice in AGENT_FINISHED is not reviewable yet: the core says "run ae verify first".
+  if (s.review === 'CI' || !((rec.state === 'AGENT_FINISHED' && !verifyCommand(s)) || rec.state === 'CHECKED' || (rec.state === 'REVIEWED' && c.flags.has('reject')))) return;
   const reviewer = reviewerFamily(c, s);
   const problem = reviewer && reviewerProblem(reviewer, workFamilies(s, rec), s.id);
   if (!problem) return;
@@ -255,6 +257,8 @@ function guardReviewer(c: RunCtx, s: Slice, rec: SliceRecord) {
 
 // ---- stops with no progress (REQ-16) ----
 export const NO_PROGRESS_STOPS = 3;
+// Circuit breaker on the Failover -> Execute loop: two resumes since the last unblock; the third stop blocks the slice.
+export const MAX_RESUMES = 2;
 // The interruptions since the last unblock, oldest first, across every work attempt: a handoff keeps them (A to B to C).
 const stopsSince = (rec: SliceRecord) => rec.attempts.slice(rec.budgetFrom ?? 0).filter(a => a.kind === 'work').flatMap(a => a.interruptions ?? []);
 
@@ -409,6 +413,10 @@ export const optionHooks: Hooks = {
     const last = stopsSince(c.rec).slice(-NO_PROGRESS_STOPS);
     if (last.length === NO_PROGRESS_STOPS && last.every(x => x.fingerprint === i.fingerprint)) {
       return { block: { reason: `escalate: ${NO_PROGRESS_STOPS} stops in a row with no fingerprint progress (${i.fingerprint}); tell the user the missing fact once, do not retry or transfer again`, cause: 'no-progress' } };
+    }
+    const stops = stopsSince(c.rec).length; // this stop included
+    if (stops > MAX_RESUMES) {
+      return { block: { reason: `escalate: resume cap: stop ${stops} since the last unblock (max ${MAX_RESUMES} resumes); tell the user once, do not resume or transfer again`, cause: 'resume-cap' } };
     }
     return undefined;
   },

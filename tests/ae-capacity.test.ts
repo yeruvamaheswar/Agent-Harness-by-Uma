@@ -54,8 +54,10 @@ function repo(slices: S[]) {
     drive: async (id: string, ...flags: string[]) => {
       await run('start', plan, id);
       await run('finish', plan, id);
-      await run('review', plan, id, '--by', 'rev', '--note', 'diff read');
-      return run('verify', plan, id, ...flags);
+      const v = await run('verify', plan, id, ...flags);
+      if (v.state !== 'CHECKED') return v;
+      const r = await run('review', plan, id, '--by', 'rev', '--note', 'diff read');
+      return { ...v, to: r.to, state: r.state, verified: r.verified };
     },
     // init adaptive, then a first reading and one 61 s later, so the swap window is known
     warm: async () => { await run('init', plan, '--profile', 'adaptive'); await run('next', plan); t += 61_000; },
@@ -378,10 +380,9 @@ test('EVAL-7: two failed slices in a row lower the heavy width by one; one slice
   // a review rejection is a judgment, not a measurement
   const j = repo([{ n: 1 }, { n: 2 }, ...heavy(3)]);
   await j.warm();
-  for (const id of ['1', '2']) {
-    await j.run('start', j.plan, id); await j.run('finish', j.plan, id);
-    await j.run('review', j.plan, id, '--reject', '--by', 'rev', '--note', `defect in ${id}`);
-  }
+  // both checks pass first, then the two rejections land back to back with no passing Verify between them
+  for (const id of ['1', '2']) { await j.run('start', j.plan, id); await j.run('finish', j.plan, id); await j.run('verify', j.plan, id); }
+  for (const id of ['1', '2']) await j.run('review', j.plan, id, '--reject', '--by', 'rev', '--note', `defect in ${id}`);
   assert.equal((await j.next()).out.capacity.heavy.backoff.steps, 0);
   // a passing Verify between two failures breaks the row
   const b = repo([{ n: 1, verify: '`false`' }, { n: 2 }, { n: 3, verify: '`false`' }, ...heavy(4)]);

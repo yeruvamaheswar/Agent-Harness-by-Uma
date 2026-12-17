@@ -45,11 +45,10 @@ function repo(slices: S[]) {
     raw: () => readFileSync(journalPath(plan), 'utf8'),
     put: (rel: string, body: string) => { mkdirSync(dirname(join(dir, rel)), { recursive: true }); writeFileSync(join(dir, rel), body); },
     has: (rel: string) => existsSync(join(dir, rel)),
-    // READY -> REVIEWED for one slice
-    toReviewed: async (id: string) => {
+    // READY -> AGENT_FINISHED for one slice: the deterministic check runs next, before any review
+    toFinished: async (id: string) => {
       await api.run('start', plan, id);
       await api.run('finish', plan, id);
-      await api.run('review', plan, id, '--by', 'rev', '--note', 'looks right');
     },
   };
   return api;
@@ -66,7 +65,7 @@ const gate = (after = 'exit 0') => `touch started\nwhile [ ! -f go ]; do sleep 0
 test('Accept 1: during a slow verify in another process, status and decide succeed; the verify then lands', async () => {
   const r = repo([{ n: 1, verify: '`sh gate.sh`' }]);
   r.put('gate.sh', gate());
-  await r.run('init', r.plan); await r.run('next', r.plan); await r.toReviewed('1');
+  await r.run('init', r.plan); await r.run('next', r.plan); await r.toFinished('1');
   const child = spawn(process.execPath, ['--experimental-strip-types', AE, 'verify', r.plan, '1'], { cwd: r.dir, stdio: ['ignore', 'pipe', 'pipe'] });
   let out = '', err = '';
   child.stdout.on('data', b => { out += b; }); child.stderr.on('data', b => { err += b; });
@@ -75,17 +74,17 @@ test('Accept 1: during a slow verify in another process, status and decide succe
     await until(() => r.has('started'), 'the verify command to start');
     assert.equal(existsSync(r.jfile + '.lock'), false, 'no lock is held while the command runs');
     const st = await r.run('status', r.plan);
-    assert.equal(st.slices[0].state, 'REVIEWED');
+    assert.equal(st.slices[0].state, 'AGENT_FINISHED');
     const d = await r.run('decide', r.plan, '--key', 'kernel.check', '--risk', 'green', '--status', 'assumed', '--question', 'q?', '--answer', 'yes', '--lead', LEAD);
     assert.equal(d.created, true);
     r.put('go', '');
     assert.equal(await exited, 0, err);
   } finally { child.kill(); }
   const v = JSON.parse(out);
-  assert.equal(v.verified, true);
+  assert.deepEqual([v.verified, v.checked], [false, true], 'a passing check waits for the review');
   assert.equal(v.unstable, undefined);
   const j = r.journal();
-  assert.equal(j.slices['1'].state, 'VERIFIED');
+  assert.equal(j.slices['1'].state, 'CHECKED');
   assert.equal(j.decisions?.[0].key, 'kernel.check', 'the decision written during the run is kept');
 });
 
@@ -93,7 +92,7 @@ test('Accept 1: a fingerprint change during verify records nothing, returns unst
   for (const exit of ['0', '1']) {
     const r = repo([{ n: 1, verify: '`sh gate.sh`' }]);
     r.put('gate.sh', `echo more >> f1.txt\nexit ${exit}\n`);
-    await r.run('init', r.plan); await r.run('next', r.plan); await r.toReviewed('1');
+    await r.run('init', r.plan); await r.run('next', r.plan); await r.toFinished('1');
     const before = r.raw();
     const v = await r.run('verify', r.plan, '1');
     assert.equal(v.unstable, true, `exit ${exit}`);
@@ -101,14 +100,16 @@ test('Accept 1: a fingerprint change during verify records nothing, returns unst
     assert.deepEqual(v.changed, ['slice files (fingerprint)']);
     assert.equal(v.failures, 0, 'no budget step');
     assert.equal(r.raw(), before, `exit ${exit}: the journal is unchanged`);
-    assert.equal(r.journal().slices['1'].state, 'REVIEWED');
+    assert.equal(r.journal().slices['1'].state, 'AGENT_FINISHED');
   }
 });
 
 test('Accept 1: an attempt change during verify (a review rejection) records nothing from the verify', async () => {
   const r = repo([{ n: 1, verify: '`sh gate.sh`' }]);
+  r.put('gate.sh', 'exit 0\n');
+  await r.run('init', r.plan); await r.run('next', r.plan); await r.toFinished('1');
+  assert.equal((await r.run('verify', r.plan, '1')).state, 'CHECKED');
   r.put('gate.sh', gate('exit 1'));
-  await r.run('init', r.plan); await r.run('next', r.plan); await r.toReviewed('1');
   const running = r.run('verify', r.plan, '1');
   await until(() => r.has('started'), 'the verify command to start');
   const rej = await r.run('review', r.plan, '1', '--reject', '--by', 'rev2', '--note', 'a defect');
@@ -121,28 +122,28 @@ test('Accept 1: an attempt change during verify (a review rejection) records not
   assert.equal(rec.state, 'READY');
   assert.equal(rec.attempts.filter(a => a.outcome === 'failed').length, 1, 'only the rejection counts; the failing verify adds no step');
   assert.equal(rec.attempts.some(a => a.kind === 'verify'), false);
-  assert.equal(rec.evidence.length, 0);
+  assert.ok(rec.evidence.every(e => e.stale), 'the rejection marks the earlier check stale');
 });
 
 test('Accept 1: phase 3 reads the plan again, so a hand edit made during verify is kept', async () => {
   const r = repo([{ n: 1, verify: '`sh gate.sh`' }]);
   r.put('gate.sh', gate());
-  await r.run('init', r.plan); await r.run('next', r.plan); await r.toReviewed('1');
+  await r.run('init', r.plan); await r.run('next', r.plan); await r.toFinished('1');
   const running = r.run('verify', r.plan, '1');
   await until(() => r.has('started'), 'the verify command to start');
   writeFileSync(r.plan, readFileSync(r.plan, 'utf8').replace('## Open\n- none\n', '## Open\n- none\n- a note added by hand\n'));
   r.put('go', '');
-  assert.equal((await running).verified, true);
+  assert.equal((await running).checked, true);
   const text = readFileSync(r.plan, 'utf8');
   assert.match(text, /- a note added by hand/);
-  assert.match(text, /- State: VERIFIED/);
+  assert.match(text, /- State: CHECKED/);
 });
 
 test('Accept 1: a lock taken by another live process during the run discards the result after the relock wait', async () => {
   const other = spawn('sleep', ['30'], { stdio: 'ignore' });
   try {
     const r = repo([{ n: 1, verify: `\`echo ${other.pid} > plans/p.run.json.lock\`` }]);
-    await r.run('init', r.plan); await r.run('next', r.plan); await r.toReviewed('1');
+    await r.run('init', r.plan); await r.run('next', r.plan); await r.toFinished('1');
     const before = r.raw();
     await assert.rejects(r.run('verify', r.plan, '1', '--wait-lock', '0.2'), /lost the journal lock while the command ran .*live pid .*Nothing was recorded/);
     assert.equal(r.raw(), before);

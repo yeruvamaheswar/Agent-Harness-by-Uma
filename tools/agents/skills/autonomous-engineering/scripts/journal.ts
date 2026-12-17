@@ -4,7 +4,7 @@ import { closeSync, existsSync, fsyncSync, lstatSync, linkSync, openSync, readdi
 import { basename, dirname, join, posix } from 'node:path';
 import { protectedRel, redact } from './guard.ts';
 import { attemptLimit } from './production.ts';
-import { definitionDigest } from './plan.ts';
+import { definitionDigest, verifyCommand } from './plan.ts';
 import type { Plan, Slice, State } from './plan.ts';
 import type { RunCharter } from './run.ts';
 import type { CapacityDecision, CapacityState } from './capacity.ts';
@@ -26,6 +26,14 @@ export const isProfile = (p: string): p is ProfileName => (PROFILE_NAMES as read
 const isFixed = (p: string): p is FixedProfile => Object.hasOwn(PROFILES, p);
 export const FIX_BUDGET = 4; // failure 4 since the last unblock or definition change sets FAILED
 export const NO_PROGRESS = 3; // identical failure signatures in a row set FAILED early
+// Circuit breaker on the Review -> Execute loop: two rejections since the last unblock send the slice back to work;
+// the third sets FAILED and escalates. The fix budget still applies on top of it.
+export const MAX_REVIEW_REJECTIONS = 2;
+// The one exit for a slice no loop may retry: the user decides (or routes it to the Risk panel). Never a dead end.
+export const ESCALATE_NEXT = 'stop retrying this slice and tell the user once, with the evidence. The user decides: re-scope or unblock it, route it to the Risk panel, or drop it';
+export const escalation = (reason: string) => ({ to: 'user' as const, reason: reason.slice(0, 400), next: ESCALATE_NEXT });
+// The escalation of a FAILED or BLOCKED slice, from its journal: the blocker's reason, else the move that stopped it.
+export const escalationFor = (rec: SliceRecord) => escalation(rec.blocker?.reason ?? rec.history.at(-1)?.reason ?? rec.state);
 export const AUTHORITY = ['deps', 'branches', 'worktrees', 'migrations', 'ci'] as const;
 export const profileForMode = (mode: string | null): FixedProfile => mode === 'quick' ? 'economy' : mode === 'sprint' ? 'sprint' : 'balanced';
 
@@ -101,7 +109,11 @@ const hex12 = (text: string) => createHash('sha256').update(text).digest('hex').
 const ALLOWED: Record<State, State[]> = {
   PLANNED: ['READY'], READY: ['IN_PROGRESS'],
   IN_PROGRESS: ['AGENT_FINISHED', 'BLOCKED', 'READY', 'FAILED'],
-  AGENT_FINISHED: ['REVIEWED', 'VERIFIED', 'ACCEPTED', 'READY', 'FAILED'],
+  // A slice with a Verify command goes AGENT_FINISHED -> verify -> CHECKED -> review -> VERIFIED: deterministic checks
+  // run before a cross-family reviewer reads the diff. REVIEWED is the manual-Verify path (review, then sign-off) and
+  // the order of journals written by older engines.
+  AGENT_FINISHED: ['CHECKED', 'REVIEWED', 'VERIFIED', 'ACCEPTED', 'READY', 'FAILED'],
+  CHECKED: ['VERIFIED', 'READY', 'FAILED', 'AGENT_FINISHED'],
   REVIEWED: ['VERIFIED', 'ACCEPTED', 'READY', 'FAILED'],
   BLOCKED: ['IN_PROGRESS'], FAILED: ['READY'], VERIFIED: ['INTEGRATED', 'AGENT_FINISHED'], INTEGRATED: [],
   // ACCEPTED: a person signed off on a manual Verify step; the engine observed nothing.
@@ -328,7 +340,7 @@ export function createJournal(plan: Plan, profile: ProfileName, allow: string[],
     rec.state = s.state;
     // Plan states are claims. In-flight work restarts. Finished-or-later work needs a verify run.
     if (s.state === 'IN_PROGRESS') move(rec, 'READY', 'imported in-progress claim; restart', at, true);
-    else if (['AGENT_FINISHED', 'REVIEWED', 'VERIFIED', 'ACCEPTED', 'INTEGRATED'].includes(s.state)) move(rec, 'AGENT_FINISHED', 'imported claim; needs verify', at, true, { state: s.state, evidence: redact(s.evidence) });
+    else if (['AGENT_FINISHED', 'CHECKED', 'REVIEWED', 'VERIFIED', 'ACCEPTED', 'INTEGRATED'].includes(s.state)) move(rec, 'AGENT_FINISHED', 'imported claim; needs verify', at, true, { state: s.state, evidence: redact(s.evidence) });
     slices[s.id] = rec;
   }
   return { schemaVersion: 1, plan: plan.path.split('/').pop()!, profile, authority: { allow, grantedBy: 'user', at }, createdAt: at, updatedAt: at, slices };
@@ -368,7 +380,8 @@ export const failures = (rec: SliceRecord) => rec.attempts.slice(rec.budgetFrom 
 
 export const budgetFor = (rec: SliceRecord) => rec.production ? attemptLimit : FIX_BUDGET;
 
-// Records a failed attempt and moves the slice to READY, or to FAILED at failure 4 or on three identical signatures in a row.
+// Records a failed attempt and moves the slice to READY, or to FAILED at the fix budget, on three identical signatures
+// in a row, or at review rejection MAX_REVIEW_REJECTIONS + 1 since the last unblock.
 export function recordFailure(rec: SliceRecord, attempt: Attempt, at: string, reason: string): { to: State; why: string } {
   const prior = failures(rec);
   attempt.outcome = 'failed';
@@ -379,8 +392,11 @@ export function recordFailure(rec: SliceRecord, attempt: Attempt, at: string, re
   const count = prior.length + 1, run = [...prior.slice(-(NO_PROGRESS - 1)), attempt];
   const repeat = run.length === NO_PROGRESS && run.every(a => a.signature === attempt.signature);
   const limit = budgetFor(rec);
-  const to: State = count >= limit || repeat ? 'FAILED' : 'READY';
-  const why = repeat ? `no progress: same failure ${NO_PROGRESS} times (${attempt.signature})` : count >= limit ? `fix budget spent (${count}/${limit})` : `failure ${count}/${limit}`;
+  const rejections = attempt.kind === 'review' ? [...prior, attempt].filter(a => a.kind === 'review').length : 0;
+  const capped = rejections > MAX_REVIEW_REJECTIONS;
+  const to: State = count >= limit || repeat || capped ? 'FAILED' : 'READY';
+  const why = repeat ? `no progress: same failure ${NO_PROGRESS} times (${attempt.signature})` : count >= limit ? `fix budget spent (${count}/${limit})`
+    : capped ? `review rejection cap: rejection ${rejections} (max ${MAX_REVIEW_REJECTIONS}); escalate to the user` : `failure ${count}/${limit}`;
   move(rec, to, `${reason}; ${why}`.slice(0, 400), at);
   if (to === 'READY') delete rec.review;
   return { to, why };
@@ -478,13 +494,21 @@ export const overlap = (a: string[], b: string[]) => a.some(x => b.some(y => wit
 // ACCEPTED counts for dependencies and done, so a manual-check slice does not block the plan.
 export const settled = (s: State) => s === 'VERIFIED' || s === 'ACCEPTED' || s === 'INTEGRATED';
 
-// Finished work that waits for the coordinator after an interruption: review first, then verify.
+// Finished work that waits for the coordinator: verify first (deterministic), then the cross-family review.
+// A manual Verify step has nothing to run, so its review comes first and the person's sign-off last.
 export function awaiting(journal: Journal, plan: Plan) {
   const at = (pick: (s: Slice, st: State) => boolean) => plan.slices.filter(s => pick(s, journal.slices[s.id].state)).map(s => s.id);
+  const manual = (s: Slice) => !verifyCommand(s);
   return {
-    needsReview: at((s, st) => st === 'AGENT_FINISHED' && s.review !== 'CI'),
-    needsVerify: at((s, st) => st === 'REVIEWED' || (st === 'AGENT_FINISHED' && s.review === 'CI')),
+    needsVerify: at((s, st) => st === 'REVIEWED' || (st === 'AGENT_FINISHED' && (!manual(s) || s.review === 'CI'))),
+    needsReview: at((s, st) => st === 'CHECKED' || (st === 'AGENT_FINISHED' && manual(s) && s.review !== 'CI')),
   };
+}
+
+// Slices no loop may move again: FAILED, or BLOCKED. Each names the user as its next step.
+export function escalations(journal: Journal, plan: Plan) {
+  return plan.slices.filter(s => ['FAILED', 'BLOCKED'].includes(journal.slices[s.id].state))
+    .map(s => ({ slice: s.id, state: journal.slices[s.id].state, ...escalationFor(journal.slices[s.id]) }));
 }
 
 // PLANNED slices with every dependency settled become READY. Returns the ids moved.

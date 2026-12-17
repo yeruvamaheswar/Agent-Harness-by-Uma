@@ -46,8 +46,10 @@ function repo(slices: S[]) {
     drive: async (id: string, ...flags: string[]) => {
       await run('start', plan, id);
       await run('finish', plan, id);
-      await run('review', plan, id, '--by', 'rev', '--note', 'looks right');
-      return run('verify', plan, id, ...flags);
+      const v = await run('verify', plan, id, ...flags);
+      if (v.state !== 'CHECKED') return v;
+      const r = await run('review', plan, id, '--by', 'rev', '--note', 'looks right');
+      return { ...v, to: r.to, state: r.state, verified: r.verified };
     },
     cli: (...args: string[]) => spawnSync(process.execPath, ['--experimental-strip-types', '--no-warnings', AE, ...args], { cwd: dir, encoding: 'utf8' }),
   };
@@ -201,7 +203,7 @@ test('verify refuses a push and a .env read, names decision, level, rule, reason
   ]);
   r.put('.env', 'SECRET_KEY=do-not-print-me');
   await r.init();
-  for (const id of ['1', '2', '3']) { await r.run('start', r.plan, id); await r.run('finish', r.plan, id); await r.review(id); }
+  for (const id of ['1', '2', '3']) { await r.run('start', r.plan, id); await r.run('finish', r.plan, id); }
   const before = JSON.stringify(r.journal());
   const planBefore = r.text();
   for (const [id, want] of [['1', /decision ask, level C, rule \S+, reason: .+push/i], ['2', /decision deny, level \w, rule \S+, reason: /], ['3', /decision ask, level B, rule \S*deps\S*/]] as const) {
@@ -214,7 +216,7 @@ test('verify refuses a push and a .env read, names decision, level, rule, reason
   }
   assert.equal(JSON.stringify(r.journal()), before, 'journal unchanged: no attempt, no evidence');
   assert.equal(r.text(), planBefore);
-  for (const id of ['1', '2', '3']) { assert.equal(r.journal().slices[id].state, 'REVIEWED'); assert.equal(r.journal().slices[id].evidence.length, 0); }
+  for (const id of ['1', '2', '3']) { assert.equal(r.journal().slices[id].state, 'AGENT_FINISHED'); assert.equal(r.journal().slices[id].evidence.length, 0); }
   assert.ok(!existsSync(join(r.dir, 'node_modules')));
 });
 
@@ -440,9 +442,9 @@ test('EVAL-9: an edited VERIFIED file is reported stale; read-only changes nothi
   assert.deepEqual(r.parsed().slices.map(s => s.state), ['AGENT_FINISHED', 'PLANNED'], 'plan lines follow the journal; the hand edit is overwritten');
   assert.equal(r.parsed().slices[0].evidence, 'none');
   assert.equal(applied.rebuild, `~/.agents/bin/md-view.sh ${r.plan}`);
-  // re-verify passes: review, then verify
-  await r.review('1');
-  const again = await r.run('verify', r.plan, '1');
+  // re-verify passes: verify, then review
+  assert.equal((await r.run('verify', r.plan, '1')).state, 'CHECKED');
+  const again = await r.review('1');
   assert.equal(again.state, 'VERIFIED');
   assert.notEqual(r.journal().slices['1'].evidence.at(-1)!.fingerprint, recorded);
   assert.deepEqual((await r.run('recover', r.plan)).staleEvidence, []);
@@ -503,14 +505,15 @@ test('R1-2: every free-text field is redacted before it reaches the journal, the
   outs.push(await r.run('status', r.plan));
   await run('unblock', r.plan, '1', '--reason', `user said ${S}`);
   await run('finish', r.plan, '1', '--summary', `done ${S}`);
-  await run('review', r.plan, '1', '--by', `rev ${S}`, '--note', `diff ${S}`);
   await run('verify', r.plan, '1');
+  await run('review', r.plan, '1', '--by', `rev ${S}`, '--note', `diff ${S}`);
   await run('integrate', r.plan, '1', '--ref', `abc ${S}`);
   await run('next', r.plan);
   await run('start', r.plan, '2');
   await run('finish', r.plan, '2');
   await run('review', r.plan, '2', '--by', 'rev', '--note', 'read');
   await run('verify', r.plan, '2', '--manual', '--by', `me ${S}`, '--note', `checked ${S}`);
+  await run('verify', r.plan, '3');
   await run('review', r.plan, '3', '--by', 'rev', '--note', `fine ${S}`);
   await run('status', r.plan);
   const where = { journal: readFileSync(r.jfile, 'utf8'), bak: readFileSync(r.jfile + '.bak', 'utf8'), plan: r.text(), output: JSON.stringify(outs) };
@@ -527,10 +530,9 @@ test('R1-3: verify refuses a command that writes .github/workflows/ without ci, 
   await r.init();
   await r.run('start', r.plan, '1');
   await r.run('finish', r.plan, '1');
-  await r.review('1');
   await assert.rejects(r.run('verify', r.plan, '1'), /decision ask, level B, rule ci/);
   assert.equal(existsSync(join(r.dir, '.github')), false);
-  assert.equal(r.journal().slices['1'].state, 'REVIEWED');
+  assert.equal(r.journal().slices['1'].state, 'AGENT_FINISHED');
 });
 
 test('R1-8: an installed copy outside the repo finds the plan repo controls, or says that only built-in rules apply', () => {
@@ -740,8 +742,8 @@ test('engine files are excluded by their canonical path: a repo reached through 
   let t = Date.UTC(2026, 9, 25);
   const run = (...argv: string[]) => main(argv, { cwd, now: () => new Date((t += 1000)) }) as Promise<any>;
   await run('init', plan); await run('next', plan); await run('start', plan, '1'); await run('finish', plan, '1');
-  await run('review', plan, '1', '--by', 'rev', '--note', 'ok');
-  assert.equal((await run('verify', plan, '1')).state, 'VERIFIED');
+  assert.equal((await run('verify', plan, '1')).state, 'CHECKED');
+  assert.equal((await run('review', plan, '1', '--by', 'rev', '--note', 'ok')).state, 'VERIFIED');
   // verify rewrote the plan lines and the journal after the fingerprint; neither may make the evidence stale
   assert.deepEqual((await run('recover', plan)).staleEvidence, []);
 });
@@ -809,10 +811,18 @@ test('T7: command and manual verify JSON carry the next hint; recover offers cro
     await r.run('start', r.plan, '2');
     await r.run('start', r.plan, '1');
     await r.run('finish', r.plan, '1');
-    await r.review('1');
+    if (manual) await r.review('1');
     const result = r.cli('verify', r.plan, '1', ...(manual ? ['--manual', '--by', 'Uma', '--note', 'read'] : []));
     assert.equal(result.status, 0, result.stderr);
-    const out = JSON.parse(result.stdout);
+    let out = JSON.parse(result.stdout);
+    if (!manual) {
+      // a command check stops at CHECKED and points at the cross-family review
+      assert.equal(out.state, 'CHECKED');
+      assert.match(out.next, /cross-family review/);
+      const reviewed = r.cli('review', r.plan, '1', '--by', 'rev', '--note', 'diff read');
+      assert.equal(reviewed.status, 0, reviewed.stderr);
+      out = JSON.parse(reviewed.stdout);
+    }
     assert.equal(out.next, 'run ae next: dependents may be READY');
     assert.equal(out.state, manual ? 'ACCEPTED' : 'VERIFIED');
     const recovered = r.cli('recover', r.plan);

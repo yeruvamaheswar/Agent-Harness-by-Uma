@@ -50,8 +50,8 @@ test('morning report reads a real CLI run, redacts output, and leaves every fixt
   const start = (id: string) => r.cli('start', r.plan, id, '--provider', 'codex', '--model', 'auto', '--effort', 'medium');
   start('1');
   r.cli('finish', r.plan, '1', '--summary', 'worker claim');
-  r.cli('review', r.plan, '1', '--by', 'independent-review', '--note', 'accepted');
   r.cli('verify', r.plan, '1');
+  r.cli('review', r.plan, '1', '--by', 'independent-review', '--note', 'accepted');
   r.commit(`Completed slice\n\nAE-Slice: ${r.plan}#1`);
   const sha = r.git('rev-parse', 'HEAD');
   start('2');
@@ -190,8 +190,8 @@ test('report lists an ACCEPTED then INTEGRATED slice as manual sign-off, not eng
   r.cli('integrate', r.plan, '1', '--ref', 'main');
   r.cli('start', r.plan, '2', '--provider', 'codex', '--model', 'auto', '--effort', 'auto');
   r.cli('finish', r.plan, '2', '--summary', 'done');
-  r.cli('review', r.plan, '2', '--by', 'independent-review', '--note', 'accepted');
   r.cli('verify', r.plan, '2');
+  r.cli('review', r.plan, '2', '--by', 'independent-review', '--note', 'accepted');
   r.cli('integrate', r.plan, '2', '--ref', 'main');
   const report: ReturnType<typeof buildReport> = JSON.parse(r.cli('report', r.plan, '--json'));
   assert.equal(report.slices[0].state, 'INTEGRATED');

@@ -120,14 +120,13 @@ test('next and start stop at the exact deadline without changing attempts or sli
 test('accepted and rejected reviews both count against a provider/model/effort cap; verifies do not', async () => {
   const r = await initialized();
   await r.charter('--cap', 'claude/opus/high=2');
-  await r.start('1'); await r.finish('1'); await r.review('1');
+  await r.start('1'); await r.finish('1'); await r.run('verify', r.plan, '1'); await r.review('1');
   const accepted = r.journal().slices['1'].attempts.at(-1);
   assert.equal(accepted?.kind, 'review');
   assert.equal(accepted?.outcome, 'finished');
   assert.deepEqual([accepted?.provider, accepted?.model, accepted?.effort], ['claude', 'opus', 'high']);
-  await r.run('verify', r.plan, '1');
   assert.equal((await r.run('next', r.plan)).stop, undefined);
-  await r.start('2'); await r.finish('2'); await r.review('2', '--reject');
+  await r.start('2'); await r.finish('2'); await r.run('verify', r.plan, '2'); await r.review('2', '--reject');
   const rejected = r.journal().slices['2'].attempts.at(-1);
   assert.equal(rejected?.kind, 'review');
   assert.equal(rejected?.outcome, 'failed');
@@ -182,7 +181,7 @@ test('outage recovery needs no usage call, preserves the prepare reason and done
 
 test('recover retains orphan temp files, takes over a dead lock on apply, preserves live work and never redoes VERIFIED work', async () => {
   const r = await initialized();
-  await r.start('1'); await r.finish('1'); await r.review('1'); await r.run('verify', r.plan, '1');
+  await r.start('1'); await r.finish('1'); await r.run('verify', r.plan, '1'); await r.review('1');
   await r.start('2');
   const verified = structuredClone(r.journal().slices['1']);
   let deadPid = 2147483647;

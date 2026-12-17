@@ -41,8 +41,9 @@ function repo(command = 'true') {
   const journal = (): Journal => JSON.parse(raw());
   const put = (path: string, data = '') => writeFileSync(join(dir, path), data);
   const started = async () => { await run('init'); await run('next'); await run('start', '1'); };
-  const reviewed = async () => { await started(); await run('finish', '1'); await run('review', '1', '--by', 'reviewer', '--note', 'ok'); };
-  return { dir, plan, jfile, git, run, raw, journal, put, started, reviewed };
+  // the deterministic verify runs straight after finish, before any review
+  const finished = async () => { await started(); await run('finish', '1'); };
+  return { dir, plan, jfile, git, run, raw, journal, put, started, finished };
 }
 function nullPaths(value: unknown, path = '$'): string[] {
   if (value === null) return [path];
@@ -56,7 +57,7 @@ for (const mode of ['timeout', 'signal'] as const) {
     test(`Accept 1 (R1): ${operation} ${mode} omits exitCode and writes termination strings, never null`, async () => {
       const r = repo('sh gate.sh');
       r.put('gate.sh', mode === 'timeout' ? 'sleep 5\n' : 'kill -TERM $$\n');
-      if (operation === 'verify') await r.reviewed(); else await r.started();
+      if (operation === 'verify') await r.finished(); else await r.started();
       await r.run(operation === 'verify' ? 'verify' : 'checkpoint', '1', ...(operation === 'run-check' ? ['--run-check'] : []), '--timeout', mode === 'timeout' ? '0.05' : '5');
       const j = r.journal(), result = operation === 'verify' ? j.slices['1'].attempts.at(-1)! : j.slices['1'].checkpoints!.at(-1)!.check!;
       assert.equal('exitCode' in result, false);
@@ -170,7 +171,7 @@ for (const target of ['journal', 'backup', 'plan'] as const) {
 for (const phase of ['initial', 'retake', 'recover'] as const) {
   test(`Accept 4 (R4): ${phase} lock wait reads the plan only after acquisition`, async () => {
     const r = repo('sh gate.sh'); r.put('gate.sh', 'touch started\nwhile [ ! -f go ]; do sleep 0.01; done\n');
-    if (phase === 'retake') await r.reviewed(); else await r.started();
+    if (phase === 'retake') await r.finished(); else await r.started();
     const held = join(r.dir, 'lock-ready'), release = join(r.dir, 'lock-release');
     const url = pathToFileURL(join(SCRIPTS, 'journal.ts')).href;
     r.put('lock.mjs', `import {withLock} from ${JSON.stringify(url)};import {writeFileSync,existsSync} from 'node:fs';await withLock(process.argv[2],async()=>{writeFileSync(${JSON.stringify(held)},'');while(!existsSync(${JSON.stringify(release)}))await new Promise(r=>setTimeout(r,10));});`);

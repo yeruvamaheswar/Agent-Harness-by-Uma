@@ -29,6 +29,11 @@ test('a fresh MCP process outside any repository serves pinned read-only referen
  const full:any=await client.callTool({name:'harness_status',arguments:{include_policy:true}});assert.equal(JSON.parse(full.content[0].text).corePolicy.trim(),'Build one verified tracer bullet.');
  const search:any=await client.callTool({name:'search_knowledge',arguments:{query:'expense'}});assert.equal(JSON.parse(search.content[0].text).results[0].sourceUrl,'https://example.com/guide');
  const missing:any=await client.callTool({name:'get_document',arguments:{document_id:'private-family'}});assert.equal(missing.isError,true);
+ // get_document pages: a small max_chars returns the first slice and nextOffset reads on from there.
+ const first:any=await client.callTool({name:'get_document',arguments:{document_id:'guide',max_chars:16}}),page=JSON.parse(first.content[0].text);
+ assert.deepEqual([page.content,page.truncated,page.nextOffset],['# Tracer bullets',true,16]);
+ const next:any=await client.callTool({name:'get_document',arguments:{document_id:'guide',offset:page.nextOffset}}),rest=JSON.parse(next.content[0].text);
+ assert.deepEqual([rest.content,rest.truncated,rest.sourceUrl],['\nVerify expense persistence before adding reports.',false,'https://example.com/guide']);
  await writeFile(join(root,'core.md'),'A second policy.');
  await publish(root,'1.1.0',digest(await loadSnapshot(root)),true);
  const pinned:any=await client.callTool({name:'harness_status',arguments:{}});assert.equal(JSON.parse(pinned.content[0].text).release,'1.0.0');

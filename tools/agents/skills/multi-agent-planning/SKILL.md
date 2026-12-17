@@ -43,6 +43,8 @@ Define outcomes, negative controls, isolated fixtures, binary review and regress
 - In the reply, say that nothing was launched.
 
 ## Modes
+Fast path first: right after intake, run `node --experimental-strip-types scripts/triage.ts --files N --lines N [--risk TAGS] [--paths P,Q]`. `path: fast` (2 files and 150 changed lines at most, no risk tag or risky path, clear requirements) skips grill-me, the preflight batch and the plan: execute, verify, one light cross-family review, ship. RED actions still ask. After the work, `--diff` re-checks the real change; a task that grew takes the full path.
+
 Infer the mode from the request. The default is `standard`. Once this skill is active, a small single fix is `quick`, whether or not the user named the skill.
 
 | Mode | When | Shape |
@@ -89,8 +91,8 @@ Understand → Design → Slice → Implement → Test → Review → Integrate 
 3. List the approvals under "Waiting on you" that neither the plan nor the ledger (`ae decisions --active`) already records, and ask for them in one batch. Do not re-ask a recorded approval.
 4. Run `git status` and `git worktree list`. Stop when unrelated user work is at risk.
 5. Delegate the tracer to its `Model:` worker. The coordinator does not build it. Run independent ready slices as parallel children without asking when they own disjoint files and each beats start-up cost; give each the lightest fitting model in `references/model-tiers.md`.
-6. The independent reviewer reads the candidate diff and grades every rubric row. Only the lead records that review and runs the aggregate gate.
-7. Set `VERIFIED` only when the production gate returns verified true, with all three trials on the reviewed candidate. The worker's report is not evidence. Update the slice's row in `## Model results` with the model and effort that ran, the outcome, and the `Evidence:` pointer.
+6. The lead runs the aggregate gate first (`ae verify`: three clean trials). A pass gives `CHECKED`; a failing candidate never goes to a reviewer.
+7. The independent reviewer reads the `CHECKED` candidate's diff and grades every rubric row. Only the lead records that review. Set `VERIFIED` only when the approval moves the `CHECKED` candidate to verified true. The worker's report is not evidence. Update the slice's row in `## Model results` with the model and effort that ran, the outcome, and the `Evidence:` pointer.
 8. Start a slice only when all its `Depends on:` slices are `VERIFIED`, or `ACCEPTED` after a person's sign-off on a manual check. Track each worker in the Worker tracking table. Run `drift-check` once, before the final report or a handoff.
 9. Integrate under an owner who did not build the combined slices. Run the final checks. Record real evidence.
 

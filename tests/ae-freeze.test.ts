@@ -18,12 +18,14 @@ const ae = read('ae.ts');
 const line = (re: RegExp, what: string) => { const m = ae.match(re); assert.ok(m, `ae.ts has the ${what}`); return m[0]; };
 
 const FROZEN = {
-  'contract.ts': '58bfb5bf7db5cedc3738bce99cb0f426ea5b23a0e3910c9219f41d5f7cb9158c',
+  // Re-pinned by plans/harness-gap-fixes.md slice 2 (REQ-4, lead-reviewed): BlockerCause gains 'resume-cap'.
+  'contract.ts': '29e349a0dcb40340a6fb842935374986448da9cd88d6a0b477309a4887c76f6b',
   'hooks.ts': 'ca74c483e264a67efd62505a631fc044eeca240ab05e4e87652f21175f5524b1',
   'packet section list': 'fcbab8b12e3a2d302540efda9d5f4a78d2c3361db6d6f45a96e4bf49706b6395',
   'COMMANDS line': 'ed8fd3f95ae19fb0522ab455dac64fc0b666148be0130a979b3b30721e21ea99',
   // Re-pinned by slice 3 (review-1 F2, CH-2): the 17 flag names of slices 3, 4, 7, 8, and 9 were added.
-  'FLAGS lines': '1c6b3cf9d64781d0d610d2ae22dad96f74c9bd962e683eb39bd227e277f973c4',
+  // Re-pinned by plans/harness-gap-fixes.md slice 3 (REQ-6, lead-reviewed): the flag --tokens was added.
+  'FLAGS lines': 'a24e7f2624b64e90e3417a1bc7b07c6861006f76c572561b6882fb934f5eec1c',
   'BOOLEAN line': 'cdb90ba787f8f97340e767d66bd286fe81d1c9d65427566b619ebe28fa04c2fc',
 };
 

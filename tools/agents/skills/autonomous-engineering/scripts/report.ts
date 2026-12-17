@@ -58,7 +58,7 @@ export function buildReport({ journal, journalFile, root, planText, now = new Da
   const report = {
     plan: journal.plan, goal, period: { start: journal.createdAt, end: journal.updatedAt },
     counts, settled: slices.filter(s => settled(s.state)).length, done: slices.every(s => settled(s.state)), slices, attempts: [...attempts.values()], commits, gitHistory,
-    claims: slices.filter(s => s.state === 'AGENT_FINISHED' || s.state === 'REVIEWED').map(s => ({ slice: s.id, state: s.state, claims: s.claims })),
+    claims: slices.filter(s => s.state === 'AGENT_FINISHED' || s.state === 'CHECKED' || s.state === 'REVIEWED').map(s => ({ slice: s.id, state: s.state, claims: s.claims })),
     handoffs: slices.flatMap(s => s.handoffs.map(h => ({ slice: s.id, ...h }))),
     charter: journal.run ?? null, stop: runStop(journal, now),
     journal: journalFile, readOnly: true,

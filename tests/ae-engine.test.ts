@@ -46,12 +46,15 @@ function repo(slices: S[], opts: { mode?: string; init?: string[]; noInit?: bool
     put: (rel: string, body: string) => { mkdirSync(dirname(join(dir, rel)), { recursive: true }); writeFileSync(join(dir, rel), body); },
     edit: (fn: (text: string) => string) => writeFileSync(plan, fn(readFileSync(plan, 'utf8'))),
     state: (id: string) => api.journal().slices[id].state,
-    // READY -> VERIFIED for one slice with a passing command
+    // READY -> VERIFIED for one slice with a passing command: verify (deterministic checks) first, then the review.
+    // The result is the verify result; a passing check reviewed to VERIFIED reports the review's final state.
     drive: async (id: string, ...flags: string[]) => {
       await api.run('start', plan, id);
       await api.run('finish', plan, id);
-      await api.run('review', plan, id, '--by', 'rev', '--note', 'looks right');
-      return api.run('verify', plan, id, ...flags);
+      const v = await api.run('verify', plan, id, ...flags);
+      if (v.state !== 'CHECKED') return v;
+      const r = await api.run('review', plan, id, '--by', 'rev', '--note', 'looks right');
+      return { ...v, to: r.to, state: r.state, verified: r.verified };
     },
   };
   return api;
@@ -68,7 +71,8 @@ test('parsePlan reads slices, deps, files and mode', () => {
   assert.deepEqual(p.slices[0].files, ['a.ts', 'b/']);
   assert.deepEqual(p.slices[1].files, ['c.ts', 'd/']);
   assert.deepEqual(p.slices[0].outOfScope, ['src/']);
-  assert.equal(STATES.length, 10);
+  assert.equal(STATES.length, 11);
+  assert.ok(STATES.includes('CHECKED'));
   assert.ok(STATES.includes('ACCEPTED'));
 });
 
@@ -349,9 +353,9 @@ test('EVAL-2: a slice with an unverified dependency is not in next', async () =>
   assert.deepEqual(out.batch, [], 'AGENT_FINISHED is not VERIFIED');
   assert.equal(r.state('2'), 'PLANNED');
   await assert.rejects(r.run('start', r.plan, '2'), /needs READY/);
-  await r.run('review', r.plan, '1', '--by', 'rev', '--note', 'ok');
-  assert.deepEqual((await r.run('next', r.plan)).batch, []);
   await r.run('verify', r.plan, '1');
+  assert.deepEqual((await r.run('next', r.plan)).batch, [], 'CHECKED is not VERIFIED: the review is still due');
+  await r.run('review', r.plan, '1', '--by', 'rev', '--note', 'ok');
   out = await r.run('next', r.plan);
   assert.deepEqual(out.batch.map((s: any) => s.id), ['2']);
   assert.deepEqual(out.promoted, ['2']);
@@ -412,14 +416,14 @@ test('EVAL-4: finish gives AGENT_FINISHED; nothing reaches VERIFIED without veri
   const a = r.journal().slices['1'].attempts[0];
   assert.deepEqual([a.provider, a.model, a.effort, a.taskId, a.outcome, a.summary], ['claudeAgent', 'sonnet', 'high', 'T1', 'finished', 'done']);
   for (const cmd of ['finish', 'block', 'fail', 'unblock', 'integrate']) await assert.rejects(r.run(cmd, r.plan, '1', '--reason', 'x', '--ref', 'x'), /needs/, cmd);
-  await assert.rejects(r.run('verify', r.plan, '1'), /run review first/);
+  await assert.rejects(r.run('review', r.plan, '1', '--by', 'codex', '--note', 'diff read'), /run ae verify first/);
   assert.equal(r.state('1'), 'AGENT_FINISHED');
+  await r.run('verify', r.plan, '1');
+  assert.equal(r.state('1'), 'CHECKED', 'a passing check alone is not VERIFIED');
   await assert.rejects(r.run('review', r.plan, '1', '--by', 'T1', '--note', 'self'), /independent/);
   await r.run('review', r.plan, '1', '--by', 'codex', '--note', 'diff read');
-  assert.equal(r.state('1'), 'REVIEWED');
-  assert.match(r.parsed().slices[0].evidence, /^reviewed by codex/);
-  await r.run('verify', r.plan, '1');
   assert.equal(r.state('1'), 'VERIFIED');
+  assert.equal(r.journal().slices['1'].review!.by, 'codex');
 });
 
 test('EVAL-5: verify records exit 0, output tail, git head, fingerprint; the plan shows both', async () => {
@@ -508,7 +512,6 @@ test('EVAL-6: three identical failures give FAILED (no progress), digits ignored
   assert.equal((await r.drive('1')).state, 'READY', 'two identical failures are not enough');
   await r.run('start', r.plan, '1');
   await r.run('finish', r.plan, '1');
-  await r.run('review', r.plan, '1', '--by', 'rev', '--note', 'again');
   r.put('out.txt', 'AssertionError at line 3 after 100ms');
   const out = await r.run('verify', r.plan, '1');
   assert.equal(out.state, 'FAILED');
@@ -572,8 +575,9 @@ test('block, unblock, and integrate move the slice and update the plan', async (
   assert.equal(r.parsed().slices[0].state, 'IN_PROGRESS');
   await assert.rejects(r.run('integrate', r.plan, '1', '--ref', 'abc'), /needs VERIFIED/);
   await r.run('finish', r.plan, '1');
-  await r.run('review', r.plan, '1', '--by', 'rev', '--note', 'ok');
   await r.run('verify', r.plan, '1');
+  await assert.rejects(r.run('integrate', r.plan, '1', '--ref', 'abc'), /needs VERIFIED/, 'CHECKED cannot integrate');
+  await r.run('review', r.plan, '1', '--by', 'rev', '--note', 'ok');
   await assert.rejects(r.run('integrate', r.plan, '1'), /--ref is required/);
   const i = await r.run('integrate', r.plan, '1', '--ref', 'main@abc1234');
   assert.equal(i.state, 'INTEGRATED');
@@ -586,9 +590,9 @@ test('verify --manual is refused when Verify has a backticked command', async ()
   const r = repo([{ n: 1, verify: '`true`' }]);
   await r.run(...initArgs(r));
   await r.run('next', r.plan);
-  await r.run('start', r.plan, '1'); await r.run('finish', r.plan, '1'); await r.run('review', r.plan, '1', '--by', 'rev', '--note', 'ok');
+  await r.run('start', r.plan, '1'); await r.run('finish', r.plan, '1');
   await assert.rejects(r.run('verify', r.plan, '1', '--manual', '--by', 'me', '--note', 'looked fine'), /--manual is refused/);
-  assert.equal(r.state('1'), 'REVIEWED');
+  assert.equal(r.state('1'), 'AGENT_FINISHED');
 });
 
 test('a manual Verify step needs --manual --by --note and records manual evidence', async () => {
@@ -684,13 +688,14 @@ test('property: after any sequence of ae commands, a VERIFIED slice has no manua
   for (const s of ['VERIFIED', 'ACCEPTED', 'INTEGRATED']) assert.ok(seen.has(s), `the walk reached ${s}: ${[...seen]}`);
 });
 
-test('VERIFIED requires REVIEWED unless Review is CI', async () => {
+test('a model review needs a passing check first; Review: CI reaches VERIFIED on the check alone', async () => {
   const r = repo([{ n: 1, review: 'Codex (auto)' }, { n: 2, review: 'CI', files: 'g.txt' }]);
   await r.run(...initArgs(r));
   await r.run('next', r.plan);
   for (const id of ['1', '2']) { await r.run('start', r.plan, id); await r.run('finish', r.plan, id); }
-  await assert.rejects(r.run('verify', r.plan, '1'), /run review first/);
+  await assert.rejects(r.run('review', r.plan, '1', '--by', 'rev', '--note', 'ok'), /run ae verify first/);
   assert.equal(r.state('1'), 'AGENT_FINISHED');
+  assert.equal((await r.run('verify', r.plan, '1')).state, 'CHECKED', 'a model-reviewed slice stops at CHECKED');
   await assert.rejects(r.run('review', r.plan, '2', '--by', 'x', '--note', 'y'), /Review: CI/);
   const out = await r.run('verify', r.plan, '2');
   assert.equal(out.state, 'VERIFIED');
@@ -703,7 +708,7 @@ test('every transition is recorded in history with the injected clock', async ()
   await r.run('next', r.plan);
   await r.drive('1');
   const h = r.journal().slices['1'].history;
-  assert.deepEqual(h.map(m => `${m.from}>${m.to}`), ['PLANNED>READY', 'READY>IN_PROGRESS', 'IN_PROGRESS>AGENT_FINISHED', 'AGENT_FINISHED>REVIEWED', 'REVIEWED>VERIFIED']);
+  assert.deepEqual(h.map(m => `${m.from}>${m.to}`), ['PLANNED>READY', 'READY>IN_PROGRESS', 'IN_PROGRESS>AGENT_FINISHED', 'AGENT_FINISHED>CHECKED', 'CHECKED>VERIFIED']);
   assert.ok(h.every((m, i) => i === 0 || m.at > h[i - 1].at));
   assert.ok(h[0].at.startsWith('2026-10-25T'));
 });
@@ -867,12 +872,11 @@ test('R1-5: a lock taken over by another live pid during a command stops the jou
     await r.run('next', r.plan);
     await r.run('start', r.plan, '1');
     await r.run('finish', r.plan, '1');
-    await r.run('review', r.plan, '1', '--by', 'rev', '--note', 'ok');
     const journal = readFileSync(r.jfile, 'utf8'), plan = r.text();
     await assert.rejects(r.run('verify', r.plan, '1'), /lost the journal lock/);
     assert.equal(readFileSync(r.jfile, 'utf8'), journal, 'journal unchanged');
     assert.equal(r.text(), plan, 'plan unchanged');
-    assert.equal(r.state('1'), 'REVIEWED');
+    assert.equal(r.state('1'), 'AGENT_FINISHED');
   } finally { other.kill(); }
 });
 
@@ -896,20 +900,20 @@ test('R1-9: recover and next list slices that wait for review or verify after an
   await r.run(...initArgs(r));
   await r.run('next', r.plan);
   for (const id of ['1', '2']) { await r.run('start', r.plan, id); await r.run('finish', r.plan, id); }
-  // interrupted after finish
-  for (const out of [await r.run('recover', r.plan), await r.run('next', r.plan)]) {
-    assert.deepEqual(out.needsReview, ['1']);
-    assert.deepEqual(out.needsVerify, ['2']);
-    assert.equal(out.done, false);
-  }
-  // interrupted after review
-  await r.run('review', r.plan, '1', '--by', 'rev', '--note', 'ok');
+  // interrupted after finish: both wait for the deterministic check first
   for (const out of [await r.run('recover', r.plan), await r.run('next', r.plan)]) {
     assert.deepEqual(out.needsReview, []);
     assert.deepEqual(out.needsVerify, ['1', '2']);
+    assert.equal(out.done, false);
   }
+  // interrupted after the check: the model-reviewed slice waits for review
   await r.run('verify', r.plan, '1');
   await r.run('verify', r.plan, '2');
+  for (const out of [await r.run('recover', r.plan), await r.run('next', r.plan)]) {
+    assert.deepEqual(out.needsReview, ['1']);
+    assert.deepEqual(out.needsVerify, []);
+  }
+  await r.run('review', r.plan, '1', '--by', 'rev', '--note', 'ok');
   const done = await r.run('recover', r.plan);
   assert.deepEqual([done.needsReview, done.needsVerify, done.done], [[], [], true]);
 });
@@ -985,22 +989,22 @@ test('review --reject sends the slice back to READY as a failed attempt on the s
   await r.run('next', r.plan);
   await r.run('start', r.plan, '1', '--task-id', 'builder');
   await r.run('finish', r.plan, '1');
+  await r.run('verify', r.plan, '1');
   await assert.rejects(r.run('review', r.plan, '1', '--reject', '--by', 'rev'), /--note is required/);
   await assert.rejects(r.run('review', r.plan, '1', '--reject', '--by', 'builder', '--note', 'x'), /independent/);
   const out = await r.run('review', r.plan, '1', '--reject', '--by', 'rev', '--note', 'missing test for API_TOKEN=synthetic-secret');
-  assert.deepEqual([out.from, out.to, out.failures], ['AGENT_FINISHED', 'READY', 1]);
+  assert.deepEqual([out.from, out.to, out.failures], ['CHECKED', 'READY', 1]);
   const rec = r.journal().slices['1'];
   const a = rec.attempts.at(-1)!;
   assert.equal(a.outcome, 'failed');
   assert.equal(a.signature, failureSignature('missing test for API_TOKEN=[REDACTED]'));
   assert.ok(!readFileSync(r.jfile, 'utf8').includes('synthetic-secret'));
   assert.equal((await r.run('dispatch', r.plan, '1')).failures, 1, 'dispatch sees the rejection');
-  // from REVIEWED too; the same note three times in a row sets FAILED (no progress)
+  // the same note three times in a row sets FAILED (no progress)
   for (const _ of [1, 2]) {
-    await r.run('start', r.plan, '1'); await r.run('finish', r.plan, '1');
-    await r.run('review', r.plan, '1', '--by', 'rev2', '--note', 'ok');
+    await r.run('start', r.plan, '1'); await r.run('finish', r.plan, '1'); await r.run('verify', r.plan, '1');
     const again = await r.run('review', r.plan, '1', '--reject', '--by', 'rev', '--note', 'missing test for API_TOKEN=synthetic-secret');
-    assert.equal(again.from, 'REVIEWED');
+    assert.equal(again.from, 'CHECKED');
   }
   assert.equal(r.state('1'), 'FAILED');
   assert.match(r.journal().slices['1'].history.at(-1)!.reason, /no progress/);

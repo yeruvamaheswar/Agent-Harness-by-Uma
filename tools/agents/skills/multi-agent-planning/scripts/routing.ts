@@ -1,11 +1,13 @@
 // The routing table: one JSON file (references/routing-table.json) is the single source of truth.
 // model-tiers.md shows it as a generated block; the planner, subagent-budget, and the engine read it from here.
-// Usage: node --experimental-strip-types routing.ts check|render [--write]|assign SPEC [--usage FILE]|diff PROPOSED.json|pstack [--write] [--rule FILE]|balance [--log FILE] [--plan SPEC] [--today ISO]
+// Usage: node --experimental-strip-types routing.ts check|render [--write]|assign SPEC [--usage FILE] [--telemetry FILE[,FILE]|none]|diff PROPOSED.json|pstack [--write] [--rule FILE]|balance [--log FILE] [--plan SPEC] [--today ISO]
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { DRIVER, familyOf, parseModelRef } from '../../autonomous-engineering/scripts/dispatch.ts';
 import type { ModelRef } from '../../autonomous-engineering/scripts/dispatch.ts';
 import { parseSnapshot } from '../../autonomous-engineering/scripts/usage.ts';
+import { readTelemetryFiles } from '../../autonomous-engineering/scripts/telemetry.ts';
+import type { TelemetryRow } from '../../autonomous-engineering/scripts/telemetry.ts';
 
 export type Size = 'cheap' | 'mid' | 'strong';
 export type Row = { id: string; task: string; size: Size; primary: string; fallback: string; wave: string[]; escalate: string; basis: string; locked_by?: string };
@@ -15,7 +17,8 @@ export type PoolBalance = { target: number; under?: { share_below?: number; week
 export type Balance = { locked_by?: string; pools: Record<string, PoolBalance>; note?: string };
 export type Panel = { rows: string[]; skip_at: number; locked_by?: string; note?: string };
 export type RiskPanel = { builders: [string, string]; judge: string };
-export type WaveAssignment = { slice: string; task: string; model: string | null; reviewer: string | null; panel?: RiskPanel; reason: string };
+// escalate: set when no builder qualifies. The Fallback ladder is spent: pause the slice and ask the user, never a dead end.
+export type WaveAssignment = { slice: string; task: string; model: string | null; reviewer: string | null; panel?: RiskPanel; reason: string; escalate?: 'user' };
 export type BalanceLogEntry = {
   at?: string; pool: string; sub_pool?: string | null; window: '5h' | 'week' | 'week-fable' | string;
   used_pct: number | null; reached?: boolean; resets_at?: string | null; week_day?: number | null;
@@ -235,6 +238,36 @@ export function poolUsage(raw: unknown, t: Table): Record<string, number> {
   return out;
 }
 
+// Pool usage from run telemetry (ae writes plans/<slug>.telemetry.jsonl): the newest reading per pool wins, because
+// usage falls after a reset. A reading counts until its resetAt, or for TELEMETRY_FRESH_MS when it has none. The window
+// is rolling, so the log can grow without pinning a pool: a resetAt counts for at most TELEMETRY_MAX_MS (the longest
+// real window, a week), and a reading dated in the future (clock skew, a bad row) is skipped, since it would win forever.
+export const TELEMETRY_FRESH_MS = 5 * 3600_000;
+export const TELEMETRY_MAX_MS = 7 * 24 * 3600_000;
+export const TELEMETRY_SKEW_MS = 5 * 60_000;
+export function telemetryUsage(rows: TelemetryRow[], t: Table, now = new Date()): Record<string, number> {
+  const latest: Record<string, { at: number; pct: number }> = {};
+  const byDriver = Object.fromEntries(Object.entries(DRIVER).map(([agent, driver]) => [driver.toLowerCase(), agent]));
+  for (const r of rows) {
+    if (!r.pools) continue;
+    // a time that does not parse makes the reading invalid: skipped, never fresh forever
+    const at = Date.parse(r.at), reset = r.resetAt === undefined ? undefined : Date.parse(r.resetAt);
+    if (Number.isNaN(at) || Number.isNaN(reset) || at > now.getTime() + TELEMETRY_SKEW_MS) continue;
+    const until = reset !== undefined ? Math.min(reset, at + TELEMETRY_MAX_MS) : at + TELEMETRY_FRESH_MS;
+    if (until <= now.getTime()) continue;
+    for (const [name, pct] of Object.entries(r.pools)) {
+      if (typeof pct !== 'number' || !Number.isFinite(pct) || pct < 0 || pct > 100) continue;
+      let key: string;
+      try { key = normalizeProvider(byDriver[name.toLowerCase()] ?? name, t); } catch { continue; }
+      if (!latest[key] || latest[key].at <= at) latest[key] = { at, pct };
+    }
+  }
+  return Object.fromEntries(Object.entries(latest).map(([k, v]) => [k, v.pct]));
+}
+// Two readings of one pool (a snapshot and telemetry): the busier one wins, so the budget never under-counts.
+export const mergeUsage = (...maps: Record<string, number>[]) =>
+  maps.reduce<Record<string, number>>((out, m) => { for (const [k, v] of Object.entries(m)) out[k] = Math.max(out[k] ?? 0, v); return out; }, {});
+
 const LADDER = ['low', 'medium', 'high', 'xhigh', 'max'];
 export function lowerEffort(text: string, steps: number, t: Table): string {
   if (steps <= 0) return text;
@@ -272,7 +305,7 @@ export function assignWave(slices: { id: string; task: string }[], t: Table, una
     let pick = options.map((w, i) => ({ w, i, b: busy(w), l: load[providerText(w)!] ?? 0 })).sort((a, b) => (spread ? a.b - b.b || a.l - b.l : 0) || a.i - b.i)[0]?.w;
     let fromFallback = false;
     if (!pick && row.fallback !== 'none' && !down.includes(providerText(row.fallback)!) && reviewer(row.fallback)) { pick = row.fallback; fromFallback = true; }
-    if (!pick) return { slice: s.id, task: row.id, model: null, reviewer: null, reason: 'BLOCKED: no available builder with an available reviewer from another provider' };
+    if (!pick) return { slice: s.id, task: row.id, model: null, reviewer: null, reason: 'BLOCKED: no available builder with an available reviewer from another provider; the Fallback ladder is spent: pause and escalate to the user', escalate: 'user' };
     const p = providerText(pick)!, pct = usage[p];
     load[p] = (load[p] ?? 0) + 1;
     let reason = fromFallback ? `no wave entry available: the row's Fallback (${p})` : spread ? `least-loaded available provider (${p})` : `strong work stays on the first available wave entry (${p})`;
@@ -611,11 +644,11 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const argv = process.argv.slice(2), cmd = argv[0], t = loadTable();
   const usage = (msg?: string): never => {
     if (msg) console.error(msg);
-    console.error('usage: routing.ts check | render [--write] | assign "1:scoped-code,2:ui" [--down Codex,Claude] [--usage SNAPSHOT.json] | diff PROPOSED.json | pstack [--write] [--rule FILE] | balance [--log FILE] [--plan SPEC] [--today ISO]');
+    console.error('usage: routing.ts check | render [--write] | assign "1:scoped-code,2:ui" [--down Codex,Claude] [--usage SNAPSHOT.json] [--telemetry FILE[,FILE]|none] | diff PROPOSED.json | pstack [--write] [--rule FILE] | balance [--log FILE] [--plan SPEC] [--today ISO]');
     process.exit(2);
   };
   const flag = (name: string) => { const i = argv.indexOf(name); if (i < 0) return undefined; const v = argv[i + 1]; if (!v || v.startsWith('--')) usage(`${name} needs a value`); return v; };
-  const positional = argv.slice(1).filter((a, i, all) => !a.startsWith('--') && !['--down', '--rule', '--usage', '--log', '--plan', '--today'].includes(all[i - 1]));
+  const positional = argv.slice(1).filter((a, i, all) => !a.startsWith('--') && !['--down', '--rule', '--usage', '--telemetry', '--log', '--plan', '--today'].includes(all[i - 1]));
   if (cmd === 'check') {
     let errs = validateTable(t);
     const st = staleness(t);
@@ -645,7 +678,11 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     const slices = spec.split(',').filter(Boolean).map(x => { const [id, task] = x.split(':'); if (!id || !task) usage(`bad slice "${x}": write id:row`); return { id, task }; });
     const usageFile = flag('--usage');
     const live = routedTable(t).table;
-    const used = usageFile ? poolUsage(JSON.parse(readFileSync(usageFile, 'utf8')), live) : {};
+    // closed loop: telemetry the engine recorded counts with any snapshot. Default: every plans/*.telemetry.jsonl here.
+    const tflag = flag('--telemetry');
+    const { rows, warnings } = tflag === 'none' ? { rows: [], warnings: [] } : readTelemetryFiles(tflag ? tflag.split(',') : undefined);
+    for (const w of warnings) console.error(w);
+    const used = mergeUsage(usageFile ? poolUsage(JSON.parse(readFileSync(usageFile, 'utf8')), live) : {}, telemetryUsage(rows, live));
     console.log(JSON.stringify(assignWave(slices, live, down, used), null, 2));
   } else if (cmd === 'diff') {
     if (!positional[0]) usage('diff needs the proposed table file');

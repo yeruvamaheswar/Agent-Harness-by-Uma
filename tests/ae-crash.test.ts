@@ -82,7 +82,7 @@ const SAVE_POINTS = [
 for (const point of SAVE_POINTS) {
   test(`Accept 1: SIGKILL at ${point} leaves a whole journal; the next command repairs State and Evidence`, async () => {
     const r = repo();
-    await start(r); await r.run('finish', '1'); await r.run('review', '1', '--by', 'Claude (opus/medium)', '--note', 'fixture review');
+    await start(r); await r.run('finish', '1');
     const old = r.journal(), backup = JSON.parse(readFileSync(r.jfile + '.bak', 'utf8'));
     const killed = await r.launch(['verify', r.plan, '1'], point);
     assert.equal(killed.signal, 'SIGKILL', `${point} was reached: ${killed.stderr}`);
@@ -90,9 +90,9 @@ for (const point of SAVE_POINTS) {
     assert.ok(existsSync(r.jfile + '.lock'), 'a real kill leaves the lock behind');
     assert.equal(loadJournal(r.jfile).recoveredFromBackup, false);
     const current = r.journal(), bak = JSON.parse(readFileSync(r.jfile + '.bak', 'utf8'));
-    if (current.slices['1'].state === 'REVIEWED') assert.deepEqual(current, old, 'the complete old journal');
+    if (current.slices['1'].state === 'AGENT_FINISHED') assert.deepEqual(current, old, 'the complete old journal');
     else {
-      assert.equal(current.slices['1'].state, 'VERIFIED');
+      assert.equal(current.slices['1'].state, 'CHECKED');
       assert.equal(current.slices['1'].evidence.length, 1);
       assert.equal(current.slices['1'].evidence[0].exitCode, 0);
       // Only the verify's state, evidence, and timestamp can differ from the old journal.
@@ -101,7 +101,7 @@ for (const point of SAVE_POINTS) {
     assert.ok(JSON.stringify(bak) === JSON.stringify(old) || JSON.stringify(bak) === JSON.stringify(backup), 'whole backup');
     const inspection = await r.run('recover');
     assert.equal(inspection.lock.stale, true);
-    if (current.slices['1'].state === 'VERIFIED' && point !== 'save:after-plan') {
+    if (current.slices['1'].state === 'CHECKED' && point !== 'save:after-plan') {
       assert.deepEqual(inspection.planDrift.map((d: { field: string }) => d.field).sort(), ['Evidence', 'State']);
     }
     if (point.endsWith('temp-written') || point.endsWith('temp-synced')) assert.equal(inspection.tempFiles.length, 1);

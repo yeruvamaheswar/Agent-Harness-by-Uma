@@ -5,6 +5,7 @@ import {createHash} from 'node:crypto';
 import {hash, json, saveJSON, inside} from './core.ts';
 import {claudeHome} from './install.ts';
 import {CODE_ROOT} from './env.ts';
+import {skillMeta, SKILL_DESCRIPTION_MAX} from './context.ts';
 
 type Options = {home?:string; source?:string; repo?:string; replace?:boolean};
 type FileHash = {path:string; hash:string};
@@ -111,6 +112,11 @@ async function rollback(error:unknown,undo:Undo):Promise<never> {
   for(const revert of undo.reverse())try {await revert();} catch(failure) {failures.push(failure);}
   throw failures.length?new AggregateError([error,...failures],'Rollback incomplete; check .state/backups/skills.'):error;
 }
+// A description loads into every session of every platform: one over the cap is refused, also with --replace.
+async function descriptionTooLong(ctx:Context,name:string) {
+  const n=(skillMeta(await readFile(join(ctx.source,name,'SKILL.md'),'utf8')).description??'').length;
+  return n>SKILL_DESCRIPTION_MAX?[`${name}: its description is ${n} chars; the cap is ${SKILL_DESCRIPTION_MAX}, because it loads into every session. Shorten it in ${join(ctx.source,name,'SKILL.md')}.`]:[];
+}
 function refusals(ctx:Context,row:Awaited<ReturnType<typeof inspect>>,replace:boolean|undefined) {
   const out=[], {name,agents,claude,saved}=row;
   if(agents.state==='foreign')return [foreignNote(ctx,name,saved!)];
@@ -122,7 +128,7 @@ function refusals(ctx:Context,row:Awaited<ReturnType<typeof inspect>>,replace:bo
 }
 export async function skillsInstall(root:string,names:string[],options:Options={}) {
   const ctx=await context(root,options), rows=await Promise.all(select(ctx,names,true).map(name=>inspect(ctx,name)));
-  const blocked=rows.flatMap(row=>refusals(ctx,row,options.replace));
+  const blocked=[...(await Promise.all(rows.map(row=>descriptionTooLong(ctx,row.name)))).flat(),...rows.flatMap(row=>refusals(ctx,row,options.replace))];
   if(blocked.length)throw new Error(`Nothing installed. ${blocked.join(' ')}`);
   const undo:Undo=[], results=[];
   let dir:string|undefined;
