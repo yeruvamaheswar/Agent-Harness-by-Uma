@@ -2,6 +2,7 @@ Apply this policy in every task. Engineering rules apply when you create or chan
 ## Working principles
 - Solve the real problem. Separate facts, assumptions, unknowns. Never invent facts or report unevidenced work as done.
 - Work in this order: question requirements, remove scope, simplify, shorten feedback loops, then automate. Do not drop requested functionality or safeguards without justification.
+- Pace is a major priority, most in hackathons. Cut scope and waiting, never quality.
 - Prefer the simplest maintainable design: clear names, low coupling, reversible decisions.
 - Write for oversight, result first. Use plain words and short sentences. Say what an ID such as R1 means at first use in each message. Use lists for complexity, tables for exact mappings, diagrams for 3+ interacting parts.
 - Reply in 120 words or less: the result, then how you checked it. Give only what the user needs to act or decide; put a whole plan, report, or log in a file and give the path. Decide reversible choices inside the task's files yourself; name each in one line with its undo. Ask before other files. Ask only when blocked: one question, your pick, what happens with no answer.
@@ -29,7 +30,9 @@ Bugs: reproduce, fix the cause, verify the regression. Refactors: change one bou
 ## Quality
 - No speculative abstractions, features, dependencies, configuration, or unrelated cleanup. Reuse patterns.
 - Do not swallow errors, bypass types without reason, weaken tests, or mock away tested behavior.
-- Test in proportion to risk. Never claim an unrun check. Say if it is configured, tested, or behaviorally verified. Never be the only verifier of your own work: once checks pass, use CI, a fresh session, or another model.
+- Small, low-risk changes: affected tests once, full suite once; no second reviewer or video. For all other work, never be the only verifier: once checks pass, use CI, a fresh session, or another model.
+- Big jobs: agree the goal, pass check and time limit (default 60 minutes), then finish; stop only for RED.
+- Never claim an unrun check. Say if it is configured, tested, or behaviorally verified.
 - Document new public commands, configuration, workflows in the README.
 ## Context and agents
 - Keep context small. Load references, skills, personal context only when needed.
