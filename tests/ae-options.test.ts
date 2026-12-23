@@ -584,3 +584,13 @@ test('a Codex CLI authorization does not authorize a T3 Codex child', async () =
   assert.equal(isAuthorized('Codex CLI (gpt-6.3-astra/medium)', s, rec, []), true);
   assert.equal(isAuthorized('Codex (gpt-6.3-astra/medium)', s, rec, []), false);
 });
+
+test('a recorded Codex CLI worker keeps its route, so a context stop offers its own fresh session', async () => {
+  const { workerLabel, isAuthorized } = await import('../tools/agents/skills/autonomous-engineering/scripts/options.ts');
+  const s = { id: '1', model: 'Codex CLI (gpt-6.3-astra/medium)', fallback: 'Claude (opus/high)' } as unknown as Parameters<typeof isAuthorized>[1];
+  const rec = { attempts: [{ n: 1, kind: 'work', at: '2026-12-23T00:00:00Z', provider: 'codex', model: 'gpt-6.3-astra', effort: 'medium' }] } as unknown as Parameters<typeof isAuthorized>[2];
+  const current = workerLabel(s, rec);
+  assert.equal(current, 'Codex CLI (gpt-6.3-astra/medium)');
+  const r = rankOptions({ slice: s, current, i: stop('context'), threadId: 'T1', authorize: l => isAuthorized(l, s, rec, []) });
+  assert.equal(r.options[0].candidates![0], 'Codex CLI (gpt-6.3-astra/medium, fresh session)');
+});

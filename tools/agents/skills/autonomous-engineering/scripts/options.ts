@@ -90,7 +90,9 @@ export function currentLabel(s: Slice, rec: SliceRecord): string {
 // keeps currentLabel: a worker the lead substituted does not widen what a replacement may be (slice 15 review F4).
 export function workerLabel(s: Slice, rec: SliceRecord): string {
   const base = currentLabel(s, rec), a = openWork(rec);
-  return a && a.handoff === undefined ? recordedLabel(a) ?? base : base;
+  const own = a && a.handoff === undefined ? recordedLabel(a) : undefined;
+  // `ae start` records the provider, not the route: a slice planned for the Codex CLI has a CLI worker
+  return (tryRef(base)?.cli ? own?.replace(/^Codex \(/, 'Codex CLI (') : own) ?? base;
 }
 // The agent label an attempt recorded for itself at `ae start` (provider, model, effort), or undefined when it recorded none
 // or an unknown provider. Claude keeps its tier (haiku, sonnet, opus, fable); Codex keeps the model id.
