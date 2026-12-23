@@ -68,10 +68,10 @@ test('EVAL-5: Fallback first; same agent, exhausted, and incapable agents are ex
   // default ranks: Cursor (2) cannot take an opus-level slice; the cheapest capable pool entry follows the Fallback
   const hard = rankCandidates({ model: 'Claude (opus/high)', fallback: 'Cursor (auto)' }, 'Claude (opus/high)', false, snap({}), P, NO_HOST);
   // the 1.7.1 pool spreads across providers: Neon via Antigravity and the Codex CLI qualify for an opus-level slice
-  assert.deepEqual(hard.candidates.map(c => c.label), ['Antigravity (gemini-4-neon/medium)', 'Codex CLI (gpt-6.2-sol/high)']);
+  assert.deepEqual(hard.candidates.map(c => c.label), ['Antigravity (gemini-4-neon/medium)', 'Codex CLI (gpt-6.2-sol/medium)', 'Codex CLI (gpt-6.3-astra/medium)']);
   const easy = rankCandidates({ model: 'Claude (sonnet/medium)', fallback: 'Codex (auto)' }, 'Claude (sonnet/medium)', false, snap({}), P, NO_HOST);
   // equal cost ranks the stronger first: Neon (3) and the Codex CLI (3) before Grok Build (2)
-  assert.deepEqual(easy.candidates.map(c => c.label), ['Codex (auto)', 'Antigravity (gemini-4-neon/medium)', 'Codex CLI (gpt-6.2-sol/high)', 'Grok Build (Auto)'], 'Fallback first, then the cheapest');
+  assert.deepEqual(easy.candidates.map(c => c.label), ['Codex (auto)', 'Antigravity (gemini-4-neon/medium)', 'Codex CLI (gpt-6.2-sol/medium)', 'Codex CLI (gpt-6.3-astra/medium)', 'Grok Build (Auto)'], 'Fallback first, then the cheapest');
 });
 
 test('EVAL-5: a context limit suggests a fresh session of the same agent first; caps exclude a missing provider', () => {
@@ -344,7 +344,7 @@ test('review 10: a replacement is judged on its quota, not on its own context wi
   const s = snap({ Codex: quota(96), Claude: { limits: [{ kind: 'context', reached: true }] } });
   const r = assessSlice({ model: 'Codex (auto)', fallback: 'Claude (opus/high)' }, 'Codex (auto)', s, P, NO_HOST);
   assert.equal(r.action, 'transfer');
-  assert.deepEqual(r.candidates.map(c => c.label), ['Claude (opus/high)', 'Antigravity (gemini-4-neon/medium)'], 'Claude is a candidate, not a false block; the Fallback comes first');
+  assert.deepEqual(r.candidates.map(c => c.label), ['Claude (opus/high)', 'Antigravity (gemini-4-neon/medium)', 'Claude (fable/medium)'], 'Claude is a candidate, not a false block; the Fallback comes first');
 });
 
 test('review 11: a reached context limit is a session problem with a fresh-session suggestion', () => {
@@ -432,7 +432,7 @@ test('review 8: Grok never builds, and an unranked slice Model needs the highest
   const r = rankCandidates({ model: 'Claude (mythos/high)', fallback: 'Grok (default)' }, 'Claude (mythos/high)', false, snap({}), P, NO_HOST);
   assert.ok(!r.candidates.some(c => c.label.startsWith('Grok')));
   assert.equal(r.need, 3);
-  assert.deepEqual(r.candidates.map(c => c.label), ['Antigravity (gemini-4-neon/medium)', 'Codex CLI (gpt-6.2-sol/high)']);
+  assert.deepEqual(r.candidates.map(c => c.label), ['Antigravity (gemini-4-neon/medium)', 'Codex CLI (gpt-6.2-sol/medium)', 'Codex CLI (gpt-6.3-astra/medium)']);
 });
 
 test('review 8: prepare refuses Grok', async () => {
@@ -556,11 +556,11 @@ test('Antigravity has rank 1: it can replace a cheap slice only; a usage snapsho
   assert.equal(assessAgent('Antigravity', s.agents.Antigravity, P).level, 'prepare');
 });
 
-test('a named Codex model keeps the Codex rank and its own agent key', () => {
-  const r = rankCandidates({ model: 'Codex (gpt-6.1-terra/low)', fallback: 'Antigravity (gemini-3.8-flash-low)' }, 'Codex (gpt-6.1-terra/low)', false, snap({}), P, NO_HOST);
+test('a named strong Codex model keeps rank 3 and its own agent key', () => {
+  const r = rankCandidates({ model: 'Codex (gpt-6.3-astra/medium)', fallback: 'Antigravity (gemini-3.8-flash-low)' }, 'Codex (gpt-6.3-astra/medium)', false, snap({}), P, NO_HOST);
   assert.equal(r.need, 3);
   assert.match(r.excluded.find(e => e.label === 'Antigravity (gemini-3.8-flash-low)')!.reason, /below the slice's need 3/);
-  assert.equal(parseSnapshot({ agents: { 'Codex (gpt-6.1-terra/low)': quota(10) } }).agents.Codex.limits!.length, 1);
+  assert.equal(parseSnapshot({ agents: { 'Codex (gpt-6.3-astra/medium)': quota(10) } }).agents.Codex.limits!.length, 1);
 });
 
 // ---- slice 5 (master plan): review 9 findings, re-checked. Every secret here is a harmless fake. ----
@@ -609,13 +609,13 @@ test('S5 review 9 L1: every limit code in the engine.md table sets its own kind;
 test('S4: Antigravity ranks by model and effort; a strong slice can fail over to gemini-4-neon/medium', () => {
   const rank = (t: string) => rankCandidates({ model: 'Claude (haiku/low)', fallback: t }, 'Claude (haiku/low)', false, snap({}), P, NO_HOST).candidates.find(c => c.source === 'fallback')?.rank;
   assert.equal(rank('Antigravity (gemini-4-neon/medium)'), 3);
-  assert.equal(rank('Antigravity (gemini-4-neon/xhigh)'), 3);
+  assert.equal(rank('Antigravity (gemini-4-neon/xhigh)'), undefined);
   assert.equal(rank('Antigravity (gemini-4-neon/low)'), 2); // AA 44: mid
   assert.equal(rank('Antigravity (gemini-4-carbon/low)'), 3);
   assert.equal(rank('Antigravity (gemini-4-hydrogen/low)'), 1);
   assert.equal(rank('Antigravity (gemini-4-hydrogen/medium)'), 2);
   assert.equal(rank('Antigravity (gemini-4-hydrogen/high)'), 3);
-  assert.equal(rank('Antigravity (gemini-4-hydrogen/xhigh)'), 3);
+  assert.equal(rank('Antigravity (gemini-4-hydrogen/xhigh)'), undefined);
   assert.equal(rank('Antigravity (claude-opus-5-5/medium)'), 3);
   assert.equal(rank('Antigravity (claude-sonnet-5-5/high)'), 2);
   assert.equal(rank('Antigravity (gemini-3.8-flash-low)'), 1); // unknown model keeps the agent rank

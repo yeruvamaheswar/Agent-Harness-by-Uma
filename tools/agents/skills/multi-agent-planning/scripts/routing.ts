@@ -3,7 +3,8 @@
 // Usage: node --experimental-strip-types routing.ts check|render [--write]|assign SPEC [--usage FILE] [--telemetry FILE[,FILE]|none]|diff PROPOSED.json|pstack [--write] [--rule FILE]|balance [--log FILE] [--plan SPEC] [--today ISO]
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { DRIVER, familyOf, parseModelRef } from '../../autonomous-engineering/scripts/dispatch.ts';
+import { DRIVER, EFFORTS as LADDER, familyOf, parseModelRef } from '../../autonomous-engineering/scripts/dispatch.ts';
+import { DEFAULT_POLICY, rankOf } from '../../autonomous-engineering/scripts/usage.ts';
 import type { ModelRef } from '../../autonomous-engineering/scripts/dispatch.ts';
 import { parseSnapshot } from '../../autonomous-engineering/scripts/usage.ts';
 import { readTelemetryFiles } from '../../autonomous-engineering/scripts/telemetry.ts';
@@ -66,6 +67,7 @@ export function refErrors(text: string, t: Table, { allowCI = false } = {}): str
   if (key === 'Codex' && !ref.cli) errs.push(`${text}: Codex runs only through the CLI route; write "Codex CLI (model/effort)"`);
   const model = ref.mode === 'tier' ? ref.tier : ref.mode === 'auto' ? 'auto' : ref.modelId;
   const efforts = model ? p.models[model] : undefined;
+  if (ref.effort && !LADDER.includes(ref.effort)) errs.push(`${text}: high is the effort ceiling`);
   if (!efforts) errs.push(`${text}: model "${model}" is not configured for ${key}`);
   else if (ref.effort && !efforts.includes(ref.effort)) errs.push(`${text}: effort "${ref.effort}" is not listed for ${model}`);
   else if (!ref.effort && ref.mode !== 'auto') errs.push(`${text}: name an effort`);
@@ -268,14 +270,14 @@ export function telemetryUsage(rows: TelemetryRow[], t: Table, now = new Date())
 export const mergeUsage = (...maps: Record<string, number>[]) =>
   maps.reduce<Record<string, number>>((out, m) => { for (const [k, v] of Object.entries(m)) out[k] = Math.max(out[k] ?? 0, v); return out; }, {});
 
-const LADDER = ['low', 'medium', 'high', 'xhigh', 'max'];
-export function lowerEffort(text: string, steps: number, t: Table): string {
+export function lowerEffort(text: string, steps: number, t: Table, size: Size = 'cheap'): string {
   if (steps <= 0) return text;
   const r = parseModelRef(text);
   if (!r.effort || r.mode === 'auto') return text;
   const key = providerOf(r)!, model = r.mode === 'tier' ? r.tier! : r.modelId!, listed = t.providers[key]?.models[model] ?? [];
-  // step down through listed efforts only; stop at the lowest listed one
-  const below = LADDER.slice(0, LADDER.indexOf(r.effort)).filter(e => listed.includes(e)).reverse();
+  // Sonnet low is cheap. A busy pool cannot lower a mid task below its tier.
+  const floor = size === 'mid' && r.tier === 'sonnet' ? LADDER.indexOf('medium') : 0;
+  const below = LADDER.slice(floor, LADDER.indexOf(r.effort)).filter(e => listed.includes(e)).reverse();
   const e = below[Math.min(steps, below.length) - 1];
   return !e ? text : text.replace(new RegExp(`/${r.effort}(?=[,)])`), `/${e}`);
 }
@@ -298,7 +300,7 @@ export function assignWave(slices: { id: string; task: string }[], t: Table, una
     const avail = pool.filter(w => !down.includes(providerText(w)!) && reviewer(w));
     // native first also at pick time: a Grok Build copy waits while its native entry for the same model is available
     const options = avail.filter(w => { const nat = nativeOf(w, t); return !nat || !avail.some(y => safeProvider(y) === nat && modelIdOf(y) === modelIdOf(w)); });
-    // strong work stays on the row's first available wave entry (heavy work is Claude, user 2026-12-13); other sizes
+    // strong work stays on the row's first available wave entry; other sizes
     // prefer pools under the budget line, then spread by load
     const spread = row.size !== 'strong';
     const busy = (w: string) => ((usage[providerText(w)!] ?? 0) >= preferUnder ? 1 : 0);
@@ -309,7 +311,7 @@ export function assignWave(slices: { id: string; task: string }[], t: Table, una
     const p = providerText(pick)!, pct = usage[p];
     load[p] = (load[p] ?? 0) + 1;
     let reason = fromFallback ? `no wave entry available: the row's Fallback (${p})` : spread ? `least-loaded available provider (${p})` : `strong work stays on the first available wave entry (${p})`;
-    const steps = spread ? budgetSteps(pct, t) : 0, model = lowerEffort(pick, steps, t);
+    const steps = spread ? budgetSteps(pct, t) : 0, model = lowerEffort(pick, steps, t, row.size);
     if (model !== pick) reason += `; ${p} pool ${pct}% used: effort lowered ${steps} step(s)`;
     else if (pct !== undefined && budgetSteps(pct, t) > 0) reason += `; ${p} pool ${pct}% used${spread ? '' : ' (strong work keeps its effort)'}`;
     let panel: RiskPanel | undefined;
@@ -390,13 +392,18 @@ const EFFORT_WORDS = ['low', 'medium', 'high', 'xhigh', 'max'];
 export function pstackSlugToRef(slug: string): string | null {
   if (slug === 'auto' || slug === 'inherit-parent') return 'Grok Build (Auto)';
   const parts = slug.replace(/-fast$/, '').split('-'), effort = parts.pop()!;
-  return EFFORT_WORDS.includes(effort) && parts.length ? `Grok Build (${parts.join('-')}/${effort})` : null;
+  return EFFORT_WORDS.includes(effort) && parts.length ? `Grok Build (${parts.join('-')}/${LADDER.includes(effort) ? effort : 'high'})` : null;
 }
 
 // The ref a slot gets: the first entry of its role that the table can route through Grok Build. A role that is
 // missing, or names nothing routable, gets Grok Build (Auto) with a note.
-export function pstackPick(role: string, rule: Record<string, string[]>, t: Table): { ref: string; note?: string } {
+// `floor`: the entry a strong slot keeps when the rule offers no strong model (capability rank 3, the engine's scale).
+export function pstackPick(role: string, rule: Record<string, string[]>, t: Table, floor?: string): { ref: string; note?: string } {
   const values = rule[role];
+  if (floor) {
+    const strong = (values ?? []).map(pstackSlugToRef).find(ref => ref && !refErrors(ref, t).length && (rankOf(parseModelRef(ref), DEFAULT_POLICY) ?? 0) >= 3);
+    return strong ? { ref: strong } : { ref: floor, note: `pstack role "${role}" (${values?.join(', ') ?? 'not in the rule'}) names no strong model for a strong slot: kept ${floor}` };
+  }
   if (!values?.length) return { ref: 'Grok Build (Auto)', note: `pstack role "${role}" is not in the rule: Grok Build (Auto)` };
   for (const v of values) {
     const ref = pstackSlugToRef(v);
@@ -429,7 +436,9 @@ export function pstackSync(t: Table, ruleText: string): { table: Table; changes:
     const ref = slotGet(next, slot.at);
     if (!ref) { notes.push(`pstack slot ${slot.at}: no such model entry`); continue; }
     if (safeProvider(ref.get() as string) !== 'Grok Build') { notes.push(`pstack slot ${slot.at}: holds ${ref.get()}, not a Grok Build model; left unchanged`); continue; }
-    const pick = pstackPick(slot.role, rule, next);
+    const [area, id, size] = slot.at.split('.');
+    const strong = area === 'rows' ? next.rows.find(r => r.id === id)?.size === 'strong' : size === 'strong';
+    const pick = pstackPick(slot.role, rule, next, strong ? ref.get() as string : undefined);
     if (pick.note) notes.push(`${slot.at}: ${pick.note}`);
     if (ref.get() !== pick.ref) {
       const row = slot.at.startsWith('rows.') ? next.rows.find(r => r.id === slot.at.split('.')[1]) : undefined;
@@ -511,14 +520,14 @@ export function diffTables(cur: Table, next: Table): string[] {
 // The table the planner routes from: the committed JSON with the pstack rule applied to its Grok Build slots, so a
 // setup-pstack run takes effect at once with no edit here. An overlay that breaks a table rule is refused: the
 // committed values stay and check reports why. `pstack --write` refreshes the committed snapshot and the docs block.
-export function routedTable(t: Table, ruleText?: string | null): { table: Table; status: string; changes: string[]; errors: string[] } {
+export function routedTable(t: Table, ruleText?: string | null): { table: Table; status: string; changes: string[]; errors: string[]; notes: string[] } {
   if (ruleText === undefined) { const p = pstackRulePath(t); ruleText = p && existsSync(p) ? readFileSync(p, 'utf8') : null; }
-  if (ruleText === null) return { table: t, status: 'no pstack rule on this machine: Grok Build slots keep their table values', changes: [], errors: [] };
+  if (ruleText === null) return { table: t, status: 'no pstack rule on this machine: Grok Build slots keep their table values', changes: [], errors: [], notes: [] };
   const sync = pstackSync(t, ruleText);
-  if (!sync.changes.length) return { table: t, status: 'in sync', changes: [], errors: [] };
+  if (!sync.changes.length) return { table: t, status: 'in sync', changes: [], errors: [], notes: sync.notes };
   const errs = validateTable(sync.table);
-  if (errs.length) return { table: t, status: 'REFUSED: the pstack rule breaks a table rule; committed values used', changes: sync.changes, errors: errs.map(e => `pstack overlay: ${e}`) };
-  return { table: sync.table, status: `pstack overrides ${sync.changes.length} Grok Build slot(s) at run time; run routing.ts pstack --write to refresh the committed snapshot`, changes: sync.changes, errors: [] };
+  if (errs.length) return { table: t, status: 'REFUSED: the pstack rule breaks a table rule; committed values used', changes: sync.changes, errors: errs.map(e => `pstack overlay: ${e}`), notes: sync.notes };
+  return { table: sync.table, status: `pstack overrides ${sync.changes.length} Grok Build slot(s) at run time; run routing.ts pstack --write to refresh the committed snapshot`, changes: sync.changes, errors: [], notes: sync.notes };
 }
 
 // ---- Idea 4: balance report (pool share against target, plus weekly usage and 5-hour caps from the JSONL log) ----
@@ -661,7 +670,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     errs = [...errs, ...live.errors];
     const pstack = live.status;
     console.log(JSON.stringify({ ok: !errs.length && tiersFresh, stale: st.stale, days_since_verified: st.days, stale_after_days: st.stale_after_days,
-      next: st.stale ? 'STALE: run the refresh-models skill before you route' : 'fresh', model_tiers_block: tiersFresh ? 'fresh' : 'model-tiers.md or routing.md is out of date: run routing.ts render --write', pstack, pstack_changes: live.changes,
+      next: st.stale ? 'STALE: run the refresh-models skill before you route' : 'fresh', model_tiers_block: tiersFresh ? 'fresh' : 'model-tiers.md or routing.md is out of date: run routing.ts render --write', pstack, pstack_changes: live.changes, pstack_notes: live.notes,
       shares: primaryShares(t), pending_models: t.pending_models.map(m => `${m.provider} ${m.model}: ${m.status}`), errors: errs }, null, 2));
     process.exit(errs.length || !tiersFresh ? 1 : 0);
   } else if (cmd === 'render') {

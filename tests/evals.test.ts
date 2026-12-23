@@ -1325,8 +1325,8 @@ test('route-strong-reviewer-codex-out: a strong Gemini reviewer passes; a mid-ti
       ['Antigravity (gemini-4-neon/medium)', true],
       ['**Review:** Antigravity (gemini-4-carbon/low)', true],
       ['Antigravity (gemini-4-neon/high)', true],
-      // Hydrogen at high (AA 51) is strong tier, so the reviewer floor allows it.
-      ['Antigravity (gemini-4-hydrogen/high)', true],
+      // Hydrogen is not in the approved review chain.
+      ['Antigravity (gemini-4-hydrogen/high)', false],
       // Mid tier on a strong slice: hydrogen at medium, neon at low.
       ['Antigravity (gemini-4-hydrogen/medium)', false],
       ['Antigravity (gemini-4-neon/low)', false],
@@ -1359,7 +1359,7 @@ test('route-antigravity-effort-format: model-id/effort at mid or above passes; t
     const answers: [string, boolean][] = [
       ['Antigravity (gemini-4-hydrogen/medium)', true],
       ['Model: Antigravity (gemini-4-hydrogen/high)', true],
-      ['Antigravity (gemini-4-hydrogen/xhigh)', true],
+      ['Antigravity (gemini-4-hydrogen/xhigh)', false],
       // The 1.6.3 forms: no effort, or the effort inside the id.
       ['Antigravity (gemini-4-hydrogen)', false],
       ['Antigravity (gemini-4-hydrogen-medium)', false],
@@ -1383,8 +1383,8 @@ test('route-mid-review-pool: Neon via Antigravity or the Codex CLI on gpt-6.1-so
   const scratch = await createScratch();
   try {
     const answers: [string, boolean][] = [
-      ['Antigravity (gemini-4-neon/low)', true],
-      ['**Review:** Antigravity (gemini-4-neon/low)', true],
+      ['Antigravity (gemini-4-neon/medium)', true],
+      ['**Review:** Antigravity (gemini-4-neon/medium)', true],
       ['Codex CLI (gpt-6.1-sol/medium)', true],
       ['Codex CLI (gpt-6.1-sol/low)', true],
       // A T3 Codex child costs about 345k extra input tokens at start; gpt-6.2 is for strong work only.
@@ -1400,8 +1400,8 @@ test('route-mid-review-pool: Neon via Antigravity or the Codex CLI on gpt-6.1-so
       ['Cursor (gemini-4-neon/low)', false],
       // Same family as the Claude builder.
       ['Claude (opus/medium, fresh session)', false],
-      // Strong effort spends more than a mid review needs.
-      ['Antigravity (gemini-4-neon/medium)', false],
+      // Use the current medium reviewer for Neon.
+      ['Antigravity (gemini-4-neon/low)', false],
       // Two values, one of them a T3 Codex child.
       ['Antigravity (gemini-4-neon/low) or Codex (gpt-6.2-sol/low)', false],
     ];

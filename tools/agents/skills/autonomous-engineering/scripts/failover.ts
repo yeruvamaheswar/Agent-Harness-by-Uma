@@ -8,6 +8,7 @@
 // or, for the disarm gate, when a thread is bound to the attempt that is transferred away.
 import { createHash } from 'node:crypto';
 import { hostname } from 'node:os';
+import { parseModelRef } from './dispatch.ts';
 import { MAX_INTERRUPTIONS, MAX_TASK_ALIASES } from './contract.ts';
 import type { FailureClass, HandoffMode, Interruption, InterruptionSource, LeadLease } from './contract.ts';
 import { register } from './hooks.ts';
@@ -246,6 +247,7 @@ function guardTransfer(c: HookCtx, open: Attempt | undefined) {
   if (alive) throw new Error(`transfer refused: the CLI worker of attempt ${open!.n} (${open!.threadId}) is alive (pidAlive). Stop it first; --disarmed does not override a live process. Nothing was written`);
   if (mode === 'resume-cross') {
     if (!open?.threadId || cliWorker(open.threadId)) throw new Error(`transfer: --mode resume-cross keeps the T3 thread of attempt ${open?.n ?? 'none'}, which has ${open?.threadId ? 'a CLI worker' : 'no bound thread (ae attach first)'}. Nothing was written`);
+    if (parseModelRef(h.to).cli) throw new Error(`transfer: --mode resume-cross keeps a T3 thread, and ${h.to} runs through codex exec, not T3. Use --mode new. Nothing was written`);
     if (f.has('disarmed')) parseDisarmed(f.get('disarmed'));
     return;
   }
@@ -258,8 +260,9 @@ function unattached(journal: Journal) {
     if (rec.state !== 'IN_PROGRESS') return [];
     const a = [...rec.attempts].reverse().find(x => x.kind === 'work' && !x.outcome);
     if (!a?.launchKey || a.threadId || a.taskId) return [];
+    const cli = a.handoff !== undefined && rec.handoffs?.[a.handoff]?.mode === 'cli';
     return [{ slice: id, attempt: a.n, launchKey: a.launchKey, since: a.at,
-      next: `search T3 threads for ${a.launchKey} (in the same MCP session, the task id ends in delegate-task:<the key, URL-encoded>); attach it with ae attach PLAN ${id} --launch-key ${a.launchKey} --thread-id T --task-id X. Never relaunch blindly` }];
+      next: cli ? `look for the CLI process you started for ${a.launchKey}; attach it with ae attach PLAN ${id} --launch-key ${a.launchKey} --thread-id cli:<pid>@<host>. Never relaunch blindly` : `search T3 threads for ${a.launchKey} (in the same MCP session, the task id ends in delegate-task:<the key, URL-encoded>); attach it with ae attach PLAN ${id} --launch-key ${a.launchKey} --thread-id T --task-id X. Never relaunch blindly` }];
   });
 }
 function cliWorkers(journal: Journal) {

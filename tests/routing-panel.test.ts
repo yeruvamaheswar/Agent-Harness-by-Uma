@@ -24,7 +24,7 @@ test('risk slice with no usage gets a panel with 3 different providers and model
   assert.ok(a.panel, 'risk slice should get a panel');
   assert.equal(a.panel.builders.length, 2);
   assert.equal(a.panel.builders[0], a.model);
-  assert.equal(a.panel.builders[0], 'Claude (fable/medium)');
+  assert.equal(a.panel.builders[0], 'Claude (opus/high)');
   assert.equal(a.panel.builders[1], 'Codex CLI (gpt-6.3-astra/high)');
   assert.equal(a.panel.judge, 'Antigravity (gemini-4-neon/high)');
   const providers = new Set([prov(a.panel.builders[0]), prov(a.panel.builders[1]), prov(a.panel.judge)]);
@@ -44,7 +44,7 @@ test('Codex at 75% skips panel with reason naming Codex', () => {
   const [a] = assignWave([{ id: '1', task: 'risk' }], T, [], { Codex: 75 });
   assert.equal(a.panel, undefined);
   assert.match(a.reason, /panel skipped:.*Codex/i);
-  assert.equal(a.model, 'Claude (fable/medium)', 'strong effort unchanged');
+  assert.equal(a.model, 'Claude (opus/high)', 'strong effort unchanged');
 });
 
 test('Codex down (--down) skips panel', () => {
@@ -57,7 +57,7 @@ test('Claude or Antigravity at or above skip_at skips panel and keeps strong eff
   const [busyA] = assignWave([{ id: '1', task: 'risk' }], T, [], { Claude: 70 });
   assert.equal(busyA.panel, undefined);
   assert.match(busyA.reason, /panel skipped:.*Claude/i);
-  assert.equal(busyA.model, 'Claude (fable/medium)');
+  assert.equal(busyA.model, 'Claude (opus/high)');
 
   const [busyJudge] = assignWave([{ id: '1', task: 'risk' }], T, [], { Antigravity: 70 });
   assert.equal(busyJudge.panel, undefined);
@@ -72,7 +72,7 @@ test('single-builder model and reviewer for a risk slice are identical with and 
   const [noP] = assignWave([{ id: '1', task: 'risk' }], withoutPanel);
   assert.equal(withP.model, noP.model);
   assert.equal(withP.reviewer, noP.reviewer);
-  assert.equal(withP.model, 'Claude (fable/medium)');
+  assert.equal(withP.model, 'Claude (opus/high)');
   assert.equal(withP.reviewer, 'Codex CLI (gpt-6.3-astra/high)');
 
   const [withPDown] = assignWave([{ id: '1', task: 'risk' }], T, ['Codex']);

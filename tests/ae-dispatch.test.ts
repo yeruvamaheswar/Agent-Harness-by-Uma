@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseModelRef, resolveTarget, escalate, chooseTarget, intensity } from '../tools/agents/skills/autonomous-engineering/scripts/dispatch.ts';
+import { readFileSync } from 'node:fs';
+import { isUnavailable, parseModelRef, resolveTarget, escalate, chooseTarget, intensity } from '../tools/agents/skills/autonomous-engineering/scripts/dispatch.ts';
 import type { Caps, Target, Unavailable } from '../tools/agents/skills/autonomous-engineering/scripts/dispatch.ts';
-import { rankOf, DEFAULT_POLICY } from '../tools/agents/skills/autonomous-engineering/scripts/usage.ts';
+import { rankOf, parsePolicy, DEFAULT_POLICY } from '../tools/agents/skills/autonomous-engineering/scripts/usage.ts';
 
 // Trimmed from a real T3 orchestrator_capabilities output, 2026-10-25.
 const eff = (values: string[], d: string) => [{ id: 'effort', values, default: d }];
@@ -57,8 +58,8 @@ test('unlisted tier, effort, or model; unverified model', () => {
   const noHaiku = caps(); noHaiku.providers[1].models.pop();
   const r = resolveTarget(parseModelRef('Claude (haiku/medium)'), { caps: noHaiku, host: 't3' }) as Unavailable;
   assert.equal(r.unavailable, true); assert.match(r.reason, /no haiku model/);
-  const x = res('Claude (haiku/xhigh)'); // haiku lists no xhigh
-  assert.equal(x.model, 'claude-haiku-5-5'); assert.equal(x.options, undefined); assert.match(x.notes[0], /not advertised/);
+  const blocked = resolveTarget(parseModelRef('Claude (haiku/xhigh)'), { host: 't3', caps: caps() }) as Unavailable;
+  assert.equal(blocked.unavailable, true); assert.match(blocked.reason, /ceiling/);
   assert.equal((resolveTarget(parseModelRef('Codex (gpt-x)'), t3) as Unavailable).unavailable, true);
   const v = res('Codex (gpt-x, unverified)'); assert.equal(v.model, 'gpt-x'); assert.match(v.notes[0], /unverified/);
   assert.equal(res('Codex (gpt-6-sol)').model, 'gpt-6-sol');
@@ -92,7 +93,7 @@ test('escalation ladder: effort up to high, then next tier at medium, never max'
   assert.equal(lab('Claude (sonnet/high)', 1), 'Claude (opus/medium)');
   assert.equal(lab('Claude (opus/high)', 1), 'Claude (fable/medium)');
   assert.equal(lab('Claude (fable/high)', 1), null);
-  assert.equal(lab('Claude (opus/xhigh)', 1), 'Claude (fable/medium)');
+  assert.equal(lab('Claude (opus/xhigh)', 1), null);
   assert.equal(lab('Claude (fable/xhigh)', 1), null);
   assert.equal(lab('Claude (opus/max)', 1), null);
   assert.equal(lab('Codex (auto)', 1), null);
@@ -167,8 +168,8 @@ test('EVAL-1: Codex (model-id/effort) splits into model and effort; old Codex li
 test('EVAL-2: a named Codex model sets the advertised effort option, else adds a note', () => {
   const ok = res('Codex (gpt-6-sol/low)');
   assert.equal(ok.model, 'gpt-6-sol'); assert.deepEqual(ok.options, [{ id: 'reasoningEffort', value: 'low' }]); assert.deepEqual(ok.notes, []);
-  const unadvertised = res('Codex (gpt-6-sol/xhigh)'); // gpt-6-sol lists low, medium, high
-  assert.equal(unadvertised.model, 'gpt-6-sol'); assert.equal(unadvertised.options, undefined); assert.match(unadvertised.notes[0], /effort "xhigh" is not advertised by gpt-6-sol/);
+  const blocked = resolveTarget(parseModelRef('Codex (gpt-6-sol/xhigh)'), { host: 't3', caps: caps() }) as Unavailable;
+  assert.equal(blocked.unavailable, true); assert.match(blocked.reason, /ceiling/);
   const none = res('Codex (gpt-6.1-sol/low)'); // this model lists no effort option
   assert.equal(none.options, undefined); assert.match(none.notes[0], /not advertised/);
   const c = caps(); c.providers[0].models[1].options = [{ id: 'effort', values: ['low'] }];
@@ -193,7 +194,7 @@ test('EVAL-4: a named Codex model escalates effort only, then returns null; Anti
   assert.equal(lab('Codex (gpt-6-sol/low)', 0), 'Codex (gpt-6-sol/low)');
   assert.equal(lab('Codex (gpt-6-sol/low)', 1), 'Codex (gpt-6-sol/medium)');
   assert.equal(lab('Codex (gpt-6-sol/low)', 2), 'Codex (gpt-6-sol/high)');
-  assert.equal(lab('Codex (gpt-6-sol/low)', 3), 'Codex (gpt-6-sol/xhigh)');
+  assert.equal(lab('Codex (gpt-6-sol/low)', 3), null);
   assert.equal(lab('Codex (gpt-6-sol/low)', 4), null);
   assert.equal(lab('Codex (gpt-6-sol/xhigh)', 1), null);
   assert.equal(lab('Codex (gpt-6-sol/low, unverified)', 1), 'Codex (gpt-6-sol/medium, unverified)');
@@ -213,18 +214,18 @@ test('EVAL-5: a named model missing from the host list is unavailable, and choos
   assert.equal(last.used, 'fallback'); assert.equal(last.chain[0].result, 'exhausted');
   const next = chooseTarget({ model: 'Codex (gpt-6-sol/low)', fallback: 'Claude (sonnet/high)' }, 1, t3);
   assert.equal(next.used, 'escalated'); assert.deepEqual(next.target.options, [{ id: 'reasoningEffort', value: 'medium' }]);
-  // gpt-6-sol lists low, medium, high: an escalation to xhigh is not advertised, so Fallback runs (review F1)
+  // At high, switch to the task fallback.
   const unadv = chooseTarget({ model: 'Codex (gpt-6-sol/high)', fallback: 'Claude (sonnet/high)' }, 1, t3);
-  assert.equal(unadv.used, 'fallback'); assert.equal(unadv.chain[0].result, 'unavailable'); assert.match(unadv.chain[0].reason, /effort "xhigh" is not advertised by gpt-6-sol/);
-  // a first attempt with an unadvertised effort still runs with a note (EVAL-2)
-  assert.equal(chooseTarget({ model: 'Codex (gpt-6-sol/xhigh)', fallback: 'Claude (sonnet/high)' }, 0, t3).used, 'model');
+  assert.equal(unadv.used, 'fallback'); assert.equal(unadv.chain[0].result, 'exhausted');
+  // Stale plans cannot dispatch above high, even on the initial attempt.
+  assert.equal(chooseTarget({ model: 'Codex (gpt-6-sol/xhigh)', fallback: 'Claude (sonnet/high)' }, 0, t3).used, 'fallback');
 });
 
 test('Codex (auto/effort) is a parse error (review F7)', () => {
   assert.throws(() => parseModelRef('Codex (auto/low)'), /Cannot parse Codex model/);
 });
 
-// ---- model matrix replan slice 4: Antigravity effort (D2); slice 10: Codex Sol to max, then Astra (D8) ----
+// ---- model matrix replan slice 4: Antigravity effort (D2); slice 10: Codex Sol to high, then Astra (D8) ----
 const tl = (values: string[]) => [{ id: 'thought_level', values }];
 const agCaps = (): Caps => {
   const c = caps();
@@ -256,19 +257,19 @@ test('S4: resolveTarget sets thought_level for a listed Antigravity effort, else
   const o = { caps: agCaps(), host: 't3' };
   const t = resolveTarget(parseModelRef('Antigravity (gemini-4-neon/medium)'), o) as Target;
   assert.equal(t.dispatch, 't3-delegate'); assert.equal(t.model, 'gemini-4-neon'); assert.deepEqual(t.options, [{ id: 'thought_level', value: 'medium' }]); assert.deepEqual(t.notes, []);
-  const un = resolveTarget(parseModelRef('Antigravity (gemini-4-carbon/xhigh)'), o) as Target; // carbon lists low, medium, high
-  assert.equal(un.model, 'gemini-4-carbon'); assert.equal(un.options, undefined); assert.match(un.notes[0], /effort "xhigh" is not advertised by gemini-4-carbon/);
+  const blocked = resolveTarget(parseModelRef('Antigravity (gemini-4-carbon/xhigh)'), { host: 't3', caps: caps() }) as Unavailable;
+  assert.equal(blocked.unavailable, true); assert.match(blocked.reason, /ceiling/);
   // A model the host does not list goes to Fallback. (A listed model never escalates to an unlisted effort:
   // escalate() reads the listed efforts, so it runs out instead; the next test covers that "exhausted" path.)
-  const esc = chooseTarget({ model: 'Antigravity (gemini-4-carbon/high)', fallback: 'Claude (sonnet/high)' }, 1, { caps: caps(), host: 't3' });
+  const esc = chooseTarget({ model: 'Antigravity (gemini-4-carbon/medium)', fallback: 'Claude (sonnet/high)' }, 1, { caps: caps(), host: 't3' });
   assert.equal(esc.used, 'fallback'); assert.match(esc.chain[0].reason, /not listed/);
 });
 
-test('S4: Antigravity escalates thought_level per listed efforts; Codex Sol climbs to max before Astra (D8)', () => {
+test('S4: Antigravity escalates thought_level per listed efforts; Codex Sol switches at high', () => {
   const c = agCaps();
   const lab = (t: string, f: number, k: Caps | null = c) => escalate(parseModelRef(t), f, k)?.label ?? null;
   assert.equal(lab('Antigravity (gemini-4-neon/medium)', 1), 'Antigravity (gemini-4-neon/high)');
-  assert.equal(lab('Antigravity (gemini-4-neon/medium)', 2), 'Antigravity (gemini-4-neon/xhigh)');
+  assert.equal(lab('Antigravity (gemini-4-neon/medium)', 2), null);
   assert.equal(lab('Antigravity (gemini-4-neon/medium)', 3), null);
   assert.equal(lab('Antigravity (gemini-4-carbon/high)', 1), null); // carbon lists no xhigh
   assert.equal(lab('Antigravity (claude-opus-5-5/high)', 1), null);
@@ -277,16 +278,16 @@ test('S4: Antigravity escalates thought_level per listed efforts; Codex Sol clim
   assert.equal(lab('Antigravity (gemini-4-neon/medium)', 1, null), 'Antigravity (gemini-4-neon/high)'); // no caps: the generic ladder
   assert.equal(lab('Antigravity (gemini-3.8-flash-low)', 1), null); // old text: no effort to raise
   assert.equal(lab('Codex (gpt-6.2-sol/medium)', 1), 'Codex (gpt-6.2-sol/high)');
-  assert.equal(lab('Codex (gpt-6.2-sol/high)', 1), 'Codex (gpt-6.2-sol/xhigh)');
-  assert.equal(lab('Codex (gpt-6.2-sol/high)', 2), 'Codex (gpt-6.2-sol/max)');
-  assert.equal(lab('Codex (gpt-6.2-sol/high)', 3), 'Codex (gpt-6.2-astra/medium)'); // Astra only after Sol max
-  assert.equal(lab('Codex (gpt-6.2-sol/low)', 3), 'Codex (gpt-6.2-sol/xhigh)');
-  assert.equal(lab('Codex (gpt-6.2-sol/max)', 1), 'Codex (gpt-6.2-astra/medium)');
+  assert.equal(lab('Codex (gpt-6.2-sol/high)', 1), 'Codex (gpt-6.2-astra/medium)');
+  assert.equal(lab('Codex (gpt-6.2-sol/high)', 2), 'Codex (gpt-6.2-astra/high)');
+  assert.equal(lab('Codex (gpt-6.2-sol/high)', 3), null);
+  assert.equal(lab('Codex (gpt-6.2-sol/low)', 3), 'Codex (gpt-6.2-astra/medium)');
+  assert.equal(lab('Codex (gpt-6.2-sol/max)', 1), null);
   assert.equal(lab('Codex (gpt-6.2-astra/medium)', 1), 'Codex (gpt-6.2-astra/high)');
-  assert.equal(lab('Codex (gpt-6.2-astra/high)', 1), 'Codex (gpt-6.2-astra/xhigh)');
-  assert.equal(lab('Codex (gpt-6.2-astra/xhigh)', 1), 'Codex (gpt-6.2-astra/max)');
+  assert.equal(lab('Codex (gpt-6.2-astra/high)', 1), null);
+  assert.equal(lab('Codex (gpt-6.2-astra/xhigh)', 1), null);
   assert.equal(lab('Codex (gpt-6.2-astra/max)', 1), null); // never ultra, though the host lists it
-  assert.equal(lab('Codex (gpt-6.2-sol/high)', 6), 'Codex (gpt-6.2-astra/max)');
+  assert.equal(lab('Codex (gpt-6.2-sol/high)', 6), null);
   assert.equal(lab('Codex (gpt-6.2-sol/high)', 7), null);
   assert.equal(lab('Claude (opus/high)', 1), 'Claude (fable/medium)'); // Claude ladder unchanged
   // chooseTarget dispatches the escalated Antigravity effort and the Codex model step
@@ -295,13 +296,13 @@ test('S4: Antigravity escalates thought_level per listed efforts; Codex Sol clim
   assert.equal(a.used, 'escalated'); assert.equal(a.target.model, 'gemini-4-neon'); assert.deepEqual(a.target.options, [{ id: 'thought_level', value: 'high' }]);
   const b = chooseTarget({ model: 'Antigravity (gemini-4-carbon/high)', fallback: 'Claude (opus/high)' }, 1, o);
   assert.equal(b.used, 'fallback'); assert.equal(b.chain[0].result, 'exhausted');
-  const x = chooseTarget({ model: 'Codex (gpt-6.2-sol/high)', fallback: 'Claude (opus/high)' }, 2, o);
-  assert.equal(x.used, 'escalated'); assert.equal(x.target.model, 'gpt-6.2-sol'); assert.deepEqual(x.target.options, [{ id: 'reasoningEffort', value: 'max' }]);
-  const y = chooseTarget({ model: 'Codex (gpt-6.2-sol/high)', fallback: 'Claude (opus/high)' }, 3, o);
-  assert.equal(y.used, 'escalated'); assert.equal(y.target.model, 'gpt-6.2-astra'); assert.deepEqual(y.target.options, [{ id: 'reasoningEffort', value: 'medium' }]);
+  const x = chooseTarget({ model: 'Codex (gpt-6.2-sol/high)', fallback: 'Claude (opus/high)' }, 1, o);
+  assert.equal(x.used, 'escalated'); assert.equal(x.target.model, 'gpt-6.2-astra'); assert.deepEqual(x.target.options, [{ id: 'reasoningEffort', value: 'medium' }]);
+  const y = chooseTarget({ model: 'Codex (gpt-6.2-sol/high)', fallback: 'Claude (opus/high)' }, 2, o);
+  assert.equal(y.used, 'escalated'); assert.equal(y.target.model, 'gpt-6.2-astra'); assert.deepEqual(y.target.options, [{ id: 'reasoningEffort', value: 'high' }]);
 });
 
-test('S10: Codex Sol skips efforts the caps do not list; no caps uses low to max; old text escalates as before (D8)', () => {
+test('S10: Codex Sol skips efforts the caps do not list; no caps prefers current Astra at medium', () => {
   const withSol = (values: string[]): Caps => {
     const c = agCaps();
     c.providers.find(p => p.driverKind === 'codex')!.models.find(m => m.id === 'gpt-6.2-sol')!.options = [{ id: 'reasoningEffort', values }];
@@ -312,25 +313,25 @@ test('S10: Codex Sol skips efforts the caps do not list; no caps uses low to max
   assert.equal(lab('Codex (gpt-6.2-sol/high)', 1, noTop), 'Codex (gpt-6.2-astra/medium)'); // no xhigh or max listed
   assert.equal(lab('Codex (gpt-6.2-sol/medium)', 2, noTop), 'Codex (gpt-6.2-astra/medium)');
   const noX = withSol(['low', 'medium', 'high', 'max']);
-  assert.equal(lab('Codex (gpt-6.2-sol/high)', 1, noX), 'Codex (gpt-6.2-sol/max)'); // skips the unlisted xhigh
-  assert.equal(lab('Codex (gpt-6.2-sol/high)', 2, noX), 'Codex (gpt-6.2-astra/medium)');
-  // No caps: Sol low to max, then Astra medium to max
-  assert.equal(lab('Codex (gpt-6.2-sol/high)', 2, null), 'Codex (gpt-6.2-sol/max)');
-  assert.equal(lab('Codex (gpt-6.2-sol/high)', 3, null), 'Codex (gpt-6.2-astra/medium)');
+  assert.equal(lab('Codex (gpt-6.2-sol/high)', 1, noX), 'Codex (gpt-6.2-astra/medium)');
+  assert.equal(lab('Codex (gpt-6.2-sol/high)', 2, noX), 'Codex (gpt-6.2-astra/high)');
+  // Without discovery, prefer the current Astra.
+  assert.equal(lab('Codex (gpt-6.2-sol/high)', 1, null), 'Codex (gpt-6.3-astra/medium)');
+  assert.equal(lab('Codex (gpt-6.2-sol/high)', 2, null), 'Codex (gpt-6.3-astra/high)');
   assert.equal(lab('Codex (gpt-6.2-astra/max)', 1, null), null);
   assert.equal(lab('Codex (gpt-6.2-sol/ultra)', 1, null), null); // ultra is never a rung
   assert.equal(lab('Codex (gpt-6.2-sol/ultra)', 1, agCaps()), null); // ultra is never a rung, even when the host lists it
-  assert.equal(lab('Codex (gpt-6.2-sol/max)', 1, agCaps()), 'Codex (gpt-6.2-astra/medium)'); // listed ultra is not a step past max
+  assert.equal(lab('Codex (gpt-6.2-sol/high)', 1, agCaps()), 'Codex (gpt-6.2-astra/medium)');
   // Astra starts at its first listed effort from medium up; none listed from medium up = Fallback
   const withAstra = (values: string[]): Caps => {
     const c = agCaps();
     c.providers.find(p => p.driverKind === 'codex')!.models.find(m => m.id === 'gpt-6.2-astra')!.options = [{ id: 'reasoningEffort', values }];
     return c;
   };
-  assert.equal(lab('Codex (gpt-6.2-sol/max)', 1, withAstra(['high', 'max'])), 'Codex (gpt-6.2-astra/high)');
-  assert.equal(lab('Codex (gpt-6.2-sol/max)', 1, withAstra(['low'])), null);
-  // Old plan text: an off-ladder Codex model steps low to xhigh and never changes model; no effort, no step
-  assert.equal(lab('Codex (gpt-6.1-sol/high)', 1, agCaps()), 'Codex (gpt-6.1-sol/xhigh)');
+  assert.equal(lab('Codex (gpt-6.2-sol/high)', 1, withAstra(['high', 'max'])), 'Codex (gpt-6.2-astra/high)');
+  assert.equal(lab('Codex (gpt-6.2-sol/high)', 1, withAstra(['low'])), null);
+  // Older models use the task fallback at high.
+  assert.equal(lab('Codex (gpt-6.1-sol/high)', 1, agCaps()), null);
   assert.equal(lab('Codex (gpt-6.1-sol/high)', 2, agCaps()), null);
   assert.equal(lab('Codex (gpt-6.2-sol)', 1, agCaps()), null);
 });
@@ -356,4 +357,108 @@ test('pool routing forms: Codex CLI is a lead handoff; a named Cursor model carr
   assert.equal(parseModelRef('Cursor (auto)').mode, 'auto');
   const up = escalate(parseModelRef('Codex CLI (gpt-6.1-sol/low)'), 1);
   assert.ok(up); assert.equal(up!.cli, true); assert.match(up!.label, /^Codex CLI \(gpt-6\.1-sol\//);
+});
+
+test('high ceiling applies to initial targets, retries and handoffs even when the provider supports more', () => {
+  for (const model of ['Claude (opus/max)', 'Codex CLI (gpt-6.3-astra/xhigh)', 'Grok Build (gemini-4-neon/max)', 'Antigravity (gemini-4-neon/xhigh)']) {
+    for (const opts of [{ host: 't3', caps: agCaps() }, { host: 'claude-code' }]) {
+      assert.ok(isUnavailable(resolveTarget(parseModelRef(model), opts)));
+    }
+  }
+  assert.throws(() => chooseTarget({ model: 'Claude (opus/max)' }, 0, t3), /ceiling/);
+  const unsafe = caps();
+  unsafe.providers[1].models[0].options = eff(['high', 'max'], 'max');
+  assert.ok(isUnavailable(resolveTarget(parseModelRef('Claude (opus/low)'), { host: 't3', caps: unsafe })));
+  const sol = 'Codex CLI (gpt-6.2-sol/high)';
+  const next = chooseTarget({ model: sol, fallback: 'Claude (opus/medium)' }, 1, { host: 'other' });
+  assert.equal(next.target.label, 'Codex CLI (gpt-6.3-astra/medium)');
+  const neon = chooseTarget({ model: 'Antigravity (gemini-4-neon/high)', fallback: 'Claude (opus/medium)' }, 1, { host: 't3', caps: agCaps() });
+  assert.equal(neon.used, 'fallback');
+});
+
+test('explicit Codex CLI assignments keep their handoff even with a runnable fallback', () => {
+  const model = 'Codex CLI (gpt-6.3-astra/medium)';
+  const slice = { model, fallback: 'Claude (sonnet/medium)' };
+  for (const failures of [0, 1]) {
+    const pick = chooseTarget(slice, failures, t3);
+    assert.equal(pick.used, 'handoff');
+    assert.equal(pick.target.label, failures ? model.replace('medium', 'high') : model);
+    assert.deepEqual(pick.chain.map(step => step.result), ['ok']);
+  }
+  assert.equal(chooseTarget(slice, 2, t3).used, 'fallback');
+});
+
+test('Codex CLI escalation ignores missing or older T3 model listings', () => {
+  const slice = { model: 'Codex CLI (gpt-6.2-sol/medium)', fallback: 'Claude (sonnet/medium)' };
+  for (const catalog of [caps(), agCaps()]) {
+    const opts = { host: 't3', caps: catalog };
+    assert.equal(chooseTarget(slice, 1, opts).target.label, 'Codex CLI (gpt-6.2-sol/high)');
+    const next = chooseTarget(slice, 2, opts);
+    assert.equal(next.used, 'handoff');
+    assert.equal(next.target.label, 'Codex CLI (gpt-6.3-astra/medium)');
+  }
+});
+
+test('a model that offers only efforts above high is never delegated, with or without a known default', () => {
+  const only = (options: object[]) => ({ host: 't3', caps: { providers: [{ providerInstanceId: 'antigravity', driverKind: 'antigravity', models: [{ id: 'gemini-x', options }] }] } as Caps });
+  const run = (text: string, options: object[]) => resolveTarget(parseModelRef(text), only(options));
+  const above = [{ id: 'thought_level', values: ['xhigh', 'max'] }];
+  for (const text of ['Antigravity (gemini-x/high)', 'Antigravity (gemini-x)']) assert.ok(isUnavailable(run(text, above)), text);
+  assert.ok(!isUnavailable(run('Antigravity (gemini-x/high)', [{ id: 'thought_level', values: ['high', 'xhigh'] }])));
+  assert.ok(!isUnavailable(run('Antigravity (gemini-x)', [])), 'a model with no effort setting still runs');
+});
+
+test('a named model on Grok Build ranks as that model does on its own subscription', () => {
+  const rank = (text: string) => rankOf(parseModelRef(text), DEFAULT_POLICY);
+  assert.equal(rank('Grok Build (gpt-6.3-astra/medium)'), rank('Codex CLI (gpt-6.3-astra/medium)'));
+  assert.equal(rank('Grok Build (gemini-4-neon/high)'), rank('Antigravity (gemini-4-neon/high)'));
+  assert.equal(rank('Grok Build (claude-opus-5-6/high)'), rank('Claude (opus/high)'));
+  assert.equal(rank('Grok Build (Auto)'), DEFAULT_POLICY.ranks.Cursor);
+  assert.equal(rank('Grok Build (grok-4.7/high)'), DEFAULT_POLICY.ranks.Cursor);
+});
+
+test('Codex ranks follow the documented tier of each model and effort', () => {
+  const rank = (text: string) => rankOf(parseModelRef(text), DEFAULT_POLICY);
+  for (const [model, low, medium, high] of [['gpt-6.3-astra', 2, 3, 3], ['gpt-6.2-sol', 2, 3, 3], ['gpt-6.2-astra', 2, 3, 3], ['gpt-6.1-sol', 2, 2, 3]] as const)
+    assert.deepEqual(['low', 'medium', 'high'].map(e => rank(`Codex CLI (${model}/${e})`)), [low, medium, high], model);
+  assert.equal(rank('Grok Build (gpt-6.3-astra/low)'), 2);
+  assert.equal(rank('Codex (auto)'), 3);
+});
+
+test('default ranks agree with every documented tier row at low, medium and high', () => {
+  const md = readFileSync(new URL('../tools/agents/skills/multi-agent-planning/references/model-tiers.md', import.meta.url), 'utf8');
+  const want: Record<string, number> = { 'not routable': 0, cheap: 1, 'cheap only': 1, mid: 2, strong: 3 }, latest = new Map<string, [number, string]>();
+  for (const line of md.split('\n')) {
+    const [, agent, id, effort, , tier] = line.split('|').map(x => x.trim());
+    if (!['Claude', 'Codex', 'Antigravity'].includes(agent) || !(tier in want)) continue;
+    const model = id.split(' ')[0], name = agent === 'Claude' ? /(haiku|sonnet|opus|fable)/.exec(model)![1] : model;
+    for (const e of effort === 'any' ? ['low', 'medium', 'high'] : [effort]) {
+      const label = `${agent === 'Codex' ? 'Codex CLI' : agent} (${name}/${e})`;
+      // a Claude tier names its newest model, which the table lists first
+      if (['low', 'medium', 'high'].includes(e) && !latest.has(label)) latest.set(label, [want[tier], line]);
+    }
+  }
+  assert.ok(latest.size > 30, `${latest.size} rows read`);
+  for (const [label, [rank, line]] of latest) assert.equal(rankOf(parseModelRef(label), DEFAULT_POLICY), rank, `${label}: ${line}`);
+  assert.equal(rankOf(parseModelRef('Antigravity (claude-sonnet-5-5/low)'), DEFAULT_POLICY), 1);
+  assert.equal(rankOf(parseModelRef('Antigravity (claude-opus-5-5/low)'), DEFAULT_POLICY), 2);
+});
+
+test('a Codex CLI Fallback does not override a primary that is itself a manual handoff', () => {
+  const none = { caps: null, host: 'other' };
+  const r = chooseTarget({ model: 'Claude (opus/high)', fallback: 'Codex CLI (gpt-6.3-astra/high)' }, 0, none);
+  assert.equal(r.target.label, 'Claude (opus/high)');
+  assert.equal(r.used, 'handoff');
+  assert.equal(chooseTarget({ model: 'Codex CLI (gpt-6.3-astra/high)', fallback: 'Claude (opus/high)' }, 0, none).target.label, 'Codex CLI (gpt-6.3-astra/high)');
+});
+
+test('a policy rank for a whole agent or Claude tier beats the narrower defaults; Antigravity keeps its model defaults', () => {
+  const rank = (ranks: Record<string, number>, text: string) => rankOf(parseModelRef(text), parsePolicy({ ranks }));
+  for (const e of ['low', 'medium', 'high']) assert.equal(rank({ Codex: 0 }, `Codex CLI (gpt-6.2-sol/${e})`), 0, e);
+  assert.equal(rank({ Codex: 0, 'Codex gpt-6.2-sol/low': 2 }, 'Codex CLI (gpt-6.2-sol/low)'), 2, 'an explicit narrower rank still wins');
+  assert.equal(rank({ Codex: 0 }, 'Grok Build (gpt-6.3-astra/low)'), 0);
+  assert.equal(rank({ 'Claude sonnet': 3 }, 'Claude (sonnet/low)'), 3);
+  assert.equal(rank({ 'Claude sonnet': 3 }, 'Claude (opus/low)'), 2);
+  assert.equal(rank({ 'Codex gpt-6.1-terra': 3 }, 'Codex CLI (gpt-6.1-terra/low)'), 3);
+  assert.equal(rank({ Antigravity: 1 }, 'Antigravity (gemini-4-neon/medium)'), 3, 'documented: its general rank is for unlisted models');
 });

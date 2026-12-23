@@ -1,4 +1,4 @@
-import { intensity, isUnavailable, parseModelRef, resolveTarget } from './dispatch.ts';
+import { EFFORTS, familyOf, intensity, isUnavailable, parseModelRef, resolveTarget } from './dispatch.ts';
 import type { ModelRef, Opts } from './dispatch.ts';
 import { redact } from './guard.ts';
 import { classForCode } from './options.ts';
@@ -19,18 +19,21 @@ export type Candidate = { label: string; source: 'fresh-session' | 'fallback' | 
 
 export const DEFAULT_POLICY: Policy = {
   thresholds: { default: { assess: 70, prepare: 85, transfer: 95 } },
-  // Capability rank per agent, or per Claude tier. A replacement needs a rank at least that of the slice's Model.
+  // Capability rank per agent, or per Claude tier. 0 is not routable. A test compares these with every row of model-tiers.md. A replacement needs a rank at least that of the slice's Model.
   // Grok is 0: the planner uses Grok for review only. Antigravity hosts models of several tiers: a known model, or model
   // and effort, gets the rank of its tiers v3 row (cheap 1, mid 2, strong 3); any other Antigravity model gets 1, the lowest build rank.
   ranks: { 'Claude haiku': 1, 'Claude sonnet': 2, 'Claude opus': 3, 'Claude fable': 3, Codex: 3, Antigravity: 1, Cursor: 2, Grok: 0,
+    'Codex gpt-6.3-astra/low': 2, 'Codex gpt-6.2-sol/low': 2, 'Codex gpt-6.2-astra/low': 2, 'Codex gpt-6.1-sol/low': 2, 'Codex gpt-6.1-sol/medium': 2,
+    'Codex gpt-6-astra/low': 2, 'Codex gpt-6.1-terra/low': 1, 'Codex gpt-6.1-terra': 2, 'Codex gpt-6-sol': 1, 'Codex gpt-5.6-luna': 1, 'Codex gpt-6-luna': 0,
+    'Claude haiku/low': 0, 'Claude sonnet/low': 1, 'Claude opus/low': 2, 'Antigravity claude-sonnet-5-5/low': 1, 'Antigravity claude-opus-5-5/low': 2,
     'Antigravity gemini-4-neon/low': 2, 'Antigravity gemini-4-neon/medium': 3, 'Antigravity gemini-4-neon/high': 3, 'Antigravity gemini-4-neon/xhigh': 3,
     'Antigravity gemini-4-carbon': 3,
     'Antigravity gemini-4-hydrogen/low': 1, 'Antigravity gemini-4-hydrogen/medium': 2, 'Antigravity gemini-4-hydrogen/high': 3, 'Antigravity gemini-4-hydrogen/xhigh': 3,
     'Antigravity claude-opus-5-5': 3, 'Antigravity claude-sonnet-5-5': 2 },
   // A copy of `replacement_pool` in multi-agent-planning/references/routing-table.json, the single routing source.
   // The engine stays self-contained (an installed scripts folder alone must run), so tests/routing.test.ts pins the two equal.
-  // One entry per provider, so a quota stop never leaves only Claude.
-  pool: ['Grok Build (Auto)', 'Antigravity (gemini-4-neon/medium)', 'Codex CLI (gpt-6.2-sol/high)', 'Claude (opus/high)', 'Claude (sonnet/high)'],
+  // Include all four pools so a quota stop leaves alternatives.
+  pool: ['Grok Build (Auto)', 'Antigravity (gemini-4-neon/medium)', 'Codex CLI (gpt-6.2-sol/medium)', 'Claude (sonnet/medium)', 'Codex CLI (gpt-6.3-astra/medium)', 'Claude (opus/high)', 'Claude (fable/medium)', 'Claude (sonnet/high)'],
 };
 
 const ORDER: Level[] = ['normal', 'unknown', 'assess', 'prepare', 'transfer', 'exhausted'];
@@ -113,7 +116,11 @@ export function parsePolicy(raw: unknown): Policy {
   for (const [k, t] of Object.entries(thresholds)) {
     if (!t || ![t.assess, t.prepare, t.transfer].every(pct) || !(t.assess <= t.prepare && t.prepare <= t.transfer)) fail(`policy thresholds "${k}" need assess <= prepare <= transfer, each 0 to 100`);
   }
-  const ranks = { ...DEFAULT_POLICY.ranks, ...(p.ranks ?? {}) };
+  // A rank the policy sets for a whole agent, tier or model replaces the narrower defaults under it. "Antigravity" is the
+  // exception: it ranks only the models that have no row of their own.
+  const wide = Object.keys(p.ranks ?? {}).filter(k => k !== 'Antigravity');
+  const defaults = Object.entries(DEFAULT_POLICY.ranks).filter(([k]) => !wide.some(w => k.startsWith(`${w} `) || k.startsWith(`${w}/`)));
+  const ranks = { ...Object.fromEntries(defaults), ...(p.ranks ?? {}) };
   for (const [k, r] of Object.entries(ranks)) if (typeof r !== 'number' || !Number.isFinite(r)) fail(`policy rank "${k}" must be a number`);
   const pool = p.pool ?? DEFAULT_POLICY.pool;
   if (!Array.isArray(pool)) fail('policy "pool" must be a list of model texts');
@@ -128,11 +135,15 @@ export function rankOf(ref: ModelRef, p: Policy): number | null {
   if (ref.agent === 'user' || ref.agent === 'CI') return null;
   if (ref.agent === 'Claude') {
     const tier = ref.tier ?? ['haiku', 'sonnet', 'opus', 'fable'].find(t => ref.modelId?.includes(t));
-    return p.ranks[`Claude ${tier}`] ?? p.ranks.Claude ?? null;
+    return p.ranks[`Claude ${tier}/${ref.effort ?? ''}`] ?? p.ranks[`Claude ${tier}`] ?? p.ranks.Claude ?? null;
   }
-  if (ref.agent === 'Antigravity' && ref.mode === 'model') { // "Antigravity model/effort", then "Antigravity model", then the agent
+  if (ref.agent === 'Cursor' && ref.mode === 'model') { // a named model keeps the rank it has on its own subscription
+    const agent = ({ Claude: 'Claude', OpenAI: 'Codex', Gemini: 'Antigravity' } as const)[familyOf(ref) as string];
+    if (agent) return rankOf({ ...ref, agent }, p);
+  }
+  if ((ref.agent === 'Antigravity' || ref.agent === 'Codex') && ref.mode === 'model') { // "Agent model/effort", then "Agent model", then the agent
     const id = (ref.modelId ?? '').toLowerCase();
-    return p.ranks[`Antigravity ${id}/${ref.effort ?? ''}`] ?? p.ranks[`Antigravity ${id}`] ?? p.ranks.Antigravity ?? null;
+    return p.ranks[`${ref.agent} ${id}/${ref.effort ?? ''}`] ?? p.ranks[`${ref.agent} ${id}`] ?? p.ranks[ref.agent] ?? null;
   }
   return p.ranks[ref.agent] ?? null;
 }
@@ -193,6 +204,9 @@ export function rankCandidates(slice: { model: string; fallback?: string }, curr
   ];
   for (const [label, source] of entries) {
     const ref = parseModelRef(label), key = `${source === 'fresh-session' ? 'fresh:' : ''}${ref.label}`;
+    if (ref.effort && !EFFORTS.includes(ref.effort)) {
+      excluded.push({ label: ref.label, reason: 'high is the effort ceiling' }); continue;
+    }
     if (seen.has(key)) continue;
     seen.add(key);
     if (ref.agent === 'user' || ref.agent === 'CI') { excluded.push({ label: ref.label, reason: 'not an agent' }); continue; }
@@ -202,6 +216,7 @@ export function rankCandidates(slice: { model: string; fallback?: string }, curr
       const reason = freshSession ? `same agent as the current worker (${cur.agent}); its context window is per session, so a fresh session is listed first` : `same agent as the current worker (${cur.agent}); it shares the limit`;
       excluded.push({ label: ref.label, reason }); continue;
     }
+    if (rankOf(ref, p) === 0) { excluded.push({ label: ref.label, reason: 'capability rank 0: not routable' }); continue; }
     // a fresh session of the current worker meets the need by definition: it is the same model
     const rank = source === 'fresh-session' ? Math.max(rankOf(ref, p) ?? need, need) : rankOf(ref, p);
     if (rank === null) { excluded.push({ label: ref.label, reason: 'capability rank unknown; add it to the policy ranks' }); continue; }
@@ -223,12 +238,16 @@ export function rankCandidates(slice: { model: string; fallback?: string }, curr
 }
 
 // The full answer for one slice: the current worker's risk, the action, and, from `assess` up, the ranked candidates.
-export function assessSlice(slice: { model: string; fallback?: string }, current: string, snapshot: Snapshot & { ignored?: string[] }, p: Policy, opts: Opts, remainingPct?: number) {
+export function assessSlice(slice: { model: string; fallback?: string }, current: string, snapshot: Snapshot & { ignored?: string[] }, p: Policy, opts: Opts, remainingPct?: number, authorize?: (label: string) => boolean) {
   const agent = parseModelRef(current).agent, { freshSession, ...risk } = assessAgent(agent, snapshot.agents[agent], p, remainingPct);
   const ignored = snapshot.ignored?.length ? { ignored: snapshot.ignored } : {};
   const wants = ORDER.indexOf(risk.level) >= ORDER.indexOf('assess');
   if (!wants) return { current, risk, ...ACTIONS[risk.level], candidates: [], excluded: [], ...ignored };
   const ranked = rankCandidates(slice, current, freshSession, snapshot, p, opts);
+  if (authorize) { // recommend only what `ae prepare` accepts
+    ranked.excluded.push(...ranked.candidates.filter(x => !authorize(x.label)).map(x => ({ label: x.label, reason: 'not authorized for this slice (REQ-15)' })));
+    ranked.candidates = ranked.candidates.filter(x => authorize(x.label));
+  }
   const none = !ranked.candidates.length && BUSY.includes(risk.level);
   return { current, risk, ...(none ? ACTIONS.block : ACTIONS[risk.level]), ...ranked, ...ignored, decidedBy: 'the Claude lead (ae prepare --lead "Claude (...)")' };
 }

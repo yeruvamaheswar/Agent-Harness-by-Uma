@@ -1,6 +1,7 @@
 import { readFileSync, realpathSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { EFFORTS, parseModelRef } from '../../autonomous-engineering/scripts/dispatch.ts';
 import { parsePlan } from '../../autonomous-engineering/scripts/plan.ts';
 import { classifyCommand, findControls, loadControls } from '../../autonomous-engineering/scripts/guard.ts';
 import { attemptLimit, trials } from '../../autonomous-engineering/scripts/production.ts';
@@ -13,6 +14,11 @@ export function checkPlan(path: string) {
   const packages = plan.slices.map(s => {
     if (!s.production) throw new Error('expected evaluation: production-v1 on every new plan');
     if (s.state !== 'PLANNED' || s.evidence !== 'none') throw new Error('new plan must have PLANNED slices without evidence');
+    for (const label of [s.model, s.review, s.fallback]) {
+      if (!label || label === 'none') continue;
+      const { effort } = parseModelRef(label);
+      if (effort && !EFFORTS.includes(effort)) throw new Error(`slice ${s.id}: high is the effort ceiling`);
+    }
     for (const check of s.production.checks) {
       const verdict = classifyCommand(check.command, { controls });
       if (verdict.decision !== 'allow') throw new Error(`slice ${s.id} ${check.stage} requires authority review: ${verdict.rule}`);

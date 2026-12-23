@@ -6,9 +6,9 @@ Source: `tools/agents/skills/subagent-budget/SKILL.md`.
 
 ## Rule
 
-There is no fixed cap on subagent count. The parent decides how many to run. Pick the model and effort that best fit each child. Use `high`, `xhigh`, `max`, or `ultrathink` only when you name that task, or when a failure justifies one step up.
+There is no fixed cap on subagent count. Start with one agent. Add independent workers only while each saves time or effort after startup, coordination, review and integration. Idle subscriptions alone never justify a swarm. Respect capacity and quota. The lead chooses each child's model and lowest capable effort from the approved task row without asking you. Changing the matrix still needs your approval. Stop at high and switch to another capable model when escalation is needed.
 
-A blanket "ultrathink" in the parent brief is not permission to set that effort on every child. A catalog default of high is not a cheap default.
+The high ceiling also applies when a brief requests “ultrathink”. A catalog default of high is not a cheap default.
 
 ## When it activates
 

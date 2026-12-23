@@ -18,7 +18,7 @@ import { resolve } from 'node:path';
 import { FAILURE_CLASSES, INTERRUPTION_SOURCES } from './contract.ts';
 import type { Decision, FailureClass, Interruption, InterruptionSource } from './contract.ts';
 import { isActive, isStale } from './decisions.ts';
-import { escalate, familyOf, familyOfProvider, familyOfText, modelKey, parseModelRef } from './dispatch.ts';
+import { EFFORTS, escalate, familyOf, familyOfProvider, familyOfText, modelKey, parseModelRef } from './dispatch.ts';
 import type { Family, ModelRef } from './dispatch.ts';
 import { cliWorker, leaseActive, openInterruptions } from './failover.ts';
 import { register } from './hooks.ts';
@@ -27,7 +27,7 @@ import { handoffOpen } from './journal.ts';
 import type { Attempt, Journal, SliceRecord } from './journal.ts';
 import { verifyCommand } from './plan.ts';
 import type { Slice } from './plan.ts';
-import { DEFAULT_POLICY, parsePolicy, rankCandidates } from './usage.ts';
+import { DEFAULT_POLICY, parsePolicy, rankCandidates, rankOf } from './usage.ts';
 
 export function parseFailureClass(v: string | undefined): FailureClass {
   if (!v) throw new Error(`interrupt: --class is required; use ${FAILURE_CLASSES.join(', ')}. Set it from what you observed; an exact --code of the code table must agree with it`);
@@ -90,14 +90,21 @@ export function currentLabel(s: Slice, rec: SliceRecord): string {
 // keeps currentLabel: a worker the lead substituted does not widen what a replacement may be (slice 15 review F4).
 export function workerLabel(s: Slice, rec: SliceRecord): string {
   const base = currentLabel(s, rec), a = openWork(rec);
-  return a && a.handoff === undefined ? recordedLabel(a) ?? base : base;
+  const own = a && a.handoff === undefined ? recordedLabel(a) : undefined, ref = tryRef(own);
+  if (!own || !ref) return base;
+  // `ae start` records the provider and model, not the route, and maybe no effort: the first approved entry it matches says both
+  const match = authorizedLabels(s, rec, []).map(tryRef).find(r => r && modelKey(ref.effort ? r : { ...r, effort: undefined }) === modelKey(ref));
+  // Grok Build (Auto) records the model that Auto picked; the worker is still the planned Auto one
+  const auto = ref.agent === 'Cursor' ? [base, s.fallback].map(tryRef).find(r => r?.agent === 'Cursor' && r.mode === 'auto') : undefined;
+  return (match ?? auto)?.label ?? own;
 }
 // The agent label an attempt recorded for itself at `ae start` (provider, model, effort), or undefined when it recorded none
-// or an unknown provider. Claude keeps its tier (haiku, sonnet, opus, fable); Codex keeps the model id.
+// or an unknown provider. Claude keeps its tier (haiku, sonnet, opus, fable); the others keep the model id.
 function recordedLabel(a: Attempt): string | undefined {
   if (!a.provider || !a.model) return undefined;
-  const family = familyOfProvider(a.provider), agent = family === 'Claude' ? 'Claude' : family === 'OpenAI' ? 'Codex' : undefined;
-  if (!agent) return undefined;
+  const known = recordedAgent(a), agent = known === 'Cursor' ? 'Grok Build' : known;
+  if (!agent || !['Claude', 'Codex', 'Antigravity', 'Grok Build'].includes(agent)) return undefined;
+  if (agent === 'Grok Build' && /^(auto|default)$/i.test(a.model)) return 'Grok Build (Auto)';
   const model = agent === 'Claude' ? /(opus|sonnet|haiku|fable)/i.exec(a.model)?.[1].toLowerCase() : a.model;
   if (!model) return undefined;
   const label = `${agent} (${model}${a.effort ? `/${a.effort}` : ''})`;
@@ -152,17 +159,22 @@ function poolFor(c: RunCtx): string[] {
 // current worker (which got there by one of these). "fresh session" and other extras do not change the model.
 export function authorizedLabels(s: Slice, rec: SliceRecord, pool: readonly string[]): string[] {
   const out = [s.model], m = tryRef(s.model);
-  for (let k = 1; m && k <= 8; k++) { const e = escalate(m, k); if (!e) break; out.push(e.label); }
+  for (let k = 1; m && k <= 8; k++) { const e = escalate(m, k); if (!e) break; out.push(e.label);
+    // T3 may list only the older Astra, and then the escalation picks that one (dispatch.ts); the CLI never does
+    if (e.agent === 'Codex' && !e.cli && m.modelId === 'gpt-6.2-sol' && e.modelId === 'gpt-6.3-astra') out.push(e.label.replace('gpt-6.3-astra', 'gpt-6.2-astra'));
+  }
   if (tryRef(s.fallback)) out.push(s.fallback);
   out.push(...pool, currentLabel(s, rec));
   return [...new Set(out)];
 }
 
+// The Codex CLI is its own route: approval for `codex exec` is not approval for a T3 Codex child.
+const routeKey = (r: ModelRef) => `${r.cli ? 'cli:' : ''}${modelKey(r)}`;
 export function isAuthorized(label: string, s: Slice, rec: SliceRecord, pool: readonly string[]): boolean {
   const ref = tryRef(label);
-  if (!ref) return false;
-  const keys = new Set(authorizedLabels(s, rec, pool).flatMap(x => { const r = tryRef(x); return r ? [modelKey(r)] : []; }));
-  return keys.has(modelKey(ref));
+  if (!ref || (ref.effort && !EFFORTS.includes(ref.effort))) return false;
+  const keys = new Set(authorizedLabels(s, rec, pool).flatMap(x => { const r = tryRef(x); return r ? [routeKey(r)] : []; }));
+  return keys.has(routeKey(ref));
 }
 
 function checkAuthorized(c: RunCtx, s: Slice, rec: SliceRecord, label: string, what: string) {
@@ -285,6 +297,7 @@ const SWITCH_BACK = 'never automatic: a return to an earlier agent is a new ae p
 export type RankInput = {
   slice: { id?: string; model: string; fallback?: string }; current: string; i: Interruption;
   threadId?: string; deadline?: string; pool?: readonly string[];
+  cli?: boolean; // the attempt was opened by `transfer --mode cli`
   // Keeps only the labels the slice may use (the unchanged REQ-15 rules); a substituted worker's fresh session is not one of them.
   authorize?: (label: string) => boolean;
 };
@@ -304,7 +317,10 @@ export function rankOptions(input: RankInput): Recovery {
   const policy = { ...DEFAULT_POLICY, pool: [...(input.pool ?? DEFAULT_POLICY.pool)] };
   const ranked = (fresh: boolean) => rankCandidates(slice, current, fresh, { agents: {} }, policy, { caps: null, host: 't3' }).candidates.map(x => x.label).filter(l => input.authorize?.(l) ?? true);
   const options: RecoveryOption[] = [], excluded: Recovery['excluded'] = [];
-  const add = (n: OptionNo, when: string, candidates?: string[]) => options.push({ n, name: NAMES[n], identity: IDENTITY[n], when, ...(candidates ? { candidates } : {}) });
+  const add = (n: OptionNo, when: string, candidates?: string[]) => {
+    if (n <= 2 && (input.cli || threadId && cliWorker(threadId) || tryRef(current)?.cli)) no(n, 'the worker is a CLI process, not a T3 thread');
+    else options.push({ n, name: NAMES[n], identity: IDENTITY[n], when, ...(candidates ? { candidates } : {}) });
+  };
   const no = (n: OptionNo, reason: string) => excluded.push({ n, reason });
   const withCandidates = (n: OptionNo, when: string, list: string[]) => list.length ? add(n, when, list) : no(n, 'no authorized candidate qualifies (rank, capacity, or same agent)');
   const out = (block?: string): Recovery => ({
@@ -314,7 +330,7 @@ export function rankOptions(input: RankInput): Recovery {
   const notQuota = () => no(1, 'option 1 is for a quota limit only');
   const accountLimit = () => {
     const others = ranked(false);
-    if (threadId && !cliWorker(threadId)) withCandidates(4, `probe P3 passed: ae prepare, ae checkpoint, ae transfer --mode resume-cross; send the full packet (whether the new provider sees the earlier turns is unknown)`, others);
+    if (threadId && !cliWorker(threadId)) withCandidates(4, `probe P3 passed: ae prepare, ae checkpoint, ae transfer --mode resume-cross; send the full packet (whether the new provider sees the earlier turns is unknown)`, others.filter(l => !tryRef(l)?.cli)); // `codex exec` cannot keep a T3 thread
     else no(4, threadId ? 'the worker is a CLI process, not a T3 thread' : 'no T3 thread is bound to the attempt (ae attach it first)');
     withCandidates(5, 'the Fallback, then the pool, cheapest capable first; ae transfer --mode new', others);
   };
@@ -335,7 +351,11 @@ export function rankOptions(input: RankInput): Recovery {
       break;
     case 'api': case 'auth':
       notQuota(); add(2, RESUME_WHEN);
-      if (input.authorize?.(current) ?? true) add(3, `after option 2 fails (DEC-11): ae prepare --to "${current}", ae checkpoint, ae transfer --mode cli; attach cli:<pid>@<host>`, [current]);
+      if (rankOf(parseModelRef(current), policy) === 0) no(3, 'the current model has capability rank 0: not routable');
+      else if (input.authorize?.(current) ?? true) {
+        const fresh = tryRef(current)?.extras.includes('fresh session') ? current : current.replace(/\)$/, ', fresh session)'); // prepare refuses the bare current label
+        add(3, `after option 2 fails (DEC-11): ae prepare --to "${fresh}", ae checkpoint, ae transfer --mode cli; attach cli:<pid>@<host>`, [fresh]);
+      }
       else no(3, 'the current worker is not an authorized label for this slice, so its own CLI is not a valid replacement');
       no(4, 'option 4 is for an account limit');
       withCandidates(5, 'after option 3 fails: another provider, the Fallback, then the pool, cheapest capable first', ranked(false));
@@ -360,7 +380,7 @@ export function rankOptions(input: RankInput): Recovery {
 function recoveryFor(journal: Journal, s: Slice, rec: SliceRecord, pool: readonly string[] = DEFAULT_POLICY.pool): Recovery | undefined {
   const open = openWork(rec), i = openInterruptions(open).at(-1);
   if (!open || !i) return undefined;
-  return rankOptions({ slice: s, current: workerLabel(s, rec), i, threadId: open.threadId, deadline: journal.run?.deadline, pool, authorize: l => isAuthorized(l, s, rec, pool) });
+  return rankOptions({ slice: s, current: workerLabel(s, rec), i, threadId: open.threadId, cli: open.handoff !== undefined && rec.handoffs?.[open.handoff]?.mode === 'cli', deadline: journal.run?.deadline, pool, authorize: l => isAuthorized(l, s, rec, pool) });
 }
 
 export const optionHooks: Hooks = {

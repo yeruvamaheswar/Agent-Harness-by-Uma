@@ -128,7 +128,7 @@ test('Accept 2: api and auth rank the same thread, then the CLI, then another pr
   for (const cls of ['api', 'auth'] as const) {
     const r = rankOptions({ slice, current: MODEL, i: stop(cls), threadId: 'T1' });
     assert.equal(ns(r.options.map(o => o.n)), '2,3,5', cls);
-    assert.deepEqual(r.options[1].candidates, [MODEL], `${cls}: the same agent's CLI`);
+    assert.deepEqual(r.options[1].candidates, ['Codex (gpt-6.1-sol/medium, fresh session)'], `${cls}: the same agent's CLI`);
     assert.equal(r.options[1].identity, 'handoff cli');
     assert.ok(r.options[2].candidates!.length && r.options[2].candidates!.every(c => !c.startsWith('Codex')), `${cls}: another provider`);
   }
@@ -163,6 +163,8 @@ test('Accept 3: an agent not in Model, Fallback, or the pool is refused', async 
   for (const to of ['Antigravity (gemini-3.8-flash-low)', 'Claude (haiku/low)', 'Codex (gpt-5/high)']) {
     await assert.rejects(r.run('prepare', r.plan, '1', '--to', to, '--lead', LEAD, '--reason', 'r'), /is not authorized for slice 1.*REQ-15/, to);
   }
+  r.put('policy.json', JSON.stringify({ pool: ['Claude (opus/max)'] }));
+  await assert.rejects(r.run('prepare', r.plan, '1', '--to', 'Claude (opus/max)', '--lead', LEAD, '--reason', 'r', '--policy', 'policy.json'), /not authorized/);
   assert.equal(r.raw(), before, 'nothing was written');
   // the Fallback, an escalation of the Model, and a pool entry qualify
   for (const to of [FALLBACK, 'Codex (gpt-6.1-sol/high)', 'Cursor (auto)']) {
@@ -176,6 +178,7 @@ test('Accept 3: an agent not in Model, Fallback, or the pool is refused', async 
   const s = { id: '1', model: MODEL, fallback: FALLBACK, review: REVIEW } as Slice, rec = { attempts: [] } as unknown as SliceRecord;
   assert.ok(isAuthorized('Codex (gpt-6.1-sol/medium, fresh session)', s, rec, DEFAULT_POLICY.pool));
   assert.ok(!isAuthorized('Grok (default)', s, rec, DEFAULT_POLICY.pool));
+  assert.ok(!isAuthorized('Claude (opus/max)', s, rec, ['Claude (opus/max)']));
 });
 
 // ---- Accept 4 and 8 (review-1 F17): a refusal blocks; another provider needs an approved provider-change ----
@@ -547,9 +550,9 @@ test('S15 S1: a Gemini provider or model is the Antigravity agent', async () => 
 
 // Slice 15 fix review 5 (Claude) R1 and R2: the ladder reaches the Fallback before failure 3.
 test('S15 R1/R2: a bare start after a refusal is a provider switch when the ladder can reach another provider early', async () => {
-  // an escalation is spent (xhigh): failure 2 already picks the Fallback
-  const r = repo(planText('Codex (gpt-6.1-sol/xhigh)', 'Claude (opus/high)'));
-  const CODEX = ['--provider', 'codex', '--model', 'gpt-6.1-sol', '--effort', 'xhigh'];
+  // an escalation is spent (high): failure 2 already picks the Fallback
+  const r = repo(planText('Codex (gpt-6.1-sol/high)', 'Claude (opus/high)'));
+  const CODEX = ['--provider', 'codex', '--model', 'gpt-6.1-sol', '--effort', 'high'];
   await started(r, ...CODEX);
   await interrupt(r, 'refusal', '--code', 'permission_error', '--source', 't3');
   await r.run('unblock', r.plan, '1', '--reason', 'reworded');
@@ -572,4 +575,160 @@ test('S15 R3: a Model and Fallback of the same agent need no approval for a bare
   await r.run('unblock', r.plan, '1', '--reason', 'reworded');
   await r.run('fail', r.plan, '1', '--reason', 'alpha broke');
   assert.ok((await r.run('start', r.plan, '1')).attempt > 0);
+});
+
+test('a Codex CLI authorization does not authorize a T3 Codex child', async () => {
+  const { isAuthorized } = await import('../tools/agents/skills/autonomous-engineering/scripts/options.ts');
+  const s = { id: '1', model: 'Claude (sonnet/medium)', fallback: 'Codex CLI (gpt-6.3-astra/medium)' } as unknown as Parameters<typeof isAuthorized>[1];
+  const rec = { attempts: [] } as unknown as Parameters<typeof isAuthorized>[2];
+  assert.equal(isAuthorized('Codex CLI (gpt-6.3-astra/medium)', s, rec, []), true);
+  assert.equal(isAuthorized('Codex (gpt-6.3-astra/medium)', s, rec, []), false);
+});
+
+test('a recorded Codex CLI worker keeps its route, so a context stop offers its own fresh session', async () => {
+  const { workerLabel, isAuthorized } = await import('../tools/agents/skills/autonomous-engineering/scripts/options.ts');
+  const s = { id: '1', model: 'Codex CLI (gpt-6.3-astra/medium)', fallback: 'Claude (opus/high)' } as unknown as Parameters<typeof isAuthorized>[1];
+  const rec = { attempts: [{ n: 1, kind: 'work', at: '2026-12-23T00:00:00Z', provider: 'codex', model: 'gpt-6.3-astra', effort: 'medium' }] } as unknown as Parameters<typeof isAuthorized>[2];
+  const current = workerLabel(s, rec);
+  assert.equal(current, 'Codex CLI (gpt-6.3-astra/medium)');
+  const r = rankOptions({ slice: s, current, i: stop('context'), threadId: 'T1', authorize: l => isAuthorized(l, s, rec, []) });
+  assert.equal(r.options[0].candidates![0], 'Codex CLI (gpt-6.3-astra/medium, fresh session)');
+});
+
+test('resume-cross never offers a Codex CLI target: it has no T3 thread to keep', () => {
+  const slice = { id: '1', model: 'Claude (opus/high)', fallback: 'Codex CLI (gpt-6.3-astra/high)' };
+  const pool = ['Codex CLI (gpt-6.3-astra/medium)', 'Antigravity (gemini-4-neon/medium)'];
+  const at = (p: string[], n: number) => rankOptions({ slice, current: slice.model, i: stop('rate'), threadId: 'T1', pool: p }).options.find(o => o.n === n)?.candidates;
+  assert.deepEqual(at(pool, 4), ['Antigravity (gemini-4-neon/medium)']);
+  assert.ok(at(pool, 5)!.some(c => c.startsWith('Codex CLI')), 'a new worker may still be the CLI');
+  assert.equal(at(['Codex CLI (gpt-6.3-astra/medium)'], 4), undefined);
+});
+
+test('a worker recorded from a Codex CLI Fallback keeps the CLI route', async () => {
+  const { workerLabel } = await import('../tools/agents/skills/autonomous-engineering/scripts/options.ts');
+  const s = { id: '1', model: 'Claude (opus/high)', fallback: 'Codex CLI (gpt-6.3-astra/medium)' } as unknown as Parameters<typeof workerLabel>[0];
+  const rec = { attempts: [{ n: 1, kind: 'work', at: '2026-12-23T00:00:00Z', provider: 'codex', model: 'gpt-6.3-astra', effort: 'medium' }] } as unknown as Parameters<typeof workerLabel>[1];
+  assert.equal(workerLabel(s, rec), 'Codex CLI (gpt-6.3-astra/medium)');
+});
+
+test('the CLI option after an api error names a label that prepare accepts', async () => {
+  const r = repo();
+  await started(r);
+  const out = await interrupt(r, 'api', '--source', 't3');
+  const label = out.recovery.options.find((o: any) => o.n === 3).candidates[0];
+  assert.match(label, /, fresh session\)$/);
+  assert.equal((await r.run('prepare', r.plan, '1', '--to', label, '--lead', LEAD, '--reason', 'api outage')).handoff.to, label);
+});
+
+const recorded = async (model: string, fallback: string, a: object) => {
+  const { workerLabel } = await import('../tools/agents/skills/autonomous-engineering/scripts/options.ts');
+  type P = Parameters<typeof workerLabel>;
+  return workerLabel({ id: '1', model, fallback } as unknown as P[0], { attempts: [{ n: 1, kind: 'work', at: '2026-12-23T00:00:00Z', ...a }] } as unknown as P[1]);
+};
+test('a worker recorded on Antigravity or Grok Build keeps its own identity, so its limit is not blamed on the Model', async () => {
+  const model = 'Codex CLI (gpt-6.3-astra/medium)', fallback = 'Antigravity (gemini-4-neon/medium)';
+  const current = await recorded(model, fallback, { provider: 'antigravity', model: 'gemini-4-neon', effort: 'medium' });
+  assert.equal(current, fallback);
+  const r = rankOptions({ slice: { id: '1', model, fallback }, current, i: stop('quota'), threadId: 'T1' });
+  assert.ok(r.options.flatMap(o => o.candidates ?? []).every(c => !c.startsWith('Antigravity')), 'the exhausted account is not offered');
+  assert.equal(await recorded(model, fallback, { provider: 'cursor', model: 'auto' }), 'Grok Build (Auto)');
+  assert.equal(await recorded(model, fallback, { provider: 'cursor', model: 'gpt-6.3-astra', effort: 'medium' }), 'Grok Build (gpt-6.3-astra/medium)');
+});
+test('only a worker of the same model takes the route of a Codex CLI Model or Fallback', async () => {
+  const w = { provider: 'codex', model: 'gpt-6.1-sol', effort: 'medium' };
+  assert.equal(await recorded(MODEL, 'Codex CLI (gpt-6.3-astra/medium)', w), MODEL);
+  assert.equal(await recorded('Codex CLI (gpt-6.1-sol/low)', 'Claude (opus/high)', w), 'Codex CLI (gpt-6.1-sol/medium)', 'an escalated CLI worker is still a CLI worker');
+});
+test('a model that is not routable gets no fresh session', () => {
+  const luna = 'Codex CLI (gpt-6-luna/low)';
+  const r = rankOptions({ slice: { id: '1', model: 'Claude (opus/high)', fallback: 'Claude (fable/medium)' }, current: luna, i: stop('context'), threadId: 'T1' });
+  assert.ok(r.options.flatMap(o => o.candidates ?? []).every(c => !c.includes('luna')));
+});
+test('the route of a recorded Codex worker is that of the first approved entry it matches: Model, escalations, Fallback', async () => {
+  const sol = 'Codex CLI (gpt-6.2-sol/high)', astra = { provider: 'codex', model: 'gpt-6.3-astra', effort: 'medium' };
+  assert.equal(await recorded(sol, 'Claude (opus/high)', astra), 'Codex CLI (gpt-6.3-astra/medium)', 'an escalation to another model');
+  const legacy = 'Codex (gpt-6.3-astra/high)', cli = 'Codex CLI (gpt-6.3-astra/medium)';
+  assert.equal(await recorded(legacy, cli, astra), cli, 'the CLI Fallback at its own effort');
+  assert.equal(await recorded(legacy, cli, { ...astra, effort: 'high' }), legacy, 'the T3 Model at its own effort');
+  assert.equal(await recorded('Claude (opus/high)', 'Claude (fable/medium)', astra), 'Codex (gpt-6.3-astra/medium)', 'no match: nothing is guessed');
+  assert.equal(await recorded('Claude (opus/high)', cli, { provider: 'codex', model: 'gpt-6.3-astra' }), cli, 'no effort recorded: the planned one');
+});
+test('api recovery does not offer the CLI of a model that is not routable', () => {
+  const luna = 'Codex CLI (gpt-6-luna/low)';
+  const r = rankOptions({ slice: { id: '1', model: luna, fallback: 'Claude (opus/high)' }, current: luna, i: stop('api'), threadId: 'T1' });
+  assert.ok(!r.options.some(o => o.n === 3));
+  assert.match(r.excluded.find(x => x.n === 3)!.reason, /not routable/);
+});
+test('both Astra versions that a T3 Codex escalation can pick are authorized; the CLI picks only the current one', async () => {
+  const { isAuthorized } = await import('../tools/agents/skills/autonomous-engineering/scripts/options.ts');
+  type P = Parameters<typeof isAuthorized>;
+  const may = (label: string, model: string) => isAuthorized(label, { id: '1', model, fallback: 'Claude (opus/high)' } as unknown as P[1], { attempts: [] } as unknown as P[2], []);
+  for (const v of ['6.3', '6.2']) assert.ok(may(`Codex (gpt-${v}-astra/medium, fresh session)`, 'Codex (gpt-6.2-sol/high)'), v);
+  assert.ok(may('Codex CLI (gpt-6.3-astra/medium)', 'Codex CLI (gpt-6.2-sol/high)'));
+  assert.ok(!may('Codex CLI (gpt-6.2-astra/medium)', 'Codex CLI (gpt-6.2-sol/high)'));
+  assert.ok(!may('Codex (gpt-6.2-astra/medium)', 'Codex CLI (gpt-6.2-sol/high)'), 'the routes stay apart');
+});
+test('a CLI worker is never told to resume a T3 thread', () => {
+  const slice = { id: '1', model: 'Codex CLI (gpt-6.3-astra/medium)', fallback: 'Claude (opus/high)' };
+  for (const cls of ['quota', 'rate', 'api', 'auth', 'process', 'tool', 'unknown'] as const) {
+    const i = { ...stop(cls), resetAt: '2026-11-08T05:20:00Z' };
+    const r = rankOptions({ slice, current: slice.model, i, threadId: 'cli:42@host' });
+    assert.ok(!r.options.some(o => o.n <= 2), cls);
+    assert.ok(r.options.length, `${cls}: another option remains`);
+    for (const n of [1, 2]) assert.equal(r.excluded.filter(x => x.n === n).length, 1, `${cls}: option ${n} has one reason`);
+  }
+});
+test('a Codex CLI worker that failed before attach is not told to resume a T3 thread', () => {
+  const model = 'Codex CLI (gpt-6.3-astra/medium)';
+  const r = rankOptions({ slice: { id: '1', model, fallback: 'Claude (opus/high)' }, current: model, i: stop('process') });
+  assert.ok(!r.options.some(o => o.n <= 2));
+  assert.ok(r.options.length);
+});
+test('a worker recorded without an effort keeps the planned one, so its fresh session is authorized', async () => {
+  for (const [model, a] of [
+    ['Antigravity (gemini-4-neon/medium)', { provider: 'antigravity', model: 'gemini-4-neon' }],
+    ['Grok Build (gpt-6.3-astra/medium)', { provider: 'cursor', model: 'gpt-6.3-astra' }],
+    ['Codex CLI (gpt-6.3-astra/medium)', { provider: 'codex', model: 'gpt-6.3-astra' }],
+    ['Claude (sonnet/medium)', { provider: 'claudeAgent', model: 'claude-sonnet-5-6' }],
+  ] as const) assert.equal(await recorded(model, 'Claude (opus/high)', a), model);
+});
+test('a worker moved by transfer --mode cli is not told to resume a T3 thread', async () => {
+  const r = repo();
+  await started(r);
+  await interrupt(r, 'api', '--source', 't3');
+  await r.run('prepare', r.plan, '1', '--to', MODEL.replace(')', ', fresh session)'), '--lead', LEAD, '--reason', 'api');
+  await r.run('checkpoint', r.plan, '1');
+  await r.run('transfer', r.plan, '1', '--lead', LEAD, '--mode', 'cli');
+  const out = await interrupt(r, 'process', '--source', 'cli');
+  assert.ok(!out.recovery.options.some((o: any) => o.n <= 2), JSON.stringify(out.recovery.options));
+});
+test('a Grok Build Auto worker recorded with the model Auto picked is still the Auto worker', async () => {
+  assert.equal(await recorded('Grok Build (Auto)', 'Claude (opus/high)', { provider: 'cursor', model: 'grok-4.7' }), 'Grok Build (Auto)');
+  assert.equal(await recorded('Claude (opus/high)', 'Claude (fable/medium)', { provider: 'cursor', model: 'grok-4.7' }), 'Grok Build (grok-4.7)');
+});
+test('ae usage recommends only what prepare accepts, whatever worker was recorded', async () => {
+  for (const [model, flags] of [
+    ['Grok Build (Auto)', ['--provider', 'cursor', '--model', 'grok-4.7']],
+    ['Codex (gpt-6.1-sol/medium)', ['--provider', 'antigravity', '--model', 'gemini-4-neon', '--effort', 'high']],
+    ['Claude (sonnet/medium)', ['--provider', 'codex', '--model', 'gpt-6.1-terra', '--effort', 'high']],
+  ] as const) {
+    const r = repo(planText(model, 'Claude (opus/high)', 'Codex (gpt-6.3-astra/high)'));
+    await started(r, ...flags);
+    const { current } = await r.run('usage', r.plan, '1', '--snapshot', (r.put('s0.json', '{"agents":{}}'), 's0.json'));
+    const agent = current.startsWith('Grok Build') ? 'Cursor' : current.split(' (')[0];
+    r.put('s.json', JSON.stringify({ agents: { [agent]: { limits: [{ kind: 'context', usedPct: 99 }] } } }));
+    const u = await r.run('usage', r.plan, '1', '--snapshot', 's.json');
+    assert.ok(u.candidates.length, `${model}: a candidate remains`);
+    for (const c of u.candidates) assert.equal((await r.run('prepare', r.plan, '1', '--to', c.label, '--lead', LEAD, '--reason', 'context')).handoff.to, c.label);
+  }
+});
+test('recover does not send the lead to T3 for a worker started by transfer --mode cli', async () => {
+  const r = repo();
+  await started(r);
+  await r.run('prepare', r.plan, '1', '--to', MODEL.replace(')', ', fresh session)'), '--lead', LEAD, '--reason', 'api');
+  await r.run('checkpoint', r.plan, '1');
+  await r.run('transfer', r.plan, '1', '--lead', LEAD, '--mode', 'cli');
+  const [u] = (await r.run('recover', r.plan)).unattached;
+  assert.doesNotMatch(u.next, /T3 threads/);
+  assert.match(u.next, /cli:<pid>@<host>.*Never relaunch blindly/);
 });

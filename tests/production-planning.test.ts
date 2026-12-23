@@ -122,6 +122,10 @@ test('lint never launches the plan and rejects legacy plans without breaking leg
   const r = setup();
   assert.equal(checkPlan(join(r.cwd,plan)).execution,'not run');
   assert.equal(readFileSync(join(r.cwd,plan),'utf8'),spec);
+  for (const model of ['sonnet', 'gemini-4-neon', 'gpt-6.2-sol']) {
+    r.put(plan, spec.replace(model + '/medium', model + '/xhigh'));
+    assert.throws(() => checkPlan(join(r.cwd,plan)), /ceiling/);
+  }
   const legacy = spec.replace('evaluation: production-v1','').replace(/^- Blast radius:[\s\S]*?^- State:/m,'- State:').replace('ae verify plans/sample.md 1','true');
   r.put(plan, legacy);
   assert.equal(parsePlan(legacy,plan).slices[0].production,undefined);

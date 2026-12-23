@@ -26,6 +26,12 @@ description: Write plans, audits, reviews, reports, and comparisons as a plan-pa
 ```
 Needs `python3` and `shasum`. The page loads marked.js and mermaid (cdnjs) and the Archivo font (Google Fonts).
 
+## Decision-first writing
+- Lead with what changed and what is still waiting. Put one open question per user task. In the check field, show the recommendation and reason, the alternative and its trade-off, and the actual consequence of no reply. Use `<br>` between options. Never invent a decision.
+- Give each bot task an owner and an action. State dependencies in the task text, such as "After approval". Check off only verified work. Record the user's answer in Decisions when known.
+- Example
+  - [ ] Use the proposed layout? · user · **Recommended** — Switch to see decisions first.<br>**Alternative** — Keep the full checklist visible.<br>**No reply** — The current layout stays active. · Restore the backup
+
 ## Format
 ```markdown
 ---
@@ -57,7 +63,7 @@ Rules: <rule> · <rule>
 - `Label: value` lines before the first `##` render as a fact table. A value split by ` · ` renders as a list. Extra front matter keys render there too.
 - `## Loop` items `N. Step · owner` render as owner lanes. Owners: `Claude`, `user`, or an agent name such as `Codex` or `Cursor`.
 - Each Claude step names its subagent's model and effort in the owner field, e.g. `Claude (opus/high)`. Codex steps name `Codex CLI (gpt-6.2-sol/effort)`, Antigravity steps name `Antigravity (model-id/effort)`, and Grok Build steps say `Grok Build (Auto)`. Pick the model from `model-tiers.md` in the `multi-agent-planning` skill.
-- Take each step's owner from the routing table in `multi-agent-planning/references/model-tiers.md` (source: `routing-table.json`); the approved tier of every model and effort is there too. No provider is a default. `fable/high` only with a written reason.
+- Take each step's owner from the routing table in `multi-agent-planning/references/model-tiers.md` (source: `routing-table.json`); the approved tier of every model and effort is there too. No provider is a default. Reserve Fable for a justified fallback. Switch models instead of exceeding high.
 - Each slice lists `Depends on:` and `Files:` so independent slices can run in parallel.
 - Task items `- [ ] text · owner · check · rollback` from every section form one progress board. Separator: space, middle dot, space. Open `user` steps also list under "Waiting on you".
 - `### Always loaded` and `### On demand` in one section render side by side.

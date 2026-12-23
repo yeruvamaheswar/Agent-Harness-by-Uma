@@ -4,17 +4,17 @@ Read this before you fill `Model:`, `Review:`, and `Fallback:`. The routing tabl
 
 ## Facts from the routing table
 <!-- routing-facts:start -->
-Generated from `routing-table.json` (release 1.7.1, last verified 2026-12-13). Do not edit this block; edit the JSON and run `routing.ts render --write`.
+Generated from `routing-table.json` (release 1.7.1, last verified 2026-12-23). Do not edit this block; edit the JSON and run `routing.ts render --write`.
 
 | Provider | Pool | Status | Route | Primary for rows | Fallback for rows | Wave lane in rows |
 |---|---|---|---|---|---|---|
-| Claude | Claude $100 | routable | t3 | architecture, risk, lead | search, housekeeping, scoped-code, ui | search, housekeeping, docs, scoped-code, refactor, ui, architecture, risk |
-| Codex | ChatGPT $20 | routable | cli-handoff | refactor | docs, architecture, risk | docs, scoped-code, refactor, architecture, risk |
+| Claude | Claude $100 | routable | t3 | architecture, risk, lead | search, housekeeping, analysis, diagnosis, scoped-code | search, housekeeping, docs, scoped-code, refactor, architecture, risk |
+| Codex | ChatGPT $20 | routable | cli-handoff | refactor, ui | docs, architecture, risk | docs, scoped-code, refactor, ui, architecture, risk |
 | Grok Build | Grok Build $30 | routable | t3 | search, housekeeping | none | search, housekeeping, scoped-code, refactor, ui, architecture, risk |
-| Antigravity | Google AI Pro $20 | routable | t3 | docs, scoped-code, ui | refactor | search, docs, scoped-code, ui |
+| Antigravity | Google AI Pro $20 | routable | t3 | analysis, diagnosis, docs, scoped-code | refactor, ui | search, analysis, diagnosis, docs, scoped-code, ui |
 | Grok | Grok Build $30 (optional) | disabled | none | none | none | none |
 
-- Review chains (locked: user ranking 2026-12-13): cheap: `CI`; mid: `Claude (opus/medium)` > `Antigravity (gemini-4-neon/medium)` > `Codex CLI (gpt-6.2-sol/medium)` > `Grok Build (Auto)`; strong: `Codex CLI (gpt-6.3-astra/high)` > `Grok Build (gpt-6.3-astra/high)` > `Claude (fable/high)` > `Antigravity (gemini-4-neon/high)`.
+- Review chains (locked: user revised matrix 2026-12-23): cheap: `CI`; mid: `Claude (opus/medium)` > `Antigravity (gemini-4-neon/medium)` > `Codex CLI (gpt-6.2-sol/medium)` > `Grok Build (Auto)`; strong: `Codex CLI (gpt-6.3-astra/high)` > `Grok Build (gpt-6.3-astra/medium)` > `Claude (opus/high)` > `Antigravity (gemini-4-neon/high)`.
 - Pool budget (X1): cheap and mid slices prefer pools under 50% used; at 70% a pool runs 1 effort step lower, at 90% a pool runs 2 effort steps lower; at 100% it is down. Strong slices keep their effort.
 - Risk panel (X3) (locked: user 2026-12-13): rows `risk`; skipped when a required pool is at or above 70% used.
 - Balance targets (locked: user 2026-12-13): Claude 45%, Grok Build 20%, Antigravity 20%, Codex 15%.
@@ -26,10 +26,10 @@ These are the user's subscriptions.
 | Agent | Plan | Use for | Not for |
 |---|---|---|---|
 | Claude | $100/mo | Lead. Architecture, hard debugging, cross-module contracts. Auth, secrets, data deletion, release. One lane of each mid wave | Search, housekeeping, and docs when another pool has room |
-| Codex | $20/mo | Primary for refactors (gpt-6.2-sol/medium). Wave lane for docs and scoped coding. Fallback for architecture and risk, and the strong reviewer (gpt-6.3-astra, user high-tier pick 2026-12-13). Through `codex exec` only (1.7.0; codex-cli 0.177.4 or later), probe first. Smallest pool: one lane per wave, not the whole wave | Open design questions. Long fan-outs |
-| Grok Build | $30/mo | Primary for search and housekeeping. A lane in scoped-coding, refactor, and UI waves; last in the mid review chain (user ranking 2026-12-13). Third strong lane and second strong reviewer with the pstack model (today `Grok Build (gpt-6.3-astra/high)`), after Codex runs the same model (native first). Models come from pstack (D6 lifted 2026-12-13) | Integrating slices it built |
+| Codex | $20/mo | Primary for refactors and UI. Wave lane for docs and scoped coding. Fallback for architecture and risk, and the strong reviewer (gpt-6.3-astra, user high-tier pick 2026-12-13). Through `codex exec` only (1.7.0; codex-cli 0.177.4 or later), probe first. Smallest pool: one lane per wave, not the whole wave | Open design questions. Long fan-outs |
+| Grok Build | $30/mo | Primary for search and housekeeping. A lane in scoped-coding, refactor, and UI waves; last in the mid review chain (user ranking 2026-12-13). Third strong lane and second strong reviewer with the pstack model (see the generated review chain), after Codex runs the same model (native first). Models come from pstack (D6 lifted 2026-12-13) | Integrating slices it built |
 | Grok | $30/mo, optional | Research before or beside planning. Alternatives. Assumption challenge. Optional critic in `Review:` | Building a slice. `Model:` or `Fallback:` |
-| Antigravity | $20/mo, routable | Primary for scoped coding, UI, and docs (Gemini 4 Neon, user mid-tier pick 2026-12-13). Hydrogen is not routed (user choice 2026-12-13) | Slices whose model has no row in `model-tiers.md` (`tier unknown`) |
+| Antigravity | $20/mo, routable | Repository analysis, read-only diagnosis, reviewed small edits and outlined drafts. UI backup. Hydrogen is not routed (user choice 2026-12-13) | Slices whose model has no row in `model-tiers.md` (`tier unknown`) |
 
 - Default active stack: Claude, Codex, Grok Build, and Antigravity, $170/mo. With Grok: $200/mo.
 - These are subscription prices. They are not API credit and not a quota.
@@ -50,7 +50,7 @@ The user pays for subscriptions, not for API use. Route by pool quota, never by 
 - An API price in `model-tiers.md` is a tier hint only. It is not the cost of a slice.
 - Start cost: a Codex child started through T3 sends about 345k to 372k more input tokens in its first request than the same task through `codex exec` (about 28k). Count this cost against the ChatGPT pool for every T3 Codex child.
 - codex-cli 0.162.1 refused gpt-6.2-sol and gpt-6.3-astra on the ChatGPT account; 0.177.4 runs both (probe 2026-12-13). There is no gpt-6.3-sol.
-- Codex route (R-D3, changed in 1.7.0): Codex runs only through `codex exec`. Start no T3 Codex child. Write it as `Codex CLI (gpt-6.2-sol/effort)` or, for strong work and strong reviews, `Codex CLI (gpt-6.3-astra/effort)`. The engine hands this route to the lead; it never starts it.
+- Codex route (R-D3, changed in 1.7.0): Codex runs only through `codex exec`. Start no T3 Codex child. Write it as `Codex CLI (gpt-6.2-sol/effort)` or, for UI trials, strong work and strong reviews, `Codex CLI (gpt-6.3-astra/effort)`. The engine hands this route to the lead; it never starts it.
 - Codex probe first (1.7.0): before any Codex work, run `codex exec --skip-git-repo-check -s read-only "Reply with exactly: ok" < /dev/null`. No answer: route to Neon or Claude now. Do not start a T3 Codex child to test the limit. Do not schedule a resume on a reset time that no probe confirmed. Evidence: 77 of 278 Codex runs failed, most on the ChatGPT usage limit (T3 state, audit 2026-12-10).
 - Second-family reviewer (R-D4): the reviewer is the first entry of the review chain (see "Facts from the routing table") from another provider. Neon via Grok Build is the overflow when the Google pool is low.
 - Grok Build lists Gemini 4 Neon, Carbon, Hydrogen, and Argon with the option `reasoning_effort` (discovery 2026-12-05). For Neon via Grok Build, name the model and effort: `Grok Build (gemini-4-neon/effort)`. Argon has no row in `model-tiers.md`: it is `tier unknown`.
@@ -75,7 +75,7 @@ How to read quota:
 - Grok research happens before or beside planning. Record it in Existing state, not as a building slice.
 
 ## Size the slice, then pick the model
-Size each slice and give it a task row from the routing table. The row's primary is the start; the size is the floor.
+Size each slice and give it a task row from the routing table. The primary is the starting recommendation. The lead can choose any eligible model and effort in that task row without asking. Respect the size floor, high ceiling, explicit user choices, provider rules and quota. If the choice differs from the recommendation, record why and recheck the reviewer and fallback against the actual builder.
 
 When a wave holds two or more slices, spread them: run `routing.ts assign "1:scoped-code,2:scoped-code,3:ui" --down <providers>`. It gives each slice the least-loaded available provider from its row's wave, and a reviewer from another provider. Pass `--down` for a provider whose probe failed or whose quota is at `prepare` or worse. Pass `--usage SNAPSHOT.json` (the engine's usage snapshot shape: `{"agents": {"Claude": {"limits": [{"kind": "quota", "usedPct": 75}]}}}`, read from each CLI's `/usage`) to apply the pool budget (X1; numbers in "Facts from the routing table"). `assign` also reads the engine's run telemetry (`plans/*.telemetry.jsonl`, one row per finish, fail, block, review, verify, interrupt and usage snapshot) by default and merges it with `--usage` (the busier reading wins), so the budget runs on observed usage. A reading counts until its `resetAt` (at most 7 days), or for 5 hours without one; a reading dated in the future is skipped, so a growing log never pins a pool. `--telemetry FILE[,FILE]` reads other files; `--telemetry none` turns it off. When no builder is left on the fallback ladder, `assign` returns `escalate: "user"`: pause and escalate to the user.
 
@@ -92,19 +92,19 @@ Balance (Idea 4): run `routing.ts balance [--log FILE] [--plan SPEC] [--today IS
 | strong | Open design, security-critical design or auth changes, migrations, cross-platform contracts, hard debugging |
 
 - The rubric is a judgment, not a rule. Size a slice up only when the work needs it. Say why.
-- The routing table gives a start by task type. fable/medium needs a written reason.
+- The routing table gives a start by task type. High is the ceiling for every named model, including pstack and retries. At high switch to another capable model or use the fallback. fable/medium needs a written reason.
 - Within a tier, prefer the lowest effort and a provider with free capacity. Write the cost as `unknown` when no host reports it.
-- Grok Build does hands-on UI edits and refactors at `Grok Build (Auto)`. Grok Build does not use the tiers.
+- Grok Build can take UI and refactor work in a wave. Use the pstack assignment. Named models keep their tiers.
 - Cross-provider review: the reviewer of a mid or strong slice comes from a different provider than the builder, and from a different model family where both are known (`reviewerFor` in `routing.ts`). A different session of the same provider is not enough.
 - Optional extra critique: `Grok (default)`, in `Review:` only.
 
 ## Grok Build models come from pstack
-- Grok Build runs named models since D6 was lifted (2026-12-13). Its model comes from the pstack rule (`~/.cursor/rules/pstack-models.mdc`, set by setup-pstack): each Grok Build slot in `routing-table.json` names a pstack role, and `routing.ts` applies the rule at run time. A pstack value of `auto` means `Grok Build (Auto)`. Write the ref `routing.ts assign` or the rendered table gives, such as `Grok Build (gpt-6.3-astra/high)` or `Grok Build (Auto)`.
+- Grok Build runs named models since D6 was lifted (2026-12-13). Its model comes from the pstack rule (`~/.cursor/rules/pstack-models.mdc`, set by setup-pstack): each Grok Build slot in `routing-table.json` names a pstack role, and `routing.ts` applies the rule at run time. Cap explicit pstack efforts at high before selecting a model. A strong slot takes only a strong model; when the rule offers none, it keeps the table entry. A pstack value of `auto` means `Grok Build (Auto)`. Write the ref `routing.ts assign` or the rendered table gives, such as `Grok Build (gpt-6.3-astra/high)` or `Grok Build (Auto)`.
 - Native first (user 2026-12-13): a model with its own subscription (gpt-* on Codex, gemini-* on Antigravity, claude-* on Claude) runs there before the same model on Grok Build. `validateTable` refuses a list that puts the Grok Build copy first, and a pstack overlay that would do so is refused.
 - Role map: search and housekeeping use `swarm workers`; scoped-code, refactor, and UI lanes use `feature, refactoring`; architecture uses `arena runners`; risk uses `interrogate reviewers`; the strong review seat uses `arena cross-judge pool`; the mid review seat uses `judgment and prose`. A panel role takes its first entry that T3 lists for Grok Build (T3 lists no Claude model there, so Claude entries are skipped).
 - After every setup-pstack run, `routing.ts check` shows the slots pstack now overrides. Run `routing.ts pstack --write` on a branch to refresh the committed snapshot and the docs block. An overlay that breaks a table rule (for example a provider monopoly) is refused and the committed values stay.
 - In T3 Code, `auto` for Grok Build means the model id `default` (Auto).
-- Codex names its model and effort on the CLI route: `Codex CLI (gpt-6.2-sol/effort)`. The lint warns on `Codex (auto)`. Old plans that name a Codex model without `CLI`, or `Codex (auto)`, still parse.
+- Codex uses the assigned model and effort on the CLI route, for example `Codex CLI (gpt-6.2-sol/medium)`. The lint warns on `Codex (auto)`. Old plans that name a Codex model without `CLI`, or `Codex (auto)`, still parse.
 - Antigravity names its model and effort: `Antigravity (model-id/effort)`, for example `Antigravity (gemini-4-neon/medium)`. The effort is the T3 option `thought_level`.
 - Write discovery results, such as the T3 model id used, in Existing state and in the Worker tracking table.
 
@@ -132,15 +132,15 @@ Rules:
 - Cross-provider rule: for a mid or strong slice, the reviewer comes from a different provider than the builder, and from a different model family where both are known. `routing.ts` picks it from the review chain of the slice size; the routing test fails when a row breaks this.
 - `CI` may review a mechanical slice.
 - The reviewer's tier is at or above the slice size.
-- When Codex is unavailable, the fallback reviewer for a strong slice is `Claude (fable/high)` for a non-Claude builder, else `Antigravity (gemini-4-neon/high)`. Never use a mid-tier reviewer on a strong slice.
-- A Claude-built cross-layer tracer is reviewed by `Codex CLI (gpt-6.3-astra/high)`, or by `Antigravity (gemini-4-neon/high)` when the ChatGPT pool is low.
+- When Codex is unavailable, use the next eligible strong reviewer in the generated chain. Never use a mid-tier reviewer on a strong slice.
+- Use the review chain for the actual tracer size, skipping unavailable pools.
 - The reviewer reads the actual diff and runs `Verify:`. A summary is not a diff.
 - The reviewer never weakens a test or a requirement to make a slice pass.
 - The reviewer reports findings. The builder fixes them.
 
 ## Fallback and escalation
 - `Fallback:` is the new owner after the escalation step fails.
-- A rerun of the same agent at a higher effort, or for Claude on the next model up, is the escalation step. Do not write it in `Fallback:`.
+- A rerun of the same agent at a higher effort, or on the next capable model, is the escalation step. Do not write it in `Fallback:`.
 - Before you raise effort or model, check that the slice can verify its own work: a test, a build, or a script.
 - `Review:` and `Fallback:` name different agents or sessions.
 - When the fallback takes over, the reviewer is a session that did not apply the fix.
@@ -148,15 +148,15 @@ Rules:
 
 | Builder | Escalation step | Typical `Fallback:` |
 |---|---|---|
-| Codex CLI (gpt-6.2-sol/effort) | Raise the effort one level, up to `xhigh`; never `ultra`. Then go to `Fallback:`. | The row's fallback in the routing table: another provider at or above the slice size |
-| Antigravity (model-id/effort) | The same model at the next `thought_level` that the host lists. With no step left, go to `Fallback:` | A model in another family at or above the slice size |
+| Codex CLI (model-id/effort) | Raise the effort one level, up to `high`. Switch Sol to available Astra at medium. When Astra reaches high or is unavailable, use `Fallback:`. | The row's fallback in the routing table: another provider at or above the slice size |
+| Antigravity (model-id/effort) | Use the next listed effort through high. With no step left, go to `Fallback:` | A model in another family at or above the slice size |
 | Grok Build (Auto) | Grok Build rerun with the failing output and the review findings | The row's fallback in the routing table, for example `Codex CLI (gpt-6.2-sol/medium)` or `Claude (opus/medium)` |
 | Claude (rung) | Raise effort one level, up to `high`. Past `high`, go to the next model up at `medium`: haiku/high to sonnet/medium, sonnet/high to opus/medium, opus/high to fable/medium. Past fable/high, go to `Fallback:` | The row's fallback in the routing table: another provider at or above the slice size. A new Claude session only under the integration exception |
 
 ### Attempt budget
 - Three attempts per slice. First, one bounded fix by the builder. Second, the escalation step. Third, the `Fallback:` owner.
 - The next failure sets `FAILED`.
-- Take one step per failed check. This is "rerun one level higher" in the core policy.
+- Take one step per failed check. Switch to a capable alternative when the current model is at high.
 - Keep the good work at each step.
 - A blocker is not a failed check. It does not start the fallback. The coordinator sets `BLOCKED` and asks the user.
 - A provider error or a usage limit is not a failed check either. See "Provider error".
