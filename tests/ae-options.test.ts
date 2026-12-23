@@ -619,3 +619,28 @@ test('the CLI option after an api error names a label that prepare accepts', asy
   assert.match(label, /, fresh session\)$/);
   assert.equal((await r.run('prepare', r.plan, '1', '--to', label, '--lead', LEAD, '--reason', 'api outage')).handoff.to, label);
 });
+
+const recorded = async (model: string, fallback: string, a: object) => {
+  const { workerLabel } = await import('../tools/agents/skills/autonomous-engineering/scripts/options.ts');
+  type P = Parameters<typeof workerLabel>;
+  return workerLabel({ id: '1', model, fallback } as unknown as P[0], { attempts: [{ n: 1, kind: 'work', at: '2026-12-23T00:00:00Z', ...a }] } as unknown as P[1]);
+};
+test('a worker recorded on Antigravity or Grok Build keeps its own identity, so its limit is not blamed on the Model', async () => {
+  const model = 'Codex CLI (gpt-6.3-astra/medium)', fallback = 'Antigravity (gemini-4-neon/medium)';
+  const current = await recorded(model, fallback, { provider: 'antigravity', model: 'gemini-4-neon', effort: 'medium' });
+  assert.equal(current, fallback);
+  const r = rankOptions({ slice: { id: '1', model, fallback }, current, i: stop('quota'), threadId: 'T1' });
+  assert.ok(r.options.flatMap(o => o.candidates ?? []).every(c => !c.startsWith('Antigravity')), 'the exhausted account is not offered');
+  assert.equal(await recorded(model, fallback, { provider: 'cursor', model: 'auto' }), 'Grok Build (Auto)');
+  assert.equal(await recorded(model, fallback, { provider: 'cursor', model: 'gpt-6.3-astra', effort: 'medium' }), 'Grok Build (gpt-6.3-astra/medium)');
+});
+test('only a worker of the same model takes the route of a Codex CLI Model or Fallback', async () => {
+  const w = { provider: 'codex', model: 'gpt-6.1-sol', effort: 'medium' };
+  assert.equal(await recorded(MODEL, 'Codex CLI (gpt-6.3-astra/medium)', w), MODEL);
+  assert.equal(await recorded('Codex CLI (gpt-6.1-sol/low)', 'Claude (opus/high)', w), 'Codex CLI (gpt-6.1-sol/medium)', 'an escalated CLI worker is still a CLI worker');
+});
+test('a model that is not routable gets no fresh session', () => {
+  const luna = 'Codex CLI (gpt-6-luna/low)';
+  const r = rankOptions({ slice: { id: '1', model: 'Claude (opus/high)', fallback: 'Claude (fable/medium)' }, current: luna, i: stop('context'), threadId: 'T1' });
+  assert.ok(r.options.flatMap(o => o.candidates ?? []).every(c => !c.includes('luna')));
+});

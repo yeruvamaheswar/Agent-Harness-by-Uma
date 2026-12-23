@@ -212,6 +212,7 @@ export function rankCandidates(slice: { model: string; fallback?: string }, curr
       const reason = freshSession ? `same agent as the current worker (${cur.agent}); its context window is per session, so a fresh session is listed first` : `same agent as the current worker (${cur.agent}); it shares the limit`;
       excluded.push({ label: ref.label, reason }); continue;
     }
+    if (rankOf(ref, p) === 0) { excluded.push({ label: ref.label, reason: 'capability rank 0: not routable' }); continue; }
     // a fresh session of the current worker meets the need by definition: it is the same model
     const rank = source === 'fresh-session' ? Math.max(rankOf(ref, p) ?? need, need) : rankOf(ref, p);
     if (rank === null) { excluded.push({ label: ref.label, reason: 'capability rank unknown; add it to the policy ranks' }); continue; }

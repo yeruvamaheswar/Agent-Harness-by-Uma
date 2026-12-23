@@ -90,16 +90,19 @@ export function currentLabel(s: Slice, rec: SliceRecord): string {
 // keeps currentLabel: a worker the lead substituted does not widen what a replacement may be (slice 15 review F4).
 export function workerLabel(s: Slice, rec: SliceRecord): string {
   const base = currentLabel(s, rec), a = openWork(rec);
-  const own = a && a.handoff === undefined ? recordedLabel(a) : undefined;
-  // `ae start` records the provider, not the route: a slice whose Model or Fallback is a Codex CLI has a CLI worker
-  return ([base, s.fallback].some(x => tryRef(x)?.cli) ? own?.replace(/^Codex \(/, 'Codex CLI (') : own) ?? base;
+  const own = a && a.handoff === undefined ? recordedLabel(a) : undefined, ref = tryRef(own);
+  if (!own || ref?.agent !== 'Codex') return own ?? base;
+  // `ae start` records the provider, not the route: the slice's own text for the same model says which one it is
+  const same = [base, s.fallback].map(tryRef).filter(r => r?.agent === 'Codex' && r.modelId?.toLowerCase() === ref.modelId?.toLowerCase());
+  return same.length && same.every(r => r!.cli) ? own.replace(/^Codex \(/, 'Codex CLI (') : own;
 }
 // The agent label an attempt recorded for itself at `ae start` (provider, model, effort), or undefined when it recorded none
-// or an unknown provider. Claude keeps its tier (haiku, sonnet, opus, fable); Codex keeps the model id.
+// or an unknown provider. Claude keeps its tier (haiku, sonnet, opus, fable); the others keep the model id.
 function recordedLabel(a: Attempt): string | undefined {
   if (!a.provider || !a.model) return undefined;
-  const family = familyOfProvider(a.provider), agent = family === 'Claude' ? 'Claude' : family === 'OpenAI' ? 'Codex' : undefined;
-  if (!agent) return undefined;
+  const known = recordedAgent(a), agent = known === 'Cursor' ? 'Grok Build' : known;
+  if (!agent || !['Claude', 'Codex', 'Antigravity', 'Grok Build'].includes(agent)) return undefined;
+  if (agent === 'Grok Build' && /^(auto|default)$/i.test(a.model)) return 'Grok Build (Auto)';
   const model = agent === 'Claude' ? /(opus|sonnet|haiku|fable)/i.exec(a.model)?.[1].toLowerCase() : a.model;
   if (!model) return undefined;
   const label = `${agent} (${model}${a.effort ? `/${a.effort}` : ''})`;
