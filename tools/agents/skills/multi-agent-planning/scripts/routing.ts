@@ -4,6 +4,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { DRIVER, EFFORTS as LADDER, familyOf, parseModelRef } from '../../autonomous-engineering/scripts/dispatch.ts';
+import { DEFAULT_POLICY, rankOf } from '../../autonomous-engineering/scripts/usage.ts';
 import type { ModelRef } from '../../autonomous-engineering/scripts/dispatch.ts';
 import { parseSnapshot } from '../../autonomous-engineering/scripts/usage.ts';
 import { readTelemetryFiles } from '../../autonomous-engineering/scripts/telemetry.ts';
@@ -396,8 +397,13 @@ export function pstackSlugToRef(slug: string): string | null {
 
 // The ref a slot gets: the first entry of its role that the table can route through Grok Build. A role that is
 // missing, or names nothing routable, gets Grok Build (Auto) with a note.
-export function pstackPick(role: string, rule: Record<string, string[]>, t: Table): { ref: string; note?: string } {
+// `floor`: the entry a strong slot keeps when the rule offers no strong model (capability rank 3, the engine's scale).
+export function pstackPick(role: string, rule: Record<string, string[]>, t: Table, floor?: string): { ref: string; note?: string } {
   const values = rule[role];
+  if (floor) {
+    const strong = (values ?? []).map(pstackSlugToRef).find(ref => ref && !refErrors(ref, t).length && (rankOf(parseModelRef(ref), DEFAULT_POLICY) ?? 0) >= 3);
+    return strong ? { ref: strong } : { ref: floor, note: `pstack role "${role}" (${values?.join(', ') ?? 'not in the rule'}) names no strong model for a strong slot: kept ${floor}` };
+  }
   if (!values?.length) return { ref: 'Grok Build (Auto)', note: `pstack role "${role}" is not in the rule: Grok Build (Auto)` };
   for (const v of values) {
     const ref = pstackSlugToRef(v);
@@ -430,7 +436,9 @@ export function pstackSync(t: Table, ruleText: string): { table: Table; changes:
     const ref = slotGet(next, slot.at);
     if (!ref) { notes.push(`pstack slot ${slot.at}: no such model entry`); continue; }
     if (safeProvider(ref.get() as string) !== 'Grok Build') { notes.push(`pstack slot ${slot.at}: holds ${ref.get()}, not a Grok Build model; left unchanged`); continue; }
-    const pick = pstackPick(slot.role, rule, next);
+    const [area, id, size] = slot.at.split('.');
+    const strong = area === 'rows' ? next.rows.find(r => r.id === id)?.size === 'strong' : size === 'strong';
+    const pick = pstackPick(slot.role, rule, next, strong ? ref.get() as string : undefined);
     if (pick.note) notes.push(`${slot.at}: ${pick.note}`);
     if (ref.get() !== pick.ref) {
       const row = slot.at.startsWith('rows.') ? next.rows.find(r => r.id === slot.at.split('.')[1]) : undefined;

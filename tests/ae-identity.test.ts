@@ -352,3 +352,18 @@ test('compatibility: a journal with no lease shows no lease section and keeps th
   assert.equal(att.threadId, undefined, 'never null; absent');
   assert.ok(!r.raw().includes('null'), 'the journal holds no null');
 });
+
+test('resume-cross refuses a Codex CLI replacement and writes nothing', async () => {
+  const CLI = 'Codex CLI (gpt-6.3-astra/high)';
+  const r = repo();
+  writeFileSync(r.plan, readFileSync(r.plan, 'utf8').replace(/^- Model: .*$/m, '- Model: Claude (opus/high)').replace(/^- Fallback: .*$/m, `- Fallback: ${CLI}`));
+  await r.run('init', r.plan);
+  await r.run('next', r.plan);
+  await r.run('start', r.plan, '1');
+  await r.run('attach', r.plan, '1', '--launch-key', 'ae:p#1/a1', '--thread-id', 'T1');
+  await r.run('prepare', r.plan, '1', '--to', CLI, '--lead', LEAD, '--reason', 'quota');
+  await r.run('checkpoint', r.plan, '1');
+  const before = r.raw();
+  await assert.rejects(r.run('transfer', r.plan, '1', '--lead', LEAD, '--mode', 'resume-cross'), /resume-cross.*Codex CLI/);
+  assert.equal(r.raw(), before);
+});

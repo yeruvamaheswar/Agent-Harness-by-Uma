@@ -23,6 +23,7 @@ export const DEFAULT_POLICY: Policy = {
   // Grok is 0: the planner uses Grok for review only. Antigravity hosts models of several tiers: a known model, or model
   // and effort, gets the rank of its tiers v3 row (cheap 1, mid 2, strong 3); any other Antigravity model gets 1, the lowest build rank.
   ranks: { 'Claude haiku': 1, 'Claude sonnet': 2, 'Claude opus': 3, 'Claude fable': 3, Codex: 3, Antigravity: 1, Cursor: 2, Grok: 0,
+    'Codex gpt-6.3-astra/low': 2, 'Codex gpt-6.2-sol/low': 2, 'Codex gpt-6.2-astra/low': 2, 'Codex gpt-6.1-sol/low': 2, 'Codex gpt-6.1-sol/medium': 2,
     'Antigravity gemini-4-neon/low': 2, 'Antigravity gemini-4-neon/medium': 3, 'Antigravity gemini-4-neon/high': 3, 'Antigravity gemini-4-neon/xhigh': 3,
     'Antigravity gemini-4-carbon': 3,
     'Antigravity gemini-4-hydrogen/low': 1, 'Antigravity gemini-4-hydrogen/medium': 2, 'Antigravity gemini-4-hydrogen/high': 3, 'Antigravity gemini-4-hydrogen/xhigh': 3,
@@ -134,9 +135,9 @@ export function rankOf(ref: ModelRef, p: Policy): number | null {
     const agent = ({ Claude: 'Claude', OpenAI: 'Codex', Gemini: 'Antigravity' } as const)[familyOf(ref) as string];
     if (agent) return rankOf({ ...ref, agent }, p);
   }
-  if (ref.agent === 'Antigravity' && ref.mode === 'model') { // "Antigravity model/effort", then "Antigravity model", then the agent
+  if ((ref.agent === 'Antigravity' || ref.agent === 'Codex') && ref.mode === 'model') { // "Agent model/effort", then "Agent model", then the agent
     const id = (ref.modelId ?? '').toLowerCase();
-    return p.ranks[`Antigravity ${id}/${ref.effort ?? ''}`] ?? p.ranks[`Antigravity ${id}`] ?? p.ranks.Antigravity ?? null;
+    return p.ranks[`${ref.agent} ${id}/${ref.effort ?? ''}`] ?? p.ranks[`${ref.agent} ${id}`] ?? p.ranks[ref.agent] ?? null;
   }
   return p.ranks[ref.agent] ?? null;
 }

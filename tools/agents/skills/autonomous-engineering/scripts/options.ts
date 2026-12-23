@@ -318,7 +318,7 @@ export function rankOptions(input: RankInput): Recovery {
   const notQuota = () => no(1, 'option 1 is for a quota limit only');
   const accountLimit = () => {
     const others = ranked(false);
-    if (threadId && !cliWorker(threadId)) withCandidates(4, `probe P3 passed: ae prepare, ae checkpoint, ae transfer --mode resume-cross; send the full packet (whether the new provider sees the earlier turns is unknown)`, others);
+    if (threadId && !cliWorker(threadId)) withCandidates(4, `probe P3 passed: ae prepare, ae checkpoint, ae transfer --mode resume-cross; send the full packet (whether the new provider sees the earlier turns is unknown)`, others.filter(l => !tryRef(l)?.cli)); // `codex exec` cannot keep a T3 thread
     else no(4, threadId ? 'the worker is a CLI process, not a T3 thread' : 'no T3 thread is bound to the attempt (ae attach it first)');
     withCandidates(5, 'the Fallback, then the pool, cheapest capable first; ae transfer --mode new', others);
   };

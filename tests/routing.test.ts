@@ -333,3 +333,13 @@ test('the lead row names no other provider: only Claude leads (DEC-6)', () => {
   assert.match(lead.primary, /^Claude /);
   assert.equal(lead.fallback, 'none');
 });
+
+test('pstack: a strong slot takes only a strong model; otherwise the table entry stays, with a note', () => {
+  const low = RULE.replace('arena runners: claude-fable-5-2-medium, gpt-6.3-astra-medium, gemini-4-neon-high', 'arena runners: gpt-6.3-astra-low');
+  assert.notEqual(low, RULE);
+  const kept = pstackSync(T, low);
+  assert.equal(kept.table.rows.find(r => r.id === 'architecture')!.wave[2], 'Grok Build (gpt-6.3-astra/medium)');
+  assert.ok(kept.notes.some(n => n.includes('rows.architecture.wave.2') && n.includes('strong')), kept.notes.join('\n'));
+  const next = pstackSync(T, low.replace('gpt-6.3-astra-low', 'gpt-6.3-astra-low, gemini-4-neon-high'));
+  assert.equal(next.table.rows.find(r => r.id === 'architecture')!.wave[2], 'Grok Build (gemini-4-neon/high)', 'the next strong entry of the panel is used');
+});

@@ -415,3 +415,11 @@ test('a named model on Grok Build ranks as that model does on its own subscripti
   assert.equal(rank('Grok Build (Auto)'), DEFAULT_POLICY.ranks.Cursor);
   assert.equal(rank('Grok Build (grok-4.7/high)'), DEFAULT_POLICY.ranks.Cursor);
 });
+
+test('Codex ranks follow the documented tier of each model and effort', () => {
+  const rank = (text: string) => rankOf(parseModelRef(text), DEFAULT_POLICY);
+  for (const [model, low, medium, high] of [['gpt-6.3-astra', 2, 3, 3], ['gpt-6.2-sol', 2, 3, 3], ['gpt-6.2-astra', 2, 3, 3], ['gpt-6.1-sol', 2, 2, 3]] as const)
+    assert.deepEqual(['low', 'medium', 'high'].map(e => rank(`Codex CLI (${model}/${e})`)), [low, medium, high], model);
+  assert.equal(rank('Grok Build (gpt-6.3-astra/low)'), 2);
+  assert.equal(rank('Codex (auto)'), 3);
+});

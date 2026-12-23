@@ -8,6 +8,7 @@
 // or, for the disarm gate, when a thread is bound to the attempt that is transferred away.
 import { createHash } from 'node:crypto';
 import { hostname } from 'node:os';
+import { parseModelRef } from './dispatch.ts';
 import { MAX_INTERRUPTIONS, MAX_TASK_ALIASES } from './contract.ts';
 import type { FailureClass, HandoffMode, Interruption, InterruptionSource, LeadLease } from './contract.ts';
 import { register } from './hooks.ts';
@@ -246,6 +247,7 @@ function guardTransfer(c: HookCtx, open: Attempt | undefined) {
   if (alive) throw new Error(`transfer refused: the CLI worker of attempt ${open!.n} (${open!.threadId}) is alive (pidAlive). Stop it first; --disarmed does not override a live process. Nothing was written`);
   if (mode === 'resume-cross') {
     if (!open?.threadId || cliWorker(open.threadId)) throw new Error(`transfer: --mode resume-cross keeps the T3 thread of attempt ${open?.n ?? 'none'}, which has ${open?.threadId ? 'a CLI worker' : 'no bound thread (ae attach first)'}. Nothing was written`);
+    if (parseModelRef(h.to).cli) throw new Error(`transfer: --mode resume-cross keeps a T3 thread, and ${h.to} runs through codex exec, not T3. Use --mode new. Nothing was written`);
     if (f.has('disarmed')) parseDisarmed(f.get('disarmed'));
     return;
   }

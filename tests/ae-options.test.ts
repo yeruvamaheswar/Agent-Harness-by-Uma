@@ -594,3 +594,12 @@ test('a recorded Codex CLI worker keeps its route, so a context stop offers its 
   const r = rankOptions({ slice: s, current, i: stop('context'), threadId: 'T1', authorize: l => isAuthorized(l, s, rec, []) });
   assert.equal(r.options[0].candidates![0], 'Codex CLI (gpt-6.3-astra/medium, fresh session)');
 });
+
+test('resume-cross never offers a Codex CLI target: it has no T3 thread to keep', () => {
+  const slice = { id: '1', model: 'Claude (opus/high)', fallback: 'Codex CLI (gpt-6.3-astra/high)' };
+  const pool = ['Codex CLI (gpt-6.3-astra/medium)', 'Antigravity (gemini-4-neon/medium)'];
+  const at = (p: string[], n: number) => rankOptions({ slice, current: slice.model, i: stop('rate'), threadId: 'T1', pool: p }).options.find(o => o.n === n)?.candidates;
+  assert.deepEqual(at(pool, 4), ['Antigravity (gemini-4-neon/medium)']);
+  assert.ok(at(pool, 5)!.some(c => c.startsWith('Codex CLI')), 'a new worker may still be the CLI');
+  assert.equal(at(['Codex CLI (gpt-6.3-astra/medium)'], 4), undefined);
+});
