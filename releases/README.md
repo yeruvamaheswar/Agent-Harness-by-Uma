@@ -10,6 +10,9 @@ Do not edit anything in this folder by hand. To change the policy, publish a new
 
 | Version | Created (UTC) | Source | Digest (SHA-256, first 12) |
 | --- | --- | --- | --- |
+| [1.9.0](1.9.0/) | 2026-12-23 | Local files (`--bootstrap`) | `a10f96571165` |
+| [1.8.0](1.8.0/) | 2026-12-17 | Local files (`--bootstrap`) | `c933ccfe8dd6` |
+| [1.7.0](1.7.0/) | 2026-12-11 | Local files (`--bootstrap`) | `9116252ecd3f` |
 | [1.6.6](1.6.6/) | 2026-12-06 | Local files (`--bootstrap`) | `f80d8b1b2dd8` |
 | [1.6.5](1.6.5/) | 2026-12-05 | Local files (`--bootstrap`) | `9b771bfee44e` |
 | [1.6.4](1.6.4/) | 2026-12-05 | Local files (`--bootstrap`) | `609a0b9bb40b` |
@@ -42,6 +45,23 @@ The full digest and provenance of each release are in its `release.json` and its
 
 ### What changed
 
+- **1.9.0**
+  - Agents start on the lightest model that can do the task. Effort stops at `high`; after that, the lead switches to another capable model.
+  - There is no fixed swarm size. One agent is the default. The lead adds workers only while each one saves time or work.
+  - Pace is a stated priority. Fast-path work runs the affected tests once, the full suite once, and one review from another model family, with no video.
+  - Big jobs agree a goal, a pass check, and a time limit first. The default limit is 60 minutes.
+  - The routing matrix covers the 5.6 models. Default model ranks follow the documented tiers, and a test checks them.
+  - The engine remembers which provider and route a stopped worker used, so recovery offers only workers that can start.
+  - `knowledge/core.md` is 6,988 of 7,000 bytes.
+- **1.8.0**
+  - A slice passes its checks before any review. `triage.ts` gives small, low-risk changes a fast path.
+  - After 2 review rejections or 2 resumes, the lead asks the user.
+  - Telemetry feeds the pool budget. Documents and skill descriptions have size limits.
+- **1.7.0**
+  - Replies are 120 words or less: the result, then how it was checked.
+  - `drift-check` runs once, before the final report or handoff.
+  - Agents commit on a slice branch without asking. Push, merge, and commits to the default branch still need approval.
+  - A provider switch or quota stop records the branch, last verified step, and side effects in the plan.
 - **1.6.6**
   - X renamed Cursor to Grok Build. The core policy line now says "`auto` on Grok Build only". Docs and skill text say Grok Build. `knowledge/core.md` is 6,990 of 7,000 bytes.
   - The ids stay: the platform `cursor`, `install cursor-files`, `confirm cursor-user-rules`, the `cursor-agent` command, and the plan owner text `Cursor (auto)`. Renaming them would break installer state, evals, and plan parsing.
