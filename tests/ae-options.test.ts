@@ -702,3 +702,33 @@ test('a worker moved by transfer --mode cli is not told to resume a T3 thread', 
   const out = await interrupt(r, 'process', '--source', 'cli');
   assert.ok(!out.recovery.options.some((o: any) => o.n <= 2), JSON.stringify(out.recovery.options));
 });
+test('a Grok Build Auto worker recorded with the model Auto picked is still the Auto worker', async () => {
+  assert.equal(await recorded('Grok Build (Auto)', 'Claude (opus/high)', { provider: 'cursor', model: 'grok-4.7' }), 'Grok Build (Auto)');
+  assert.equal(await recorded('Claude (opus/high)', 'Claude (fable/medium)', { provider: 'cursor', model: 'grok-4.7' }), 'Grok Build (grok-4.7)');
+});
+test('ae usage recommends only what prepare accepts, whatever worker was recorded', async () => {
+  for (const [model, flags] of [
+    ['Grok Build (Auto)', ['--provider', 'cursor', '--model', 'grok-4.7']],
+    ['Codex (gpt-6.1-sol/medium)', ['--provider', 'antigravity', '--model', 'gemini-4-neon', '--effort', 'high']],
+    ['Claude (sonnet/medium)', ['--provider', 'codex', '--model', 'gpt-6.1-terra', '--effort', 'high']],
+  ] as const) {
+    const r = repo(planText(model, 'Claude (opus/high)', 'Codex (gpt-6.3-astra/high)'));
+    await started(r, ...flags);
+    const { current } = await r.run('usage', r.plan, '1', '--snapshot', (r.put('s0.json', '{"agents":{}}'), 's0.json'));
+    const agent = current.startsWith('Grok Build') ? 'Cursor' : current.split(' (')[0];
+    r.put('s.json', JSON.stringify({ agents: { [agent]: { limits: [{ kind: 'context', usedPct: 99 }] } } }));
+    const u = await r.run('usage', r.plan, '1', '--snapshot', 's.json');
+    assert.ok(u.candidates.length, `${model}: a candidate remains`);
+    for (const c of u.candidates) assert.equal((await r.run('prepare', r.plan, '1', '--to', c.label, '--lead', LEAD, '--reason', 'context')).handoff.to, c.label);
+  }
+});
+test('recover does not send the lead to T3 for a worker started by transfer --mode cli', async () => {
+  const r = repo();
+  await started(r);
+  await r.run('prepare', r.plan, '1', '--to', MODEL.replace(')', ', fresh session)'), '--lead', LEAD, '--reason', 'api');
+  await r.run('checkpoint', r.plan, '1');
+  await r.run('transfer', r.plan, '1', '--lead', LEAD, '--mode', 'cli');
+  const [u] = (await r.run('recover', r.plan)).unattached;
+  assert.doesNotMatch(u.next, /T3 threads/);
+  assert.match(u.next, /cli:<pid>@<host>.*Never relaunch blindly/);
+});

@@ -94,7 +94,9 @@ export function workerLabel(s: Slice, rec: SliceRecord): string {
   if (!own || !ref) return base;
   // `ae start` records the provider and model, not the route, and maybe no effort: the first approved entry it matches says both
   const match = authorizedLabels(s, rec, []).map(tryRef).find(r => r && modelKey(ref.effort ? r : { ...r, effort: undefined }) === modelKey(ref));
-  return match?.label ?? own;
+  // Grok Build (Auto) records the model that Auto picked; the worker is still the planned Auto one
+  const auto = ref.agent === 'Cursor' ? [base, s.fallback].map(tryRef).find(r => r?.agent === 'Cursor' && r.mode === 'auto') : undefined;
+  return (match ?? auto)?.label ?? own;
 }
 // The agent label an attempt recorded for itself at `ae start` (provider, model, effort), or undefined when it recorded none
 // or an unknown provider. Claude keeps its tier (haiku, sonnet, opus, fable); the others keep the model id.

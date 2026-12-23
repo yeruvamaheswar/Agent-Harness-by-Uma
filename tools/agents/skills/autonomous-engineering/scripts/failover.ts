@@ -260,8 +260,9 @@ function unattached(journal: Journal) {
     if (rec.state !== 'IN_PROGRESS') return [];
     const a = [...rec.attempts].reverse().find(x => x.kind === 'work' && !x.outcome);
     if (!a?.launchKey || a.threadId || a.taskId) return [];
+    const cli = a.handoff !== undefined && rec.handoffs?.[a.handoff]?.mode === 'cli';
     return [{ slice: id, attempt: a.n, launchKey: a.launchKey, since: a.at,
-      next: `search T3 threads for ${a.launchKey} (in the same MCP session, the task id ends in delegate-task:<the key, URL-encoded>); attach it with ae attach PLAN ${id} --launch-key ${a.launchKey} --thread-id T --task-id X. Never relaunch blindly` }];
+      next: cli ? `look for the CLI process you started for ${a.launchKey}; attach it with ae attach PLAN ${id} --launch-key ${a.launchKey} --thread-id cli:<pid>@<host>. Never relaunch blindly` : `search T3 threads for ${a.launchKey} (in the same MCP session, the task id ends in delegate-task:<the key, URL-encoded>); attach it with ae attach PLAN ${id} --launch-key ${a.launchKey} --thread-id T --task-id X. Never relaunch blindly` }];
   });
 }
 function cliWorkers(journal: Journal) {

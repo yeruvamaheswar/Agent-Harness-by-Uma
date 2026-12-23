@@ -30,7 +30,7 @@ import { floorWarning, packet } from './packet.ts';
 import type { PacketEnv } from './packet.ts';
 import { decide, listDecisions, lookup, parseKey, parseScope, view } from './decisions.ts';
 import { addInterruption, openInterruptions } from './failover.ts';
-import { parseFailureClass, parseInterruptionSource, parseIsoTime, parseRetryable, workerLabel } from './options.ts';
+import { isAuthorized, parseFailureClass, parseInterruptionSource, parseIsoTime, parseRetryable, workerLabel } from './options.ts';
 import { blobIds, snapshotPrefix } from './progress.ts';
 
 // Engine CLI. node --experimental-strip-types ae.ts <command> PLAN [SLICE] [flags]
@@ -549,7 +549,7 @@ const handlers: Record<string, (c: Ctx) => Promise<Result> | Result> = {
     let remaining: number | undefined;
     if (f.has('remaining')) { remaining = Number(f.get('remaining')); if (!(remaining >= 0)) throw new Error('--remaining must be a percent, 0 or more'); }
     const current = f.get('agent') ?? workerLabel(s, rec), h = lastHandoff(rec);
-    return { slice: s.id, state: rec.state, ...(h ? { handoff: { phase: h.phase, to: h.to } } : {}), ...assessSlice(s, current, snapshot, policy, hostOpts(c), remaining) };
+    return { slice: s.id, state: rec.state, ...(h ? { handoff: { phase: h.phase, to: h.to } } : {}), ...assessSlice(s, current, snapshot, policy, hostOpts(c), remaining, l => isAuthorized(l, s, rec, policy.pool)) };
   },
 
   // A lightweight checkpoint at a milestone, or before a handoff. A PREPARED handoff becomes CHECKPOINTED.

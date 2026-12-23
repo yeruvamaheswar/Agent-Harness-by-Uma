@@ -234,12 +234,16 @@ export function rankCandidates(slice: { model: string; fallback?: string }, curr
 }
 
 // The full answer for one slice: the current worker's risk, the action, and, from `assess` up, the ranked candidates.
-export function assessSlice(slice: { model: string; fallback?: string }, current: string, snapshot: Snapshot & { ignored?: string[] }, p: Policy, opts: Opts, remainingPct?: number) {
+export function assessSlice(slice: { model: string; fallback?: string }, current: string, snapshot: Snapshot & { ignored?: string[] }, p: Policy, opts: Opts, remainingPct?: number, authorize?: (label: string) => boolean) {
   const agent = parseModelRef(current).agent, { freshSession, ...risk } = assessAgent(agent, snapshot.agents[agent], p, remainingPct);
   const ignored = snapshot.ignored?.length ? { ignored: snapshot.ignored } : {};
   const wants = ORDER.indexOf(risk.level) >= ORDER.indexOf('assess');
   if (!wants) return { current, risk, ...ACTIONS[risk.level], candidates: [], excluded: [], ...ignored };
   const ranked = rankCandidates(slice, current, freshSession, snapshot, p, opts);
+  if (authorize) { // recommend only what `ae prepare` accepts
+    ranked.excluded.push(...ranked.candidates.filter(x => !authorize(x.label)).map(x => ({ label: x.label, reason: 'not authorized for this slice (REQ-15)' })));
+    ranked.candidates = ranked.candidates.filter(x => authorize(x.label));
+  }
   const none = !ranked.candidates.length && BUSY.includes(risk.level);
   return { current, risk, ...(none ? ACTIONS.block : ACTIONS[risk.level]), ...ranked, ...ignored, decidedBy: 'the Claude lead (ae prepare --lead "Claude (...)")' };
 }
