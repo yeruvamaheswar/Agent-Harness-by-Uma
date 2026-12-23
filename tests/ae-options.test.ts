@@ -576,3 +576,11 @@ test('S15 R3: a Model and Fallback of the same agent need no approval for a bare
   await r.run('fail', r.plan, '1', '--reason', 'alpha broke');
   assert.ok((await r.run('start', r.plan, '1')).attempt > 0);
 });
+
+test('a Codex CLI authorization does not authorize a T3 Codex child', async () => {
+  const { isAuthorized } = await import('../tools/agents/skills/autonomous-engineering/scripts/options.ts');
+  const s = { id: '1', model: 'Claude (sonnet/medium)', fallback: 'Codex CLI (gpt-6.3-astra/medium)' } as unknown as Parameters<typeof isAuthorized>[1];
+  const rec = { attempts: [] } as unknown as Parameters<typeof isAuthorized>[2];
+  assert.equal(isAuthorized('Codex CLI (gpt-6.3-astra/medium)', s, rec, []), true);
+  assert.equal(isAuthorized('Codex (gpt-6.3-astra/medium)', s, rec, []), false);
+});

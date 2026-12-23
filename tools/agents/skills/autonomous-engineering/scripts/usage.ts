@@ -1,4 +1,4 @@
-import { EFFORTS, intensity, isUnavailable, parseModelRef, resolveTarget } from './dispatch.ts';
+import { EFFORTS, familyOf, intensity, isUnavailable, parseModelRef, resolveTarget } from './dispatch.ts';
 import type { ModelRef, Opts } from './dispatch.ts';
 import { redact } from './guard.ts';
 import { classForCode } from './options.ts';
@@ -129,6 +129,10 @@ export function rankOf(ref: ModelRef, p: Policy): number | null {
   if (ref.agent === 'Claude') {
     const tier = ref.tier ?? ['haiku', 'sonnet', 'opus', 'fable'].find(t => ref.modelId?.includes(t));
     return p.ranks[`Claude ${tier}`] ?? p.ranks.Claude ?? null;
+  }
+  if (ref.agent === 'Cursor' && ref.mode === 'model') { // a named model keeps the rank it has on its own subscription
+    const agent = ({ Claude: 'Claude', OpenAI: 'Codex', Gemini: 'Antigravity' } as const)[familyOf(ref) as string];
+    if (agent) return rankOf({ ...ref, agent }, p);
   }
   if (ref.agent === 'Antigravity' && ref.mode === 'model') { // "Antigravity model/effort", then "Antigravity model", then the agent
     const id = (ref.modelId ?? '').toLowerCase();

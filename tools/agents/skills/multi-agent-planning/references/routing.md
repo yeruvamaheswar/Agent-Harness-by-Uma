@@ -9,7 +9,7 @@ Generated from `routing-table.json` (release 1.7.1, last verified 2026-12-23). D
 | Provider | Pool | Status | Route | Primary for rows | Fallback for rows | Wave lane in rows |
 |---|---|---|---|---|---|---|
 | Claude | Claude $100 | routable | t3 | architecture, risk, lead | search, housekeeping, analysis, diagnosis, scoped-code | search, housekeeping, docs, scoped-code, refactor, architecture, risk |
-| Codex | ChatGPT $20 | routable | cli-handoff | refactor, ui | docs, architecture, risk, lead | docs, scoped-code, refactor, ui, architecture, risk |
+| Codex | ChatGPT $20 | routable | cli-handoff | refactor, ui | docs, architecture, risk | docs, scoped-code, refactor, ui, architecture, risk |
 | Grok Build | Grok Build $30 | routable | t3 | search, housekeeping | none | search, housekeeping, scoped-code, refactor, ui, architecture, risk |
 | Antigravity | Google AI Pro $20 | routable | t3 | analysis, diagnosis, docs, scoped-code | refactor, ui | search, analysis, diagnosis, docs, scoped-code, ui |
 | Grok | Grok Build $30 (optional) | disabled | none | none | none | none |

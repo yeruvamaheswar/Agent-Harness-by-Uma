@@ -327,3 +327,9 @@ test('quota pressure cannot lower a mid task to cheap Sonnet low', () => {
   const [pick] = assignWave([{ id: '1', task: 'docs' }], T, ['Antigravity'], { Claude: 95, Codex: 100 });
   assert.equal(pick.model, 'Claude (sonnet/medium)');
 });
+
+test('the lead row names no other provider: only Claude leads (DEC-6)', () => {
+  const lead = T.rows.find(r => r.id === 'lead')!;
+  assert.match(lead.primary, /^Claude /);
+  assert.equal(lead.fallback, 'none');
+});

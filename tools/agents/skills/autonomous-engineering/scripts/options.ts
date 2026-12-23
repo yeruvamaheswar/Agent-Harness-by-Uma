@@ -158,11 +158,13 @@ export function authorizedLabels(s: Slice, rec: SliceRecord, pool: readonly stri
   return [...new Set(out)];
 }
 
+// The Codex CLI is its own route: approval for `codex exec` is not approval for a T3 Codex child.
+const routeKey = (r: ModelRef) => `${r.cli ? 'cli:' : ''}${modelKey(r)}`;
 export function isAuthorized(label: string, s: Slice, rec: SliceRecord, pool: readonly string[]): boolean {
   const ref = tryRef(label);
   if (!ref || (ref.effort && !EFFORTS.includes(ref.effort))) return false;
-  const keys = new Set(authorizedLabels(s, rec, pool).flatMap(x => { const r = tryRef(x); return r ? [modelKey(r)] : []; }));
-  return keys.has(modelKey(ref));
+  const keys = new Set(authorizedLabels(s, rec, pool).flatMap(x => { const r = tryRef(x); return r ? [routeKey(r)] : []; }));
+  return keys.has(routeKey(ref));
 }
 
 function checkAuthorized(c: RunCtx, s: Slice, rec: SliceRecord, label: string, what: string) {

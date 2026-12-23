@@ -397,3 +397,21 @@ test('Codex CLI escalation ignores missing or older T3 model listings', () => {
     assert.equal(next.target.label, 'Codex CLI (gpt-6.3-astra/medium)');
   }
 });
+
+test('a model that offers only efforts above high is never delegated, with or without a known default', () => {
+  const only = (options: object[]) => ({ host: 't3', caps: { providers: [{ providerInstanceId: 'antigravity', driverKind: 'antigravity', models: [{ id: 'gemini-x', options }] }] } as Caps });
+  const run = (text: string, options: object[]) => resolveTarget(parseModelRef(text), only(options));
+  const above = [{ id: 'thought_level', values: ['xhigh', 'max'] }];
+  for (const text of ['Antigravity (gemini-x/high)', 'Antigravity (gemini-x)']) assert.ok(isUnavailable(run(text, above)), text);
+  assert.ok(!isUnavailable(run('Antigravity (gemini-x/high)', [{ id: 'thought_level', values: ['high', 'xhigh'] }])));
+  assert.ok(!isUnavailable(run('Antigravity (gemini-x)', [])), 'a model with no effort setting still runs');
+});
+
+test('a named model on Grok Build ranks as that model does on its own subscription', () => {
+  const rank = (text: string) => rankOf(parseModelRef(text), DEFAULT_POLICY);
+  assert.equal(rank('Grok Build (gpt-6.3-astra/medium)'), rank('Codex CLI (gpt-6.3-astra/medium)'));
+  assert.equal(rank('Grok Build (gemini-4-neon/high)'), rank('Antigravity (gemini-4-neon/high)'));
+  assert.equal(rank('Grok Build (claude-opus-5-6/high)'), rank('Claude (opus/high)'));
+  assert.equal(rank('Grok Build (Auto)'), DEFAULT_POLICY.ranks.Cursor);
+  assert.equal(rank('Grok Build (grok-4.7/high)'), DEFAULT_POLICY.ranks.Cursor);
+});

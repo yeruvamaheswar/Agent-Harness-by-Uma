@@ -88,8 +88,9 @@ export function resolveTarget(ref: ModelRef, { caps, host }: Opts): Target | Una
   const ok = (more: Partial<Target>, notes: string[] = []) => {
     if (!more.options?.length) {
       const model = p.models.find(m => m.id === more.model);
-      const level = model?.options?.find(o => EFFORT_OPTION_IDS.includes(o.id))?.default;
+      const effort = model?.options?.find(o => EFFORT_OPTION_IDS.includes(o.id)), level = effort?.default;
       if (typeof level === 'string' && !EFFORTS.includes(level)) return unavailable('Provider default exceeds high');
+      if (effort?.values.length && !effort.values.some(v => EFFORTS.includes(String(v)))) return unavailable('Model offers no effort at or below high');
     }
     return tgt(ref, 't3-delegate', `T3 provider ${p.providerInstanceId}`, { ...base, ...more, notes });
   };
