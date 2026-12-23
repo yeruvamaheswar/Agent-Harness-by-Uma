@@ -651,7 +651,7 @@ test('the route of a recorded Codex worker is that of the first approved entry i
   assert.equal(await recorded(legacy, cli, astra), cli, 'the CLI Fallback at its own effort');
   assert.equal(await recorded(legacy, cli, { ...astra, effort: 'high' }), legacy, 'the T3 Model at its own effort');
   assert.equal(await recorded('Claude (opus/high)', 'Claude (fable/medium)', astra), 'Codex (gpt-6.3-astra/medium)', 'no match: nothing is guessed');
-  assert.equal(await recorded('Claude (opus/high)', cli, { provider: 'codex', model: 'gpt-6.3-astra' }), 'Codex CLI (gpt-6.3-astra)', 'no effort recorded');
+  assert.equal(await recorded('Claude (opus/high)', cli, { provider: 'codex', model: 'gpt-6.3-astra' }), cli, 'no effort recorded: the planned one');
 });
 test('api recovery does not offer the CLI of a model that is not routable', () => {
   const luna = 'Codex CLI (gpt-6-luna/low)';
@@ -683,4 +683,22 @@ test('a Codex CLI worker that failed before attach is not told to resume a T3 th
   const r = rankOptions({ slice: { id: '1', model, fallback: 'Claude (opus/high)' }, current: model, i: stop('process') });
   assert.ok(!r.options.some(o => o.n <= 2));
   assert.ok(r.options.length);
+});
+test('a worker recorded without an effort keeps the planned one, so its fresh session is authorized', async () => {
+  for (const [model, a] of [
+    ['Antigravity (gemini-4-neon/medium)', { provider: 'antigravity', model: 'gemini-4-neon' }],
+    ['Grok Build (gpt-6.3-astra/medium)', { provider: 'cursor', model: 'gpt-6.3-astra' }],
+    ['Codex CLI (gpt-6.3-astra/medium)', { provider: 'codex', model: 'gpt-6.3-astra' }],
+    ['Claude (sonnet/medium)', { provider: 'claudeAgent', model: 'claude-sonnet-5-6' }],
+  ] as const) assert.equal(await recorded(model, 'Claude (opus/high)', a), model);
+});
+test('a worker moved by transfer --mode cli is not told to resume a T3 thread', async () => {
+  const r = repo();
+  await started(r);
+  await interrupt(r, 'api', '--source', 't3');
+  await r.run('prepare', r.plan, '1', '--to', MODEL.replace(')', ', fresh session)'), '--lead', LEAD, '--reason', 'api');
+  await r.run('checkpoint', r.plan, '1');
+  await r.run('transfer', r.plan, '1', '--lead', LEAD, '--mode', 'cli');
+  const out = await interrupt(r, 'process', '--source', 'cli');
+  assert.ok(!out.recovery.options.some((o: any) => o.n <= 2), JSON.stringify(out.recovery.options));
 });

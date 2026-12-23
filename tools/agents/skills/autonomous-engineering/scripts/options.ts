@@ -91,10 +91,10 @@ export function currentLabel(s: Slice, rec: SliceRecord): string {
 export function workerLabel(s: Slice, rec: SliceRecord): string {
   const base = currentLabel(s, rec), a = openWork(rec);
   const own = a && a.handoff === undefined ? recordedLabel(a) : undefined, ref = tryRef(own);
-  if (!own || ref?.agent !== 'Codex') return own ?? base;
-  // `ae start` records the provider, not the route: the first approved entry for the same model (and effort, when recorded) says which one it is
+  if (!own || !ref) return base;
+  // `ae start` records the provider and model, not the route, and maybe no effort: the first approved entry it matches says both
   const match = authorizedLabels(s, rec, []).map(tryRef).find(r => r && modelKey(ref.effort ? r : { ...r, effort: undefined }) === modelKey(ref));
-  return match?.cli ? own.replace(/^Codex \(/, 'Codex CLI (') : own;
+  return match?.label ?? own;
 }
 // The agent label an attempt recorded for itself at `ae start` (provider, model, effort), or undefined when it recorded none
 // or an unknown provider. Claude keeps its tier (haiku, sonnet, opus, fable); the others keep the model id.
@@ -295,6 +295,7 @@ const SWITCH_BACK = 'never automatic: a return to an earlier agent is a new ae p
 export type RankInput = {
   slice: { id?: string; model: string; fallback?: string }; current: string; i: Interruption;
   threadId?: string; deadline?: string; pool?: readonly string[];
+  cli?: boolean; // the attempt was opened by `transfer --mode cli`
   // Keeps only the labels the slice may use (the unchanged REQ-15 rules); a substituted worker's fresh session is not one of them.
   authorize?: (label: string) => boolean;
 };
@@ -315,7 +316,7 @@ export function rankOptions(input: RankInput): Recovery {
   const ranked = (fresh: boolean) => rankCandidates(slice, current, fresh, { agents: {} }, policy, { caps: null, host: 't3' }).candidates.map(x => x.label).filter(l => input.authorize?.(l) ?? true);
   const options: RecoveryOption[] = [], excluded: Recovery['excluded'] = [];
   const add = (n: OptionNo, when: string, candidates?: string[]) => {
-    if (n <= 2 && (threadId && cliWorker(threadId) || tryRef(current)?.cli)) no(n, 'the worker is a CLI process, not a T3 thread');
+    if (n <= 2 && (input.cli || threadId && cliWorker(threadId) || tryRef(current)?.cli)) no(n, 'the worker is a CLI process, not a T3 thread');
     else options.push({ n, name: NAMES[n], identity: IDENTITY[n], when, ...(candidates ? { candidates } : {}) });
   };
   const no = (n: OptionNo, reason: string) => excluded.push({ n, reason });
@@ -377,7 +378,7 @@ export function rankOptions(input: RankInput): Recovery {
 function recoveryFor(journal: Journal, s: Slice, rec: SliceRecord, pool: readonly string[] = DEFAULT_POLICY.pool): Recovery | undefined {
   const open = openWork(rec), i = openInterruptions(open).at(-1);
   if (!open || !i) return undefined;
-  return rankOptions({ slice: s, current: workerLabel(s, rec), i, threadId: open.threadId, deadline: journal.run?.deadline, pool, authorize: l => isAuthorized(l, s, rec, pool) });
+  return rankOptions({ slice: s, current: workerLabel(s, rec), i, threadId: open.threadId, cli: open.handoff !== undefined && rec.handoffs?.[open.handoff]?.mode === 'cli', deadline: journal.run?.deadline, pool, authorize: l => isAuthorized(l, s, rec, pool) });
 }
 
 export const optionHooks: Hooks = {
