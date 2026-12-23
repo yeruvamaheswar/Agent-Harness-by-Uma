@@ -27,7 +27,7 @@ import { handoffOpen } from './journal.ts';
 import type { Attempt, Journal, SliceRecord } from './journal.ts';
 import { verifyCommand } from './plan.ts';
 import type { Slice } from './plan.ts';
-import { DEFAULT_POLICY, parsePolicy, rankCandidates } from './usage.ts';
+import { DEFAULT_POLICY, parsePolicy, rankCandidates, rankOf } from './usage.ts';
 
 export function parseFailureClass(v: string | undefined): FailureClass {
   if (!v) throw new Error(`interrupt: --class is required; use ${FAILURE_CLASSES.join(', ')}. Set it from what you observed; an exact --code of the code table must agree with it`);
@@ -92,9 +92,9 @@ export function workerLabel(s: Slice, rec: SliceRecord): string {
   const base = currentLabel(s, rec), a = openWork(rec);
   const own = a && a.handoff === undefined ? recordedLabel(a) : undefined, ref = tryRef(own);
   if (!own || ref?.agent !== 'Codex') return own ?? base;
-  // `ae start` records the provider, not the route: the slice's own text for the same model says which one it is
-  const same = [base, s.fallback].map(tryRef).filter(r => r?.agent === 'Codex' && r.modelId?.toLowerCase() === ref.modelId?.toLowerCase());
-  return same.length && same.every(r => r!.cli) ? own.replace(/^Codex \(/, 'Codex CLI (') : own;
+  // `ae start` records the provider, not the route: the first approved entry for the same model (and effort, when recorded) says which one it is
+  const match = authorizedLabels(s, rec, []).map(tryRef).find(r => r && modelKey(ref.effort ? r : { ...r, effort: undefined }) === modelKey(ref));
+  return match?.cli ? own.replace(/^Codex \(/, 'Codex CLI (') : own;
 }
 // The agent label an attempt recorded for itself at `ae start` (provider, model, effort), or undefined when it recorded none
 // or an unknown provider. Claude keeps its tier (haiku, sonnet, opus, fable); the others keep the model id.
@@ -342,7 +342,8 @@ export function rankOptions(input: RankInput): Recovery {
       break;
     case 'api': case 'auth':
       notQuota(); add(2, RESUME_WHEN);
-      if (input.authorize?.(current) ?? true) {
+      if (rankOf(parseModelRef(current), policy) === 0) no(3, 'the current model has capability rank 0: not routable');
+      else if (input.authorize?.(current) ?? true) {
         const fresh = tryRef(current)?.extras.includes('fresh session') ? current : current.replace(/\)$/, ', fresh session)'); // prepare refuses the bare current label
         add(3, `after option 2 fails (DEC-11): ae prepare --to "${fresh}", ae checkpoint, ae transfer --mode cli; attach cli:<pid>@<host>`, [fresh]);
       }

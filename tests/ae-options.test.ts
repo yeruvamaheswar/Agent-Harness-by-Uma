@@ -644,3 +644,18 @@ test('a model that is not routable gets no fresh session', () => {
   const r = rankOptions({ slice: { id: '1', model: 'Claude (opus/high)', fallback: 'Claude (fable/medium)' }, current: luna, i: stop('context'), threadId: 'T1' });
   assert.ok(r.options.flatMap(o => o.candidates ?? []).every(c => !c.includes('luna')));
 });
+test('the route of a recorded Codex worker is that of the first approved entry it matches: Model, escalations, Fallback', async () => {
+  const sol = 'Codex CLI (gpt-6.2-sol/high)', astra = { provider: 'codex', model: 'gpt-6.3-astra', effort: 'medium' };
+  assert.equal(await recorded(sol, 'Claude (opus/high)', astra), 'Codex CLI (gpt-6.3-astra/medium)', 'an escalation to another model');
+  const legacy = 'Codex (gpt-6.3-astra/high)', cli = 'Codex CLI (gpt-6.3-astra/medium)';
+  assert.equal(await recorded(legacy, cli, astra), cli, 'the CLI Fallback at its own effort');
+  assert.equal(await recorded(legacy, cli, { ...astra, effort: 'high' }), legacy, 'the T3 Model at its own effort');
+  assert.equal(await recorded('Claude (opus/high)', 'Claude (fable/medium)', astra), 'Codex (gpt-6.3-astra/medium)', 'no match: nothing is guessed');
+  assert.equal(await recorded('Claude (opus/high)', cli, { provider: 'codex', model: 'gpt-6.3-astra' }), 'Codex CLI (gpt-6.3-astra)', 'no effort recorded');
+});
+test('api recovery does not offer the CLI of a model that is not routable', () => {
+  const luna = 'Codex CLI (gpt-6-luna/low)';
+  const r = rankOptions({ slice: { id: '1', model: luna, fallback: 'Claude (opus/high)' }, current: luna, i: stop('api'), threadId: 'T1' });
+  assert.ok(!r.options.some(o => o.n === 3));
+  assert.match(r.excluded.find(x => x.n === 3)!.reason, /not routable/);
+});
