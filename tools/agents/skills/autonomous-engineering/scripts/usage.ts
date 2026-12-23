@@ -1,4 +1,4 @@
-import { intensity, isUnavailable, parseModelRef, resolveTarget } from './dispatch.ts';
+import { EFFORTS, intensity, isUnavailable, parseModelRef, resolveTarget } from './dispatch.ts';
 import type { ModelRef, Opts } from './dispatch.ts';
 import { redact } from './guard.ts';
 import { classForCode } from './options.ts';
@@ -29,8 +29,8 @@ export const DEFAULT_POLICY: Policy = {
     'Antigravity claude-opus-5-5': 3, 'Antigravity claude-sonnet-5-5': 2 },
   // A copy of `replacement_pool` in multi-agent-planning/references/routing-table.json, the single routing source.
   // The engine stays self-contained (an installed scripts folder alone must run), so tests/routing.test.ts pins the two equal.
-  // One entry per provider, so a quota stop never leaves only Claude.
-  pool: ['Grok Build (Auto)', 'Antigravity (gemini-4-neon/medium)', 'Codex CLI (gpt-6.2-sol/high)', 'Claude (opus/high)', 'Claude (sonnet/high)'],
+  // Include all four pools so a quota stop leaves alternatives.
+  pool: ['Grok Build (Auto)', 'Antigravity (gemini-4-neon/medium)', 'Codex CLI (gpt-6.2-sol/medium)', 'Claude (sonnet/medium)', 'Codex CLI (gpt-6.3-astra/medium)', 'Claude (opus/high)', 'Claude (fable/medium)', 'Claude (sonnet/high)'],
 };
 
 const ORDER: Level[] = ['normal', 'unknown', 'assess', 'prepare', 'transfer', 'exhausted'];
@@ -193,6 +193,9 @@ export function rankCandidates(slice: { model: string; fallback?: string }, curr
   ];
   for (const [label, source] of entries) {
     const ref = parseModelRef(label), key = `${source === 'fresh-session' ? 'fresh:' : ''}${ref.label}`;
+    if (ref.effort && !EFFORTS.includes(ref.effort)) {
+      excluded.push({ label: ref.label, reason: 'high is the effort ceiling' }); continue;
+    }
     if (seen.has(key)) continue;
     seen.add(key);
     if (ref.agent === 'user' || ref.agent === 'CI') { excluded.push({ label: ref.label, reason: 'not an agent' }); continue; }

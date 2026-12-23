@@ -8,7 +8,8 @@ The tiers rank capability. They do not rank price. Costs are API prices per task
 - Size the slice first: cheap, mid, or strong. The size rubric is in `routing.md`.
 - Start from the routing table below; the size is the floor. No provider is a default: each row names the best fit for its task, and its parallel wave spreads same-type slices across providers.
 - Use only a model that the live discovery lists, and only an effort that discovery advertises for it.
-- Tier cut-offs on the AA index: cheap 25 or more, mid 31 or more, strong 48 or more. Below 25, the pair is not routable for build work.
+- Use the approved task roles for 5.6. Its AA v5.1 numbers are separate from the historical v5.0.2 scale. Confirm the actual model ID before relying on an alias.
+- Historical v5.0.2 tier cut-offs on the AA index: cheap 25 or more, mid 31 or more, strong 48 or more. Below 25, the pair is not routable for build work.
 - Anchors: Claude Haiku 5.5 medium is the cheap rung (25). Claude Sonnet 5.5 medium is the mid rung (31). Claude Opus 5.5 medium is the strong rung (48).
 - A model that is not on AA, but passed probes P1 and P2 (see "Probes" below), is cheap only. A real slice check or a later probe can raise it.
 - A discovered model with no row here is `tier unknown`. Route no build slice to it until the user sets its tier. Today these are `tier unknown`: the 3 Antigravity Orchestrators (Neon, Carbon, Argon), composer-2.5, and fable-5.
@@ -19,21 +20,23 @@ The tiers rank capability. They do not rank price. Costs are API prices per task
 
 ## Routing table
 <!-- routing-table:start -->
-Generated from `routing-table.json` (release 1.7.1, last verified 2026-12-13, stale after 21 days). Do not edit this block; edit the JSON and run `routing.ts render --write`.
+Generated from `routing-table.json` (release 1.7.1, last verified 2026-12-23, stale after 21 days). Do not edit this block; edit the JSON and run `routing.ts render --write`.
 
 | Task | Size | Primary | Fallback (other provider) | Parallel wave | Reviewer of the primary | Escalate when | Basis |
 |---|---|---|---|---|---|---|---|
-| Search, read logs, summarize, mechanical edit (up to 3 files) | cheap | `Grok Build (Auto)` | `Claude (haiku/medium)` | `Grok Build (Auto)`, `Claude (haiku/medium)`, `Antigravity (gemini-4-neon/low)` | CI | Check fails once, or work grows past 3 files: Fallback | Cheap work stays off Claude and off Hydrogen (user 2026-12-13) |
-| Scheduled housekeeping | cheap | `Grok Build (Auto)` | `Claude (haiku/medium)` | `Grok Build (Auto)`, `Claude (haiku/medium)` | CI | never: skip the run | Keeps the Claude pool for heavy work |
-| Docs and multi-file prose from a clear outline | mid | `Antigravity (gemini-4-neon/low)` | `Codex CLI (gpt-6.2-sol/low)` | `Antigravity (gemini-4-neon/low)`, `Codex CLI (gpt-6.2-sol/low)`, `Claude (opus/low)` | `Claude (opus/medium)` | Review finds a wrong fact: gemini-4-neon/medium, then Fallback | User mid ranking: Neon 2nd; AA: Neon low 44 |
-| Scoped coding and tests from a clear spec | mid | `Antigravity (gemini-4-neon/low)` | `Claude (opus/medium)` | `Antigravity (gemini-4-neon/low)`, `Claude (opus/medium)`, `Codex CLI (gpt-6.2-sol/medium)`, `Grok Build (Auto)` | `Claude (opus/medium)` | One failed check after one fix: the same model one effort up, then Fallback | User mid ranking: Opus, Neon, Sol 6.2, Grok Build; Claude delegates, so Neon builds and Opus is the fallback |
-| Refactors, hands-on multi-file edits, bounded merge conflicts | mid | `Codex CLI (gpt-6.2-sol/medium)` | `Antigravity (gemini-4-neon/medium)` | `Codex CLI (gpt-6.2-sol/medium)`, `Claude (opus/medium)`, `Grok Build (Auto)` | `Claude (opus/medium)` | Rerun with the failing output one effort up, then Fallback | User mid ranking: Sol 6.2 3rd; AA: 6.2 Sol max 57 |
-| Visual and UI work (Impeccable skill and a browser check) | mid | `Antigravity (gemini-4-neon/medium)` | `Claude (opus/medium)` | `Antigravity (gemini-4-neon/medium)`, `Claude (opus/medium)`, `Grok Build (Auto)` | `Claude (opus/medium)` | Layout check fails twice: Fallback | WebDev Arena 2026-12-10: Opus 1817, Neon 1761; user mid ranking |
-| Architecture, hard bugs, cross-module contracts | strong | `Claude (fable/medium)` | `Codex CLI (gpt-6.3-astra/medium)` | `Claude (fable/medium)`, `Codex CLI (gpt-6.3-astra/medium)`, `Grok Build (gpt-6.3-astra/high)` | `Codex CLI (gpt-6.3-astra/high)` | Two failed checks or no root cause in 30 minutes: fable/high, then Fallback | Heavy work is Claude (user 2026-12-13); high ranking: Astra 6.3, Fable 5.2; AA: Fable max 65, Astra max 64; native first: Codex Astra, then Astra on Grok Build |
-| Auth, secrets, data deletion, installers, public release, money | strong | `Claude (fable/medium)` | `Codex CLI (gpt-6.3-astra/high)` | `Claude (fable/medium)`, `Codex CLI (gpt-6.3-astra/high)`, `Grok Build (gpt-6.3-astra/high)` | `Codex CLI (gpt-6.3-astra/high)` | A high finding: a second reviewer from a third provider; two failed checks: fable/high, then Fallback | Heavy work is Claude; one builder at a time; native first: Codex Astra, then Astra on Grok Build |
-| Lead of a long or many-child run | strong | `Claude (opus/medium)` | none | none | `Codex CLI (gpt-6.3-astra/high)` | Only with a written reason: fable/medium | Claude leads and delegates (user 2026-12-13) |
+| Search, read logs, summarize, mechanical edit (up to 3 files) | cheap | `Grok Build (Auto)` | `Claude (sonnet/low)` | `Grok Build (Auto)`, `Claude (sonnet/low)`, `Antigravity (gemini-4-neon/low)` | CI | Check fails once, or work grows past 3 files: Fallback | Grok Build handles routine work. Use Sonnet low when needed. |
+| Scheduled housekeeping | cheap | `Grok Build (Auto)` | `Claude (sonnet/low)` | `Grok Build (Auto)`, `Claude (sonnet/low)` | CI | never: skip the run | Keeps the Claude pool for heavy work |
+| Repository questions and code tracing (read only) | mid | `Antigravity (gemini-4-neon/medium)` | `Claude (opus/medium)` | `Antigravity (gemini-4-neon/medium)` | `Claude (opus/medium)` | Escalate only through high, then switch models. Route complex fixes to architecture. | Neon repository Q&A. Diagnosis is a supervised trial. |
+| Difficult bug investigation and performance diagnosis (read only, supply reproduction or profile) | strong | `Antigravity (gemini-4-neon/high)` | `Claude (opus/medium)` | `Antigravity (gemini-4-neon/high)` | `Codex CLI (gpt-6.3-astra/high)` | Escalate only through high, then switch models. Route complex fixes to architecture. | Neon repository Q&A. Diagnosis is a supervised trial. |
+| Docs and multi-file prose from a clear outline | mid | `Antigravity (gemini-4-neon/low)` | `Codex CLI (gpt-6.2-sol/low)` | `Antigravity (gemini-4-neon/low)`, `Codex CLI (gpt-6.2-sol/low)`, `Claude (sonnet/medium)` | `Claude (opus/medium)` | Review finds a wrong fact: gemini-4-neon/medium, then Fallback | Outlined drafts only. Verify facts against sources. |
+| Scoped coding and tests from a clear spec | mid | `Antigravity (gemini-4-neon/low)` | `Claude (sonnet/medium)` | `Antigravity (gemini-4-neon/low)`, `Claude (sonnet/medium)`, `Codex CLI (gpt-6.2-sol/medium)`, `Grok Build (Auto)` | `Claude (opus/medium)` | One failed check after one fix: the same model one effort up, then Fallback | Small reviewed edits only. Move complex fixes to architecture. |
+| Refactors, hands-on multi-file edits, bounded merge conflicts | mid | `Codex CLI (gpt-6.2-sol/medium)` | `Antigravity (gemini-4-neon/medium)` | `Codex CLI (gpt-6.2-sol/medium)`, `Claude (sonnet/medium)`, `Grok Build (Auto)` | `Claude (opus/medium)` | Rerun with the failing output one effort up, then Fallback | Bounded changes with regression checks. |
+| Visual and UI work (Impeccable skill and a browser check) | mid | `Codex CLI (gpt-6.3-astra/medium)` | `Antigravity (gemini-4-neon/medium)` | `Codex CLI (gpt-6.3-astra/medium)`, `Antigravity (gemini-4-neon/medium)`, `Grok Build (Auto)` | `Claude (opus/medium)` | Layout check fails twice: Fallback | Provisional Astra UI role. Check the actual browser at target sizes. |
+| Architecture, hard bugs, cross-module contracts, complex fixes and measured performance improvements | strong | `Claude (opus/high)` | `Codex CLI (gpt-6.3-astra/medium)` | `Claude (opus/high)`, `Codex CLI (gpt-6.3-astra/medium)`, `Grok Build (gpt-6.3-astra/medium)` | `Codex CLI (gpt-6.3-astra/high)` | Two failed checks or no root cause in 30 minutes: switch model at high (Fable reserve or Fallback) | Opus 5.6 for difficult implementation. Preserve independent review. |
+| Auth, secrets, data deletion, installers, public release, money | strong | `Claude (opus/high)` | `Codex CLI (gpt-6.3-astra/high)` | `Claude (opus/high)`, `Codex CLI (gpt-6.3-astra/high)`, `Grok Build (gpt-6.3-astra/medium)` | `Codex CLI (gpt-6.3-astra/high)` | A high finding: a second reviewer from a third provider; two failed checks: switch model at high (Fable reserve or Fallback) | Opus 5.6 for difficult implementation. Preserve independent review. |
+| Lead of a long or many-child run | strong | `Claude (opus/medium)` | `Codex CLI (gpt-6.3-astra/medium)` | none | `Codex CLI (gpt-6.3-astra/high)` | Only with a written reason: fable/medium | Opus coordinates. Supervise any Neon delegation trial. |
 
-Review rule: The reviewer is the first entry of the chain for the slice size whose provider differs from the builder's and whose model family differs where both are known. A Grok Build entry that names a model with its own subscription comes after that subscription's entry for the same model (native first). Chains: cheap: CI; mid: `Claude (opus/medium)` > `Antigravity (gemini-4-neon/medium)` > `Codex CLI (gpt-6.2-sol/medium)` > `Grok Build (Auto)`; strong: `Codex CLI (gpt-6.3-astra/high)` > `Grok Build (gpt-6.3-astra/high)` > `Claude (fable/high)` > `Antigravity (gemini-4-neon/high)`.
+Review rule: The reviewer is the first entry of the chain for the slice size whose provider differs from the builder's and whose model family differs where both are known. A Grok Build entry that names a model with its own subscription comes after that subscription's entry for the same model (native first). Chains: cheap: CI; mid: `Claude (opus/medium)` > `Antigravity (gemini-4-neon/medium)` > `Codex CLI (gpt-6.2-sol/medium)` > `Grok Build (Auto)`; strong: `Codex CLI (gpt-6.3-astra/high)` > `Grok Build (gpt-6.3-astra/medium)` > `Claude (opus/high)` > `Antigravity (gemini-4-neon/high)`.
 <!-- routing-table:end -->
 
 - Change the table only through the `refresh-models` skill: edit `routing-table.json`, run `routing.ts diff`, get the user's approval, then `routing.ts render --write` and `npm test`.
@@ -46,9 +49,9 @@ Run this check at the first `orchestrator_capabilities` call of a thread. It com
 3. A new id: it is `tier unknown`, so route nothing to it until the user sets its tier. Run the `refresh-models` skill once, before the next delegation, so the proposed tier is ready. If the current task cannot wait, finish it with known models and refresh right after.
 4. A model with no AA page stays `tier unknown` until it passes probes P1 and P2; then it is cheap only.
 
-Known models (checked 2026-12-13):
+Known models (December 13 inventory with December 22 Claude additions):
 - Codex: gpt-6.3-astra (tier approved and routed 2026-12-13 through `codex exec`), gpt-6.2-sol, gpt-6.2-astra, gpt-6.1-terra, gpt-6.1-sol, gpt-6-astra, gpt-6-sol, gpt-6-luna, gpt-5.6-luna.
-- Claude: claude-opus-5-5, claude-sonnet-5-5, claude-haiku-5-5, claude-fable-5-2.
+- Claude: claude-opus-5-6, claude-sonnet-5-6, claude-opus-5-5, claude-sonnet-5-5, claude-haiku-5-5, claude-fable-5-2.
 - Antigravity: gemini-4-neon, gemini-4-carbon, gemini-4-hydrogen (not routed: user choice 2026-12-13), claude-opus-5-5, claude-sonnet-5-5, gemini-pro-orchestrator-neon, gemini-pro-orchestrator, gemini-pro-orchestrator-argon (the 3 Orchestrators are `tier unknown`).
 - Grok Build: default (auto), grok-4.7, grok-4.6, composer-2.5, gemini-4-neon, gpt-6.2-sol, gpt-6.1-sol, gpt-6-sol. Routed by name only through the pstack rule: gpt-6.3-astra, gpt-6.2-sol, gemini-4-neon (T3 2026-12-13).
 
@@ -118,6 +121,10 @@ Known models (checked 2026-12-13):
 | Claude | claude-haiku-5-5 | high | 30 | cheap | $0.16 | AA 2026-11-07 |
 | Claude | claude-haiku-5-5 | xhigh | 35 | mid | $0.25 | AA 2026-11-07 |
 | Claude | claude-haiku-5-5 | max | 37 | mid | $0.41 | AA 2026-12-05 |
+| Claude | claude-sonnet-5-6 | low | not shown | cheap | not shown | User role 2026-12-23 |
+| Claude | claude-sonnet-5-6 | medium | 49 | mid | $0.74 | AA v5.1 2026-12-22 |
+| Claude | claude-opus-5-6 | medium | 59 | strong | $1.62 | AA v5.1 2026-12-22 |
+| Claude | claude-opus-5-6 | high | 61 | strong | $2.19 | AA v5.1 2026-12-22 |
 | Claude | claude-sonnet-5-5 | low | 26 | cheap | $0.51 | AA 2026-11-07 |
 | Claude | claude-sonnet-5-5 | medium | 31 | mid | $0.78 | AA 2026-11-07 |
 | Claude | claude-sonnet-5-5 | high | 41 | mid | $1.64 (AA 2026-11-07) | AA 2026-12-05 |
@@ -144,10 +151,10 @@ Known models (checked 2026-12-13):
 - Superseded: gpt-6.1-sol by gpt-6.2-sol, gpt-6-astra by gpt-6.2-astra. Route no new T3 slice to the old models. codex-cli 0.177.4 runs gpt-6.2-sol and gpt-6.3-astra, so `codex exec` routes those (2026-12-13). Their rows stay as history. The gpt-5.6-luna and gpt-6-sol rows stay because discovery still lists them.
 - Antigravity also hosts claude-opus-5-5 and claude-sonnet-5-5 with `thought_level` low, medium, high. AA values match the Claude rows. They draw on a separate quota pool. They are the Claude family for review: a reviewer from this pool is not a different family from a Claude builder.
 - Fable 5.2 supersedes Fable 5.1 for routing. The 5.1 rows stay as history. Route no new slice to 5.1 when 5.2 is listed.
-- D8 and "Astra is a last resort" are replaced by the user ranking of 2026-12-13 (high tier: Astra 6.3, then Fable 5.2). History: escalation reached `max` only on the Codex ladder of D8: gpt-6.2-sol climbs to `max`, then gpt-6.2-astra climbs to `max` (see "Fallback and escalation" in `routing.md`). For every other model, rows at `max` show the capability of the model, not a routing target.
+- High is the effort ceiling across all pools. Higher benchmark rows are historical evidence only. Use the generated matrix and the escalation rules in `routing.md`.
 - The probe set is a smoke test, not a ranking. Terra low (AA 29) failed probe P3. Sol low (AA 35) passed it. Luna low (AA 10) passed P1 and P2. A retired Gemini Flash low (AA 23) passed all three, which AA does not support. AA is the tier source.
 - The user approved these tiers on 2026-11-07 (DEC-9, tiers v2). A later failed slice check can lower a tier.
-- Tiers v3 (AA v5.0.2, 2026-12-05) are approved: decisions D1 to D7, option A each, 2026-12-05. D8 (2026-12-05) replaces D4: Codex climbs gpt-6.2-sol to `max` before any gpt-6.2-astra step.
+- Tiers v3 (AA v5.0.2, 2026-12-05) are approved: decisions D1 to D7, option A each, 2026-12-05. The December 23 ceiling supersedes D8.
 
 ## Probes
 Both probes are read-only. Run each at the lowest routable effort.

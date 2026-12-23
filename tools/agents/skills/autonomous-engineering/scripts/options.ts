@@ -18,7 +18,7 @@ import { resolve } from 'node:path';
 import { FAILURE_CLASSES, INTERRUPTION_SOURCES } from './contract.ts';
 import type { Decision, FailureClass, Interruption, InterruptionSource } from './contract.ts';
 import { isActive, isStale } from './decisions.ts';
-import { escalate, familyOf, familyOfProvider, familyOfText, modelKey, parseModelRef } from './dispatch.ts';
+import { EFFORTS, escalate, familyOf, familyOfProvider, familyOfText, modelKey, parseModelRef } from './dispatch.ts';
 import type { Family, ModelRef } from './dispatch.ts';
 import { cliWorker, leaseActive, openInterruptions } from './failover.ts';
 import { register } from './hooks.ts';
@@ -160,7 +160,7 @@ export function authorizedLabels(s: Slice, rec: SliceRecord, pool: readonly stri
 
 export function isAuthorized(label: string, s: Slice, rec: SliceRecord, pool: readonly string[]): boolean {
   const ref = tryRef(label);
-  if (!ref) return false;
+  if (!ref || (ref.effort && !EFFORTS.includes(ref.effort))) return false;
   const keys = new Set(authorizedLabels(s, rec, pool).flatMap(x => { const r = tryRef(x); return r ? [modelKey(r)] : []; }));
   return keys.has(modelKey(ref));
 }

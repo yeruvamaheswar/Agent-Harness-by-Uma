@@ -51,7 +51,7 @@ Infer the mode from the request. The default is `standard`. Once this skill is a
 |---|---|---|
 | `quick` | A small single fix | One slice, `Wave: 1 sequential`. Targeted test and review. No `parallel` wave |
 | `standard` | A feature or change with 2 or more slices | Tracer, then parallel waves where files separate, then integration |
-| `sprint` | A hackathon or a fixed short deadline | Smallest demoable product first. Thin end-to-end slice. Mock only what is safe, and label each mock. 2 to 3 workers when justified. Timed integration checkpoints. Demo before polish |
+| `sprint` | A hackathon or a fixed short deadline | Smallest demoable product first. Thin end-to-end slice. Mock only what is safe, and label each mock. Choose worker count by expected time or effort saved. Timed integration checkpoints. Demo before polish |
 | `deep` | Architecture, security, migrations, cross-platform work, or unclear contracts | The `standard` shape, plus one `sequential` architecture-review slice that reviews the tracer and the shared interfaces. Wave 2 holds only that slice; build slices start in wave 3. A session that did not write the design reviews it. Every build slice reaches it through `Depends on:`, directly or through another slice. Higher effort. Stronger tests and security review. Grok may be an extra critic, never the builder |
 
 ## Workflow
@@ -71,7 +71,7 @@ Understand → Design → Slice → Implement → Test → Review → Integrate 
 - A slice is READY when every slice in its `Depends on:` is `VERIFIED`, `ACCEPTED`, or `INTEGRATED`. Waves are labels, not gates. A slice can start once it is READY, not when its wave ends.
 - Two slices that may run at once own disjoint files, as "Overlap" in `references/slice-format.md` defines. A `sequential` or `integration` slice runs alone. Width and usage limits stay.
 - Run browser-heavy Verify steps one at a time. Check machine load before each new start. Width rises only after clean results.
-- Prefer 2 to 3 workers when there is enough independent work. Never start an agent only to fill a slot.
+- Use `subagent-budget` to size each swarm. There is no fixed count or target. Add a worker only when its independent result saves time or effort after coordination and integration. Never start an agent only to fill a slot.
 - Keep a dependency graph. Name the critical path: the longest `Depends on:` chain.
 - Give every worker the full handoff note from `references/slice-format.md`. A worker does not inherit the chat.
 
@@ -79,10 +79,10 @@ Understand → Design → Slice → Implement → Test → Review → Integrate 
 - Discover again at every plan start. List every provider, its status, and its model ids in Existing state. `references/routing.md` gives the method per host.
 - Search for omitted models. When discovery reports any omitted models for a provider (T3 Code: `omittedModels` above 0), search for them before you route: call discovery again with `search`. Record one `- Omitted models:` line per provider in Existing state: the count, what you searched, and what you found. When discovery reports none, write `- Omitted models: none reported`. A found model with no row in `model-tiers.md` is `tier unknown`.
 - Write a Codex limit line before any Codex row. When any row of `## Model assignment` names Codex, Existing state holds `- Codex limit: <observed limit and reset time>` above that table. When the host shows no Codex limit, write `- Codex limit: unknown`. Never invent a number.
-- Run `node --experimental-strip-types scripts/routing.ts check` (in this skill's folder) at plan start. When it prints `STALE`, or discovery lists a model that is not in "Known models", run the `refresh-models` skill before you route. Record the check result in Existing state.
+- Run `node --experimental-strip-types scripts/routing.ts check` (in this skill's folder) at plan start, including scheduled runs. Use the same `refresh-models` process for manual and automated ranking changes. When it prints `STALE`, or discovery lists a model that is not in "Known models", run the `refresh-models` skill before you route. Record the check result in Existing state.
 - Route from the routing table in `references/model-tiers.md` (source: `references/routing-table.json`). Give each slice a task row; the row's primary is the start and the size is the floor. No provider is a default. A model with no row in "Tiers" is `tier unknown`.
-- Spread each wave across providers: run `routing.ts assign` with the wave's slices and the providers that are down (failed probe, or quota at `prepare` or worse). It returns the least-loaded available provider from each row's wave and a reviewer from another provider. Add `--usage SNAPSHOT.json` when you have pool usage, so busy pools run lower effort and idle pools go first. Use its output for `Model:` and `Review:`; deviate only with a written reason.
-- Never invent model IDs, quotas, usage, costs, or tiers. Grok Build models come from the pstack rule through `routing.ts` (D6 lifted 2026-12-13); write the ref `assign` gives. Codex names `Codex CLI (gpt-6.2-sol/effort)`. Record discovery results in Existing state, not in `Model:`.
+- Spread each wave across providers: run `routing.ts assign` with the wave's slices and the providers that are down (failed probe, or quota at `prepare` or worse). It returns the least-loaded available provider from each row's wave and a reviewer from another provider. Add `--usage SNAPSHOT.json` when you have pool usage, so busy pools run lower effort and idle pools go first. The lead can choose another eligible model and effort from the approved task row without asking. Record the reason and select the reviewer from the chain for the actual builder.
+- Never invent model IDs, quotas, usage, costs, or tiers. Grok Build models come from the pstack rule through `routing.ts` (D6 lifted 2026-12-13); write the ref `assign` gives. Keep the assigned Sol or Astra model and effort in `Codex CLI (model-id/effort)`. Record discovery results in Existing state, not in `Model:`.
 - A subscription price is not API credit. Do not assume unlimited concurrency. Use no separately billed API without the user's authorization.
 
 ## Execution (only when authorized)

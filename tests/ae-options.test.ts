@@ -163,6 +163,8 @@ test('Accept 3: an agent not in Model, Fallback, or the pool is refused', async 
   for (const to of ['Antigravity (gemini-3.8-flash-low)', 'Claude (haiku/low)', 'Codex (gpt-5/high)']) {
     await assert.rejects(r.run('prepare', r.plan, '1', '--to', to, '--lead', LEAD, '--reason', 'r'), /is not authorized for slice 1.*REQ-15/, to);
   }
+  r.put('policy.json', JSON.stringify({ pool: ['Claude (opus/max)'] }));
+  await assert.rejects(r.run('prepare', r.plan, '1', '--to', 'Claude (opus/max)', '--lead', LEAD, '--reason', 'r', '--policy', 'policy.json'), /not authorized/);
   assert.equal(r.raw(), before, 'nothing was written');
   // the Fallback, an escalation of the Model, and a pool entry qualify
   for (const to of [FALLBACK, 'Codex (gpt-6.1-sol/high)', 'Cursor (auto)']) {
@@ -176,6 +178,7 @@ test('Accept 3: an agent not in Model, Fallback, or the pool is refused', async 
   const s = { id: '1', model: MODEL, fallback: FALLBACK, review: REVIEW } as Slice, rec = { attempts: [] } as unknown as SliceRecord;
   assert.ok(isAuthorized('Codex (gpt-6.1-sol/medium, fresh session)', s, rec, DEFAULT_POLICY.pool));
   assert.ok(!isAuthorized('Grok (default)', s, rec, DEFAULT_POLICY.pool));
+  assert.ok(!isAuthorized('Claude (opus/max)', s, rec, ['Claude (opus/max)']));
 });
 
 // ---- Accept 4 and 8 (review-1 F17): a refusal blocks; another provider needs an approved provider-change ----
@@ -547,9 +550,9 @@ test('S15 S1: a Gemini provider or model is the Antigravity agent', async () => 
 
 // Slice 15 fix review 5 (Claude) R1 and R2: the ladder reaches the Fallback before failure 3.
 test('S15 R1/R2: a bare start after a refusal is a provider switch when the ladder can reach another provider early', async () => {
-  // an escalation is spent (xhigh): failure 2 already picks the Fallback
-  const r = repo(planText('Codex (gpt-6.1-sol/xhigh)', 'Claude (opus/high)'));
-  const CODEX = ['--provider', 'codex', '--model', 'gpt-6.1-sol', '--effort', 'xhigh'];
+  // an escalation is spent (high): failure 2 already picks the Fallback
+  const r = repo(planText('Codex (gpt-6.1-sol/high)', 'Claude (opus/high)'));
+  const CODEX = ['--provider', 'codex', '--model', 'gpt-6.1-sol', '--effort', 'high'];
   await started(r, ...CODEX);
   await interrupt(r, 'refusal', '--code', 'permission_error', '--source', 't3');
   await r.run('unblock', r.plan, '1', '--reason', 'reworded');

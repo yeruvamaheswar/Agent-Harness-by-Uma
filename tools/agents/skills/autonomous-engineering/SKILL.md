@@ -34,7 +34,7 @@ For `evaluation: production-v1`, read `../multi-agent-planning/references/produc
 ## PLAN mode
 1. When an essential requirement is open, use `grill-me` first. Then load `multi-agent-planning`. It writes the plan. Do not write slices yourself.
 2. Read the plan's "Waiting on you" list. Ask the user once, in one batch, for all authority and RED items, grouped by level (see `references/authority.md`).
-3. Run `ae init PLAN --profile P --allow LIST` with only the values the user granted. Omit `--allow` when none.
+3. Run `ae init PLAN --profile P --allow LIST` with only the values the user granted. Omit `--allow` when none. For a justified swarm, use `--profile adaptive` unless the user chose a profile.
 4. Run `ae lead PLAN --claim --lead-id ID --label "Claude (...)"`.
 5. Record each answer of the batch: `ae decide PLAN [N] --key K --risk R --status approved --question Q --answer A --lead "Claude (...)" --lead-id ID --source S`. S says where the user answered, such as `t3:<thread>:<item>`.
 6. Run `ae status PLAN`. Report the counts.
@@ -42,7 +42,7 @@ For `evaluation: production-v1`, read `../multi-agent-planning/references/produc
 ## EXECUTE mode
 1. Run `ae next PLAN`. It returns a batch of slices that can start now, and `needsReview` and `needsVerify`: finished slices that still wait. Do those first, with steps 6 and 7.
 2. On T3 Code, call `orchestrator_capabilities`. Save the JSON to a file outside the repo.
-3. For each slice in the batch:
+3. Treat the batch as eligible work. Use `subagent-budget` to choose only the parallel starts that save time or work after overhead. Keep other slices ready for later. For each selected slice:
    1. Run `ae dispatch PLAN N --caps FILE --host t3` (or `--host claude-code`, or `--host other`).
    2. Run `ae handoff PLAN N --caps FILE --host H` with the same `--caps` and `--host` as `ae dispatch`. Give the worker exactly that note.
    3. Run `ae start PLAN N --provider P --model M --effort E`. Keep its `launchKey`.

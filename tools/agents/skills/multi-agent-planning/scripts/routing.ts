@@ -3,7 +3,7 @@
 // Usage: node --experimental-strip-types routing.ts check|render [--write]|assign SPEC [--usage FILE] [--telemetry FILE[,FILE]|none]|diff PROPOSED.json|pstack [--write] [--rule FILE]|balance [--log FILE] [--plan SPEC] [--today ISO]
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { DRIVER, familyOf, parseModelRef } from '../../autonomous-engineering/scripts/dispatch.ts';
+import { DRIVER, EFFORTS as LADDER, familyOf, parseModelRef } from '../../autonomous-engineering/scripts/dispatch.ts';
 import type { ModelRef } from '../../autonomous-engineering/scripts/dispatch.ts';
 import { parseSnapshot } from '../../autonomous-engineering/scripts/usage.ts';
 import { readTelemetryFiles } from '../../autonomous-engineering/scripts/telemetry.ts';
@@ -66,6 +66,7 @@ export function refErrors(text: string, t: Table, { allowCI = false } = {}): str
   if (key === 'Codex' && !ref.cli) errs.push(`${text}: Codex runs only through the CLI route; write "Codex CLI (model/effort)"`);
   const model = ref.mode === 'tier' ? ref.tier : ref.mode === 'auto' ? 'auto' : ref.modelId;
   const efforts = model ? p.models[model] : undefined;
+  if (ref.effort && !LADDER.includes(ref.effort)) errs.push(`${text}: high is the effort ceiling`);
   if (!efforts) errs.push(`${text}: model "${model}" is not configured for ${key}`);
   else if (ref.effort && !efforts.includes(ref.effort)) errs.push(`${text}: effort "${ref.effort}" is not listed for ${model}`);
   else if (!ref.effort && ref.mode !== 'auto') errs.push(`${text}: name an effort`);
@@ -268,14 +269,14 @@ export function telemetryUsage(rows: TelemetryRow[], t: Table, now = new Date())
 export const mergeUsage = (...maps: Record<string, number>[]) =>
   maps.reduce<Record<string, number>>((out, m) => { for (const [k, v] of Object.entries(m)) out[k] = Math.max(out[k] ?? 0, v); return out; }, {});
 
-const LADDER = ['low', 'medium', 'high', 'xhigh', 'max'];
-export function lowerEffort(text: string, steps: number, t: Table): string {
+export function lowerEffort(text: string, steps: number, t: Table, size: Size = 'cheap'): string {
   if (steps <= 0) return text;
   const r = parseModelRef(text);
   if (!r.effort || r.mode === 'auto') return text;
   const key = providerOf(r)!, model = r.mode === 'tier' ? r.tier! : r.modelId!, listed = t.providers[key]?.models[model] ?? [];
-  // step down through listed efforts only; stop at the lowest listed one
-  const below = LADDER.slice(0, LADDER.indexOf(r.effort)).filter(e => listed.includes(e)).reverse();
+  // Sonnet low is cheap. A busy pool cannot lower a mid task below its tier.
+  const floor = size === 'mid' && r.tier === 'sonnet' ? LADDER.indexOf('medium') : 0;
+  const below = LADDER.slice(floor, LADDER.indexOf(r.effort)).filter(e => listed.includes(e)).reverse();
   const e = below[Math.min(steps, below.length) - 1];
   return !e ? text : text.replace(new RegExp(`/${r.effort}(?=[,)])`), `/${e}`);
 }
@@ -298,7 +299,7 @@ export function assignWave(slices: { id: string; task: string }[], t: Table, una
     const avail = pool.filter(w => !down.includes(providerText(w)!) && reviewer(w));
     // native first also at pick time: a Grok Build copy waits while its native entry for the same model is available
     const options = avail.filter(w => { const nat = nativeOf(w, t); return !nat || !avail.some(y => safeProvider(y) === nat && modelIdOf(y) === modelIdOf(w)); });
-    // strong work stays on the row's first available wave entry (heavy work is Claude, user 2026-12-13); other sizes
+    // strong work stays on the row's first available wave entry; other sizes
     // prefer pools under the budget line, then spread by load
     const spread = row.size !== 'strong';
     const busy = (w: string) => ((usage[providerText(w)!] ?? 0) >= preferUnder ? 1 : 0);
@@ -309,7 +310,7 @@ export function assignWave(slices: { id: string; task: string }[], t: Table, una
     const p = providerText(pick)!, pct = usage[p];
     load[p] = (load[p] ?? 0) + 1;
     let reason = fromFallback ? `no wave entry available: the row's Fallback (${p})` : spread ? `least-loaded available provider (${p})` : `strong work stays on the first available wave entry (${p})`;
-    const steps = spread ? budgetSteps(pct, t) : 0, model = lowerEffort(pick, steps, t);
+    const steps = spread ? budgetSteps(pct, t) : 0, model = lowerEffort(pick, steps, t, row.size);
     if (model !== pick) reason += `; ${p} pool ${pct}% used: effort lowered ${steps} step(s)`;
     else if (pct !== undefined && budgetSteps(pct, t) > 0) reason += `; ${p} pool ${pct}% used${spread ? '' : ' (strong work keeps its effort)'}`;
     let panel: RiskPanel | undefined;
@@ -390,7 +391,7 @@ const EFFORT_WORDS = ['low', 'medium', 'high', 'xhigh', 'max'];
 export function pstackSlugToRef(slug: string): string | null {
   if (slug === 'auto' || slug === 'inherit-parent') return 'Grok Build (Auto)';
   const parts = slug.replace(/-fast$/, '').split('-'), effort = parts.pop()!;
-  return EFFORT_WORDS.includes(effort) && parts.length ? `Grok Build (${parts.join('-')}/${effort})` : null;
+  return EFFORT_WORDS.includes(effort) && parts.length ? `Grok Build (${parts.join('-')}/${LADDER.includes(effort) ? effort : 'high'})` : null;
 }
 
 // The ref a slot gets: the first entry of its role that the table can route through Grok Build. A role that is

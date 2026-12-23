@@ -22,11 +22,7 @@ export type Step = { ref: string; result: 'ok' | 'unavailable' | 'exhausted'; re
 export const DRIVER: Record<string, string> = { Claude: 'claudeAgent', Codex: 'codex', Antigravity: 'antigravity', Cursor: 'cursor', Grok: 'grok' };
 const EFFORT_OPTION_IDS = ['effort', 'reasoningEffort', 'reasoning_effort', 'reasoning', 'thought_level']; // thought_level: Antigravity (2026-12-05); reasoning: Grok Build GPT models (2026-12-13)
 const TIERS = ['haiku', 'sonnet', 'opus', 'fable'];
-const EFFORTS = ['low', 'medium', 'high', 'xhigh']; // escalation never reaches max
-// Codex models in order of strength (D8, tiers v3). A model on this list climbs its listed efforts up to max,
-// then the next one starts at medium. Astra comes only after Sol max: it costs about 4x Sol per task (AA 2026-12-05).
-const CODEX_LADDER = ['gpt-6.2-sol', 'gpt-6.2-astra'];
-const CODEX_EFFORTS = [...EFFORTS, 'max']; // ladder models only; never 'ultra'
+export const EFFORTS = ['low', 'medium', 'high'];
 const TIER_WEIGHT: Record<string, number> = { haiku: 1, sonnet: 3, opus: 8, fable: 12 }; // fable: AA cost per task at medium is about 1.5x opus (2026-11-10)
 const EFFORT_WEIGHT: Record<string, number> = { low: 0.5, medium: 1, high: 1.5, xhigh: 2 };
 
@@ -74,6 +70,7 @@ export const isUnavailable = (r: Target | Unavailable): r is Unavailable => 'una
 export function resolveTarget(ref: ModelRef, { caps, host }: Opts): Target | Unavailable {
   if (ref.agent === 'user') return tgt(ref, 'user', 'a person does this step');
   if (ref.agent === 'CI') return tgt(ref, 'ci', 'CI runs this step');
+  if (ref.effort && !EFFORTS.includes(ref.effort)) return unavailable('Unsupported effort: high is the ceiling');
   if (ref.cli) return tgt(ref, 'handoff', 'Codex CLI route: the lead runs `codex exec` by hand; the engine starts only T3 or native children');
   if (!caps) {
     if (host === 'claude-code' && ref.agent === 'Claude') {
@@ -88,7 +85,14 @@ export function resolveTarget(ref: ModelRef, { caps, host }: Opts): Target | Una
   if (p.canRunChildTask === false) return unavailable(`${ref.agent} provider cannot run child tasks`);
   if (p.constraints?.length) return unavailable(`${ref.agent} provider is constrained: ${p.constraints.join('; ')}`);
   const base: Partial<Target> = { providerInstanceId: p.providerInstanceId };
-  const ok = (more: Partial<Target>, notes: string[] = []) => tgt(ref, 't3-delegate', `T3 provider ${p.providerInstanceId}`, { ...base, ...more, notes });
+  const ok = (more: Partial<Target>, notes: string[] = []) => {
+    if (!more.options?.length) {
+      const model = p.models.find(m => m.id === more.model);
+      const level = model?.options?.find(o => EFFORT_OPTION_IDS.includes(o.id))?.default;
+      if (typeof level === 'string' && !EFFORTS.includes(level)) return unavailable('Provider default exceeds high');
+    }
+    return tgt(ref, 't3-delegate', `T3 provider ${p.providerInstanceId}`, { ...base, ...more, notes });
+  };
   if (ref.mode === 'tier') {
     // The newest listed id of that tier, for example claude-fable-5-2 over claude-fable-5-1.
     const model = p.models.filter((x) => x.id.includes(`-${ref.tier}-`)).sort((a, b) => b.id.localeCompare(a.id, 'en', { numeric: true }))[0];
@@ -129,34 +133,24 @@ function listedEfforts(ref: ModelRef, caps: Caps | null | undefined, order: stri
   return order.filter((e) => opt?.values.includes(e));
 }
 
-// One level per failure. Claude: effort low, medium, high; past high, the next tier at medium (haiku, sonnet, opus, fable).
-// An xhigh Claude ref counts as past high. Past fable/high, null = go to Fallback.
-// Codex on CODEX_LADDER (D8): the next effort the caps list up to max (CODEX_EFFORTS without caps); past the top,
-// the next ladder model at its first listed effort from medium up. Past gpt-6.2-astra/max, null. Never 'ultra'.
-// Other named Codex models step through EFFORTS. Antigravity: the next effort the caps list for that model, or
-// EFFORTS without caps. Outside CODEX_LADDER, escalation never reaches max.
-export function escalate(ref: ModelRef, failures: number, caps?: Caps | null): ModelRef | null {
+// At high, change model or use the task's fallback. Never inherit a higher provider rung.
+export function escalate(ref: ModelRef, failures: number, hostCaps?: Caps | null): ModelRef | null {
+  // T3 discovery describes its own children. The lead probes codex exec separately.
+  const caps = ref.cli ? null : hostCaps;
   if (failures <= 0) return ref;
   if (ref.mode === 'model' && ref.agent !== 'Claude') {
-    const rung = ref.agent === 'Codex' ? CODEX_LADDER.indexOf((ref.modelId ?? '').toLowerCase()) : -1;
-    if (!ref.effort || !(rung >= 0 ? CODEX_EFFORTS : EFFORTS).includes(ref.effort)) return null;
+    if (!ref.effort || !EFFORTS.includes(ref.effort)) return null;
     let modelId = ref.modelId!, effort = ref.effort;
     for (let i = 0; i < failures; i++) {
-      if (rung >= 0) { // Codex on the ladder: this model's listed efforts up to max, then the next model from medium
-        const efforts = (m: string) => listedEfforts(ref, caps, CODEX_EFFORTS, m) ?? CODEX_EFFORTS;
-        const up = efforts(modelId).find((x) => CODEX_EFFORTS.indexOf(x) > CODEX_EFFORTS.indexOf(effort));
-        if (up) { effort = up; continue; }
-        const next = CODEX_LADDER[CODEX_LADDER.indexOf(modelId.toLowerCase()) + 1];
-        const start = next ? efforts(next).find((x) => CODEX_EFFORTS.indexOf(x) >= CODEX_EFFORTS.indexOf('medium')) : undefined;
-        if (!next || !start) return null;
-        modelId = next; effort = start;
-        continue;
-      }
-      // A model change goes through Fallback (DEC-7): the next listed effort above this one, or none.
-      const ladder = (ref.agent === 'Antigravity' ? listedEfforts(ref, caps) : null) ?? EFFORTS;
-      const next = ladder.find((x) => EFFORTS.indexOf(x) > EFFORTS.indexOf(effort));
-      if (!next) return null;
-      effort = next;
+      const ladder = listedEfforts(ref, caps, EFFORTS, modelId) ?? EFFORTS;
+      const next = ladder.find(x => EFFORTS.indexOf(x) > EFFORTS.indexOf(effort));
+      if (next) { effort = next; continue; }
+      if (ref.agent !== 'Codex' || modelId !== 'gpt-6.2-sol') return null;
+      const astra = ['gpt-6.3-astra', 'gpt-6.2-astra'].find(id =>
+        !caps || listedEfforts(ref, caps, EFFORTS, id)?.some(e => e !== 'low'));
+      if (!astra) return null;
+      modelId = astra;
+      effort = listedEfforts(ref, caps, EFFORTS, astra)?.find(e => e !== 'low') ?? 'medium';
     }
     return { ...ref, modelId, effort, label: `${ref.cli ? 'Codex CLI' : ref.gb ? 'Grok Build' : ref.agent} (${[`${modelId}/${effort}`, ...ref.extras, ...(ref.unverified ? ['unverified'] : [])].join(', ')})` };
   }
@@ -164,10 +158,9 @@ export function escalate(ref: ModelRef, failures: number, caps?: Caps | null): M
   let tier = ref.tier;
   let effort = ref.effort ?? 'medium';
   if (!EFFORTS.includes(effort)) return null;
-  const CLAUDE_EFFORTS = ['low', 'medium', 'high'];
   for (let i = 0; i < failures; i++) {
-    const e = CLAUDE_EFFORTS.indexOf(effort);
-    if (e >= 0 && e < CLAUDE_EFFORTS.length - 1) effort = CLAUDE_EFFORTS[e + 1];
+    const e = EFFORTS.indexOf(effort);
+    if (e >= 0 && e < EFFORTS.length - 1) effort = EFFORTS[e + 1];
     else if (tier !== TIERS[TIERS.length - 1]) { tier = TIERS[TIERS.indexOf(tier) + 1]; effort = 'medium'; }
     else return null;
   }
@@ -182,9 +175,14 @@ export function chooseTarget(slice: { model: string; fallback?: string }, failur
     const r = resolveTarget(ref, opts);
     if (isUnavailable(r)) { chain.push({ ref: ref.label, result: 'unavailable', reason: `${name}: ${r.reason}` }); return null; }
     // An escalated named model must get its new effort; else the retry runs at the host default, so go to Fallback (REQ-6).
-    if (used === 'escalated' && ref.mode === 'model' && ref.effort && !r.options?.length) {
+    if (used === 'escalated' && ref.mode === 'model' && !ref.cli && ref.effort && !r.options?.length) {
       chain.push({ ref: ref.label, result: 'unavailable', reason: `${name}: effort "${ref.effort}" is not advertised by ${ref.modelId}` });
       return null;
+    }
+    // The explicit CLI route is already executable by the lead, even with a native fallback.
+    if (ref.cli) {
+      chain.push({ ref: ref.label, result: 'ok', reason: `${name}: ${r.reason}` });
+      return { target: r, used: 'handoff' as const };
     }
     if (r.dispatch === 'handoff') { firstHandoff ??= r; chain.push({ ref: ref.label, result: 'unavailable', reason: `${name}: ${r.reason}` }); return null; }
     chain.push({ ref: ref.label, result: 'ok', reason: `${name}: ${r.reason}` });
@@ -197,6 +195,9 @@ export function chooseTarget(slice: { model: string; fallback?: string }, failur
     ?? (slice.fallback ? attempt(parseModelRef(slice.fallback), 'Fallback', 'fallback') : null);
   if (hit) return { ...hit, chain };
   const ref = esc ?? model;
+  if (!firstHandoff && ref.effort && !EFFORTS.includes(ref.effort)) {
+    throw new Error('No eligible fallback. High is the effort ceiling.');
+  }
   const target = firstHandoff ?? tgt(ref, 'handoff', 'no Model or Fallback target is available');
   chain.push({ ref: target.label, result: 'ok', reason: 'handoff: no target could run the slice' });
   return { target, used: 'handoff' as const, chain };
