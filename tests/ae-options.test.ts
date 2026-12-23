@@ -659,3 +659,22 @@ test('api recovery does not offer the CLI of a model that is not routable', () =
   assert.ok(!r.options.some(o => o.n === 3));
   assert.match(r.excluded.find(x => x.n === 3)!.reason, /not routable/);
 });
+test('both Astra versions that a T3 Codex escalation can pick are authorized; the CLI picks only the current one', async () => {
+  const { isAuthorized } = await import('../tools/agents/skills/autonomous-engineering/scripts/options.ts');
+  type P = Parameters<typeof isAuthorized>;
+  const may = (label: string, model: string) => isAuthorized(label, { id: '1', model, fallback: 'Claude (opus/high)' } as unknown as P[1], { attempts: [] } as unknown as P[2], []);
+  for (const v of ['6.3', '6.2']) assert.ok(may(`Codex (gpt-${v}-astra/medium, fresh session)`, 'Codex (gpt-6.2-sol/high)'), v);
+  assert.ok(may('Codex CLI (gpt-6.3-astra/medium)', 'Codex CLI (gpt-6.2-sol/high)'));
+  assert.ok(!may('Codex CLI (gpt-6.2-astra/medium)', 'Codex CLI (gpt-6.2-sol/high)'));
+  assert.ok(!may('Codex (gpt-6.2-astra/medium)', 'Codex CLI (gpt-6.2-sol/high)'), 'the routes stay apart');
+});
+test('a CLI worker is never told to resume a T3 thread', () => {
+  const slice = { id: '1', model: 'Codex CLI (gpt-6.3-astra/medium)', fallback: 'Claude (opus/high)' };
+  for (const cls of ['quota', 'rate', 'api', 'auth', 'process', 'tool', 'unknown'] as const) {
+    const i = { ...stop(cls), resetAt: '2026-11-08T05:20:00Z' };
+    const r = rankOptions({ slice, current: slice.model, i, threadId: 'cli:42@host' });
+    assert.ok(!r.options.some(o => o.n <= 2), cls);
+    assert.ok(r.options.length, `${cls}: another option remains`);
+    for (const n of [1, 2]) assert.equal(r.excluded.filter(x => x.n === n).length, 1, `${cls}: option ${n} has one reason`);
+  }
+});

@@ -157,7 +157,10 @@ function poolFor(c: RunCtx): string[] {
 // current worker (which got there by one of these). "fresh session" and other extras do not change the model.
 export function authorizedLabels(s: Slice, rec: SliceRecord, pool: readonly string[]): string[] {
   const out = [s.model], m = tryRef(s.model);
-  for (let k = 1; m && k <= 8; k++) { const e = escalate(m, k); if (!e) break; out.push(e.label); }
+  for (let k = 1; m && k <= 8; k++) { const e = escalate(m, k); if (!e) break; out.push(e.label);
+    // T3 may list only the older Astra, and then the escalation picks that one (dispatch.ts); the CLI never does
+    if (e.agent === 'Codex' && !e.cli && m.modelId === 'gpt-6.2-sol' && e.modelId === 'gpt-6.3-astra') out.push(e.label.replace('gpt-6.3-astra', 'gpt-6.2-astra'));
+  }
   if (tryRef(s.fallback)) out.push(s.fallback);
   out.push(...pool, currentLabel(s, rec));
   return [...new Set(out)];
@@ -311,7 +314,10 @@ export function rankOptions(input: RankInput): Recovery {
   const policy = { ...DEFAULT_POLICY, pool: [...(input.pool ?? DEFAULT_POLICY.pool)] };
   const ranked = (fresh: boolean) => rankCandidates(slice, current, fresh, { agents: {} }, policy, { caps: null, host: 't3' }).candidates.map(x => x.label).filter(l => input.authorize?.(l) ?? true);
   const options: RecoveryOption[] = [], excluded: Recovery['excluded'] = [];
-  const add = (n: OptionNo, when: string, candidates?: string[]) => options.push({ n, name: NAMES[n], identity: IDENTITY[n], when, ...(candidates ? { candidates } : {}) });
+  const add = (n: OptionNo, when: string, candidates?: string[]) => {
+    if (n <= 2 && threadId && cliWorker(threadId)) no(n, 'the worker is a CLI process, not a T3 thread');
+    else options.push({ n, name: NAMES[n], identity: IDENTITY[n], when, ...(candidates ? { candidates } : {}) });
+  };
   const no = (n: OptionNo, reason: string) => excluded.push({ n, reason });
   const withCandidates = (n: OptionNo, when: string, list: string[]) => list.length ? add(n, when, list) : no(n, 'no authorized candidate qualifies (rank, capacity, or same agent)');
   const out = (block?: string): Recovery => ({
