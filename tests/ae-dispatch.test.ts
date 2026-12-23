@@ -443,3 +443,11 @@ test('default ranks agree with every documented tier row at low, medium and high
   assert.equal(rankOf(parseModelRef('Antigravity (claude-sonnet-5-5/low)'), DEFAULT_POLICY), 1);
   assert.equal(rankOf(parseModelRef('Antigravity (claude-opus-5-5/low)'), DEFAULT_POLICY), 2);
 });
+
+test('a Codex CLI Fallback does not override a primary that is itself a manual handoff', () => {
+  const none = { caps: null, host: 'other' };
+  const r = chooseTarget({ model: 'Claude (opus/high)', fallback: 'Codex CLI (gpt-6.3-astra/high)' }, 0, none);
+  assert.equal(r.target.label, 'Claude (opus/high)');
+  assert.equal(r.used, 'handoff');
+  assert.equal(chooseTarget({ model: 'Codex CLI (gpt-6.3-astra/high)', fallback: 'Claude (opus/high)' }, 0, none).target.label, 'Codex CLI (gpt-6.3-astra/high)');
+});

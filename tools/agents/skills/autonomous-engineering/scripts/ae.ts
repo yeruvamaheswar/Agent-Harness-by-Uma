@@ -526,13 +526,15 @@ const handlers: Record<string, (c: Ctx) => Promise<Result> | Result> = {
     if (cur.rec.state === 'IN_PROGRESS' && handoffOpen(last)) throw new Error(`slice ${cur.s.id} has a ${last!.phase} handoff; run ${last!.phase === 'PREPARED' ? 'ae checkpoint, then ' : ''}ae transfer first, so ownership moves before the replacement starts`);
     const h = last?.phase === 'TRANSFERRED' && transferOf(cur.rec) === last ? last : undefined;
     if (cur.rec.state === 'IN_PROGRESS' && h) {
-      const pick = chooseTarget({ model: h.to }, 0, hostOpts(c)), cp = cur.rec.checkpoints?.at(-1);
+      const picked = chooseTarget({ model: h.to }, 0, hostOpts(c)).target, cp = cur.rec.checkpoints?.at(-1);
+      // `transfer --mode cli` already chose the route: the lead starts that agent's CLI by hand, never a T3 child
+      const target = h.mode === 'cli' ? { ...picked, dispatch: 'handoff' as const, providerInstanceId: undefined, reason: 'transfer --mode cli: the lead runs the CLI by hand' } : picked;
       const env = packetEnv(c, h.to, {
         blobs: blobIds(c.root, cp ? (cp.delta ?? cp.changed) : []),
         fingerprintNow: fingerprint(c.root, cur.s.files, engineOwned(c.root, c.planPath, c.jfile)),
       });
       const { json, text } = packet(c.journal, cur.s, 'continuation', env);
-      return { slice: cur.s.id, state: cur.rec.state, continuation: true, phase: h.phase, target: pick.target.label, dispatch: pick.target.dispatch, resolved: pick.target, chars: text.length, text, packet: json };
+      return { slice: cur.s.id, state: cur.rec.state, continuation: true, phase: h.phase, target: target.label, dispatch: target.dispatch, resolved: target, chars: text.length, text, packet: json };
     }
     const { s, rec, ...p } = pickTarget(c), { json, text } = packet(c.journal, s, 'dispatch', packetEnv(c, p.target.label));
     return { slice: s.id, state: rec.state, target: p.target.label, dispatch: p.target.dispatch, used: p.used, chars: text.length, text, packet: json };

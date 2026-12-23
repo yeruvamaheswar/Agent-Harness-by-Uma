@@ -180,8 +180,8 @@ export function chooseTarget(slice: { model: string; fallback?: string }, failur
       chain.push({ ref: ref.label, result: 'unavailable', reason: `${name}: effort "${ref.effort}" is not advertised by ${ref.modelId}` });
       return null;
     }
-    // The explicit CLI route is already executable by the lead, even with a native fallback.
-    if (ref.cli) {
+    // The explicit CLI route is already executable by the lead, even with a native fallback. An earlier manual handoff stays first.
+    if (ref.cli && !firstHandoff) {
       chain.push({ ref: ref.label, result: 'ok', reason: `${name}: ${r.reason}` });
       return { target: r, used: 'handoff' as const };
     }

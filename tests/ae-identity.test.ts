@@ -367,3 +367,21 @@ test('resume-cross refuses a Codex CLI replacement and writes nothing', async ()
   await assert.rejects(r.run('transfer', r.plan, '1', '--lead', LEAD, '--mode', 'resume-cross'), /resume-cross.*Codex CLI/);
   assert.equal(r.raw(), before);
 });
+
+test('after transfer --mode cli, handoff names a manual CLI run, not a T3 child', async () => {
+  const AG = 'Antigravity (gemini-4-neon/medium)';
+  const r = repo();
+  writeFileSync(r.plan, readFileSync(r.plan, 'utf8').replace(/^- Model: .*$/m, `- Model: ${AG}`));
+  writeFileSync(join(r.dir, 'caps.json'), JSON.stringify({ providers: [{ providerInstanceId: 'antigravity', driverKind: 'antigravity', canRunChildTask: true, constraints: [], models: [{ id: 'gemini-4-neon', options: [{ id: 'thought_level', values: ['low', 'medium', 'high'] }] }] }] }));
+  await r.run('init', r.plan);
+  await r.run('next', r.plan);
+  await r.run('start', r.plan, '1');
+  await r.run('prepare', r.plan, '1', '--to', AG.replace(')', ', fresh session)'), '--lead', LEAD, '--reason', 'api');
+  await r.run('checkpoint', r.plan, '1');
+  await r.run('transfer', r.plan, '1', '--lead', LEAD, '--mode', 'cli');
+  const h = await r.run('handoff', r.plan, '1', '--caps', join(r.dir, 'caps.json'), '--host', 't3');
+  assert.equal(h.dispatch, 'handoff');
+  assert.equal(h.resolved.dispatch, 'handoff');
+  assert.equal(h.resolved.providerInstanceId, undefined);
+  assert.equal(h.resolved.model, 'gemini-4-neon');
+});

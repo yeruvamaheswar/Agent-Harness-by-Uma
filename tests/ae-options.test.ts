@@ -678,3 +678,9 @@ test('a CLI worker is never told to resume a T3 thread', () => {
     for (const n of [1, 2]) assert.equal(r.excluded.filter(x => x.n === n).length, 1, `${cls}: option ${n} has one reason`);
   }
 });
+test('a Codex CLI worker that failed before attach is not told to resume a T3 thread', () => {
+  const model = 'Codex CLI (gpt-6.3-astra/medium)';
+  const r = rankOptions({ slice: { id: '1', model, fallback: 'Claude (opus/high)' }, current: model, i: stop('process') });
+  assert.ok(!r.options.some(o => o.n <= 2));
+  assert.ok(r.options.length);
+});

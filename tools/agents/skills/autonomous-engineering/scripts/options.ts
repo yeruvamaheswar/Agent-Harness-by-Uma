@@ -315,7 +315,7 @@ export function rankOptions(input: RankInput): Recovery {
   const ranked = (fresh: boolean) => rankCandidates(slice, current, fresh, { agents: {} }, policy, { caps: null, host: 't3' }).candidates.map(x => x.label).filter(l => input.authorize?.(l) ?? true);
   const options: RecoveryOption[] = [], excluded: Recovery['excluded'] = [];
   const add = (n: OptionNo, when: string, candidates?: string[]) => {
-    if (n <= 2 && threadId && cliWorker(threadId)) no(n, 'the worker is a CLI process, not a T3 thread');
+    if (n <= 2 && (threadId && cliWorker(threadId) || tryRef(current)?.cli)) no(n, 'the worker is a CLI process, not a T3 thread');
     else options.push({ n, name: NAMES[n], identity: IDENTITY[n], when, ...(candidates ? { candidates } : {}) });
   };
   const no = (n: OptionNo, reason: string) => excluded.push({ n, reason });
