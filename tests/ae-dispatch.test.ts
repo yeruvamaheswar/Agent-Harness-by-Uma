@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { isUnavailable, parseModelRef, resolveTarget, escalate, chooseTarget, intensity } from '../tools/agents/skills/autonomous-engineering/scripts/dispatch.ts';
 import type { Caps, Target, Unavailable } from '../tools/agents/skills/autonomous-engineering/scripts/dispatch.ts';
-import { rankOf, DEFAULT_POLICY } from '../tools/agents/skills/autonomous-engineering/scripts/usage.ts';
+import { rankOf, parsePolicy, DEFAULT_POLICY } from '../tools/agents/skills/autonomous-engineering/scripts/usage.ts';
 
 // Trimmed from a real T3 orchestrator_capabilities output, 2026-10-25.
 const eff = (values: string[], d: string) => [{ id: 'effort', values, default: d }];
@@ -450,4 +450,15 @@ test('a Codex CLI Fallback does not override a primary that is itself a manual h
   assert.equal(r.target.label, 'Claude (opus/high)');
   assert.equal(r.used, 'handoff');
   assert.equal(chooseTarget({ model: 'Codex CLI (gpt-6.3-astra/high)', fallback: 'Claude (opus/high)' }, 0, none).target.label, 'Codex CLI (gpt-6.3-astra/high)');
+});
+
+test('a policy rank for a whole agent or Claude tier beats the narrower defaults; Antigravity keeps its model defaults', () => {
+  const rank = (ranks: Record<string, number>, text: string) => rankOf(parseModelRef(text), parsePolicy({ ranks }));
+  for (const e of ['low', 'medium', 'high']) assert.equal(rank({ Codex: 0 }, `Codex CLI (gpt-6.2-sol/${e})`), 0, e);
+  assert.equal(rank({ Codex: 0, 'Codex gpt-6.2-sol/low': 2 }, 'Codex CLI (gpt-6.2-sol/low)'), 2, 'an explicit narrower rank still wins');
+  assert.equal(rank({ Codex: 0 }, 'Grok Build (gpt-6.3-astra/low)'), 0);
+  assert.equal(rank({ 'Claude sonnet': 3 }, 'Claude (sonnet/low)'), 3);
+  assert.equal(rank({ 'Claude sonnet': 3 }, 'Claude (opus/low)'), 2);
+  assert.equal(rank({ 'Codex gpt-6.1-terra': 3 }, 'Codex CLI (gpt-6.1-terra/low)'), 3);
+  assert.equal(rank({ Antigravity: 1 }, 'Antigravity (gemini-4-neon/medium)'), 3, 'documented: its general rank is for unlisted models');
 });

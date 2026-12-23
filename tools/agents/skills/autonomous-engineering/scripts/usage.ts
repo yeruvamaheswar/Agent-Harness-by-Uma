@@ -116,7 +116,11 @@ export function parsePolicy(raw: unknown): Policy {
   for (const [k, t] of Object.entries(thresholds)) {
     if (!t || ![t.assess, t.prepare, t.transfer].every(pct) || !(t.assess <= t.prepare && t.prepare <= t.transfer)) fail(`policy thresholds "${k}" need assess <= prepare <= transfer, each 0 to 100`);
   }
-  const ranks = { ...DEFAULT_POLICY.ranks, ...(p.ranks ?? {}) };
+  // A rank the policy sets for a whole agent, tier or model replaces the narrower defaults under it. "Antigravity" is the
+  // exception: it ranks only the models that have no row of their own.
+  const wide = Object.keys(p.ranks ?? {}).filter(k => k !== 'Antigravity');
+  const defaults = Object.entries(DEFAULT_POLICY.ranks).filter(([k]) => !wide.some(w => k.startsWith(`${w} `) || k.startsWith(`${w}/`)));
+  const ranks = { ...Object.fromEntries(defaults), ...(p.ranks ?? {}) };
   for (const [k, r] of Object.entries(ranks)) if (typeof r !== 'number' || !Number.isFinite(r)) fail(`policy rank "${k}" must be a number`);
   const pool = p.pool ?? DEFAULT_POLICY.pool;
   if (!Array.isArray(pool)) fail('policy "pool" must be a list of model texts');
