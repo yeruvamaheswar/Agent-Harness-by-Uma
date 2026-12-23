@@ -520,14 +520,14 @@ export function diffTables(cur: Table, next: Table): string[] {
 // The table the planner routes from: the committed JSON with the pstack rule applied to its Grok Build slots, so a
 // setup-pstack run takes effect at once with no edit here. An overlay that breaks a table rule is refused: the
 // committed values stay and check reports why. `pstack --write` refreshes the committed snapshot and the docs block.
-export function routedTable(t: Table, ruleText?: string | null): { table: Table; status: string; changes: string[]; errors: string[] } {
+export function routedTable(t: Table, ruleText?: string | null): { table: Table; status: string; changes: string[]; errors: string[]; notes: string[] } {
   if (ruleText === undefined) { const p = pstackRulePath(t); ruleText = p && existsSync(p) ? readFileSync(p, 'utf8') : null; }
-  if (ruleText === null) return { table: t, status: 'no pstack rule on this machine: Grok Build slots keep their table values', changes: [], errors: [] };
+  if (ruleText === null) return { table: t, status: 'no pstack rule on this machine: Grok Build slots keep their table values', changes: [], errors: [], notes: [] };
   const sync = pstackSync(t, ruleText);
-  if (!sync.changes.length) return { table: t, status: 'in sync', changes: [], errors: [] };
+  if (!sync.changes.length) return { table: t, status: 'in sync', changes: [], errors: [], notes: sync.notes };
   const errs = validateTable(sync.table);
-  if (errs.length) return { table: t, status: 'REFUSED: the pstack rule breaks a table rule; committed values used', changes: sync.changes, errors: errs.map(e => `pstack overlay: ${e}`) };
-  return { table: sync.table, status: `pstack overrides ${sync.changes.length} Grok Build slot(s) at run time; run routing.ts pstack --write to refresh the committed snapshot`, changes: sync.changes, errors: [] };
+  if (errs.length) return { table: t, status: 'REFUSED: the pstack rule breaks a table rule; committed values used', changes: sync.changes, errors: errs.map(e => `pstack overlay: ${e}`), notes: sync.notes };
+  return { table: sync.table, status: `pstack overrides ${sync.changes.length} Grok Build slot(s) at run time; run routing.ts pstack --write to refresh the committed snapshot`, changes: sync.changes, errors: [], notes: sync.notes };
 }
 
 // ---- Idea 4: balance report (pool share against target, plus weekly usage and 5-hour caps from the JSONL log) ----
@@ -670,7 +670,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     errs = [...errs, ...live.errors];
     const pstack = live.status;
     console.log(JSON.stringify({ ok: !errs.length && tiersFresh, stale: st.stale, days_since_verified: st.days, stale_after_days: st.stale_after_days,
-      next: st.stale ? 'STALE: run the refresh-models skill before you route' : 'fresh', model_tiers_block: tiersFresh ? 'fresh' : 'model-tiers.md or routing.md is out of date: run routing.ts render --write', pstack, pstack_changes: live.changes,
+      next: st.stale ? 'STALE: run the refresh-models skill before you route' : 'fresh', model_tiers_block: tiersFresh ? 'fresh' : 'model-tiers.md or routing.md is out of date: run routing.ts render --write', pstack, pstack_changes: live.changes, pstack_notes: live.notes,
       shares: primaryShares(t), pending_models: t.pending_models.map(m => `${m.provider} ${m.model}: ${m.status}`), errors: errs }, null, 2));
     process.exit(errs.length || !tiersFresh ? 1 : 0);
   } else if (cmd === 'render') {

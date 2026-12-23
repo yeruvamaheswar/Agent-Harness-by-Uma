@@ -128,7 +128,7 @@ test('Accept 2: api and auth rank the same thread, then the CLI, then another pr
   for (const cls of ['api', 'auth'] as const) {
     const r = rankOptions({ slice, current: MODEL, i: stop(cls), threadId: 'T1' });
     assert.equal(ns(r.options.map(o => o.n)), '2,3,5', cls);
-    assert.deepEqual(r.options[1].candidates, [MODEL], `${cls}: the same agent's CLI`);
+    assert.deepEqual(r.options[1].candidates, ['Codex (gpt-6.1-sol/medium, fresh session)'], `${cls}: the same agent's CLI`);
     assert.equal(r.options[1].identity, 'handoff cli');
     assert.ok(r.options[2].candidates!.length && r.options[2].candidates!.every(c => !c.startsWith('Codex')), `${cls}: another provider`);
   }
@@ -602,4 +602,20 @@ test('resume-cross never offers a Codex CLI target: it has no T3 thread to keep'
   assert.deepEqual(at(pool, 4), ['Antigravity (gemini-4-neon/medium)']);
   assert.ok(at(pool, 5)!.some(c => c.startsWith('Codex CLI')), 'a new worker may still be the CLI');
   assert.equal(at(['Codex CLI (gpt-6.3-astra/medium)'], 4), undefined);
+});
+
+test('a worker recorded from a Codex CLI Fallback keeps the CLI route', async () => {
+  const { workerLabel } = await import('../tools/agents/skills/autonomous-engineering/scripts/options.ts');
+  const s = { id: '1', model: 'Claude (opus/high)', fallback: 'Codex CLI (gpt-6.3-astra/medium)' } as unknown as Parameters<typeof workerLabel>[0];
+  const rec = { attempts: [{ n: 1, kind: 'work', at: '2026-12-23T00:00:00Z', provider: 'codex', model: 'gpt-6.3-astra', effort: 'medium' }] } as unknown as Parameters<typeof workerLabel>[1];
+  assert.equal(workerLabel(s, rec), 'Codex CLI (gpt-6.3-astra/medium)');
+});
+
+test('the CLI option after an api error names a label that prepare accepts', async () => {
+  const r = repo();
+  await started(r);
+  const out = await interrupt(r, 'api', '--source', 't3');
+  const label = out.recovery.options.find((o: any) => o.n === 3).candidates[0];
+  assert.match(label, /, fresh session\)$/);
+  assert.equal((await r.run('prepare', r.plan, '1', '--to', label, '--lead', LEAD, '--reason', 'api outage')).handoff.to, label);
 });

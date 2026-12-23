@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { isUnavailable, parseModelRef, resolveTarget, escalate, chooseTarget, intensity } from '../tools/agents/skills/autonomous-engineering/scripts/dispatch.ts';
 import type { Caps, Target, Unavailable } from '../tools/agents/skills/autonomous-engineering/scripts/dispatch.ts';
 import { rankOf, DEFAULT_POLICY } from '../tools/agents/skills/autonomous-engineering/scripts/usage.ts';
@@ -422,4 +423,23 @@ test('Codex ranks follow the documented tier of each model and effort', () => {
     assert.deepEqual(['low', 'medium', 'high'].map(e => rank(`Codex CLI (${model}/${e})`)), [low, medium, high], model);
   assert.equal(rank('Grok Build (gpt-6.3-astra/low)'), 2);
   assert.equal(rank('Codex (auto)'), 3);
+});
+
+test('default ranks agree with every documented tier row at low, medium and high', () => {
+  const md = readFileSync(new URL('../tools/agents/skills/multi-agent-planning/references/model-tiers.md', import.meta.url), 'utf8');
+  const want: Record<string, number> = { 'not routable': 0, cheap: 1, 'cheap only': 1, mid: 2, strong: 3 }, latest = new Map<string, [number, string]>();
+  for (const line of md.split('\n')) {
+    const [, agent, id, effort, , tier] = line.split('|').map(x => x.trim());
+    if (!['Claude', 'Codex', 'Antigravity'].includes(agent) || !(tier in want)) continue;
+    const model = id.split(' ')[0], name = agent === 'Claude' ? /(haiku|sonnet|opus|fable)/.exec(model)![1] : model;
+    for (const e of effort === 'any' ? ['low', 'medium', 'high'] : [effort]) {
+      const label = `${agent === 'Codex' ? 'Codex CLI' : agent} (${name}/${e})`;
+      // a Claude tier names its newest model, which the table lists first
+      if (['low', 'medium', 'high'].includes(e) && !latest.has(label)) latest.set(label, [want[tier], line]);
+    }
+  }
+  assert.ok(latest.size > 30, `${latest.size} rows read`);
+  for (const [label, [rank, line]] of latest) assert.equal(rankOf(parseModelRef(label), DEFAULT_POLICY), rank, `${label}: ${line}`);
+  assert.equal(rankOf(parseModelRef('Antigravity (claude-sonnet-5-5/low)'), DEFAULT_POLICY), 1);
+  assert.equal(rankOf(parseModelRef('Antigravity (claude-opus-5-5/low)'), DEFAULT_POLICY), 2);
 });

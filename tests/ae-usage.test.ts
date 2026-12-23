@@ -556,11 +556,11 @@ test('Antigravity has rank 1: it can replace a cheap slice only; a usage snapsho
   assert.equal(assessAgent('Antigravity', s.agents.Antigravity, P).level, 'prepare');
 });
 
-test('a named Codex model keeps the Codex rank and its own agent key', () => {
-  const r = rankCandidates({ model: 'Codex (gpt-6.1-terra/low)', fallback: 'Antigravity (gemini-3.8-flash-low)' }, 'Codex (gpt-6.1-terra/low)', false, snap({}), P, NO_HOST);
+test('a named strong Codex model keeps rank 3 and its own agent key', () => {
+  const r = rankCandidates({ model: 'Codex (gpt-6.3-astra/medium)', fallback: 'Antigravity (gemini-3.8-flash-low)' }, 'Codex (gpt-6.3-astra/medium)', false, snap({}), P, NO_HOST);
   assert.equal(r.need, 3);
   assert.match(r.excluded.find(e => e.label === 'Antigravity (gemini-3.8-flash-low)')!.reason, /below the slice's need 3/);
-  assert.equal(parseSnapshot({ agents: { 'Codex (gpt-6.1-terra/low)': quota(10) } }).agents.Codex.limits!.length, 1);
+  assert.equal(parseSnapshot({ agents: { 'Codex (gpt-6.3-astra/medium)': quota(10) } }).agents.Codex.limits!.length, 1);
 });
 
 // ---- slice 5 (master plan): review 9 findings, re-checked. Every secret here is a harmless fake. ----

@@ -91,8 +91,8 @@ export function currentLabel(s: Slice, rec: SliceRecord): string {
 export function workerLabel(s: Slice, rec: SliceRecord): string {
   const base = currentLabel(s, rec), a = openWork(rec);
   const own = a && a.handoff === undefined ? recordedLabel(a) : undefined;
-  // `ae start` records the provider, not the route: a slice planned for the Codex CLI has a CLI worker
-  return (tryRef(base)?.cli ? own?.replace(/^Codex \(/, 'Codex CLI (') : own) ?? base;
+  // `ae start` records the provider, not the route: a slice whose Model or Fallback is a Codex CLI has a CLI worker
+  return ([base, s.fallback].some(x => tryRef(x)?.cli) ? own?.replace(/^Codex \(/, 'Codex CLI (') : own) ?? base;
 }
 // The agent label an attempt recorded for itself at `ae start` (provider, model, effort), or undefined when it recorded none
 // or an unknown provider. Claude keeps its tier (haiku, sonnet, opus, fable); Codex keeps the model id.
@@ -339,7 +339,10 @@ export function rankOptions(input: RankInput): Recovery {
       break;
     case 'api': case 'auth':
       notQuota(); add(2, RESUME_WHEN);
-      if (input.authorize?.(current) ?? true) add(3, `after option 2 fails (DEC-11): ae prepare --to "${current}", ae checkpoint, ae transfer --mode cli; attach cli:<pid>@<host>`, [current]);
+      if (input.authorize?.(current) ?? true) {
+        const fresh = tryRef(current)?.extras.includes('fresh session') ? current : current.replace(/\)$/, ', fresh session)'); // prepare refuses the bare current label
+        add(3, `after option 2 fails (DEC-11): ae prepare --to "${fresh}", ae checkpoint, ae transfer --mode cli; attach cli:<pid>@<host>`, [fresh]);
+      }
       else no(3, 'the current worker is not an authorized label for this slice, so its own CLI is not a valid replacement');
       no(4, 'option 4 is for an account limit');
       withCandidates(5, 'after option 3 fails: another provider, the Fallback, then the pool, cheapest capable first', ranked(false));

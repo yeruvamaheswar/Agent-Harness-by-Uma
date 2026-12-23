@@ -19,11 +19,13 @@ export type Candidate = { label: string; source: 'fresh-session' | 'fallback' | 
 
 export const DEFAULT_POLICY: Policy = {
   thresholds: { default: { assess: 70, prepare: 85, transfer: 95 } },
-  // Capability rank per agent, or per Claude tier. A replacement needs a rank at least that of the slice's Model.
+  // Capability rank per agent, or per Claude tier. 0 is not routable. A test compares these with every row of model-tiers.md. A replacement needs a rank at least that of the slice's Model.
   // Grok is 0: the planner uses Grok for review only. Antigravity hosts models of several tiers: a known model, or model
   // and effort, gets the rank of its tiers v3 row (cheap 1, mid 2, strong 3); any other Antigravity model gets 1, the lowest build rank.
   ranks: { 'Claude haiku': 1, 'Claude sonnet': 2, 'Claude opus': 3, 'Claude fable': 3, Codex: 3, Antigravity: 1, Cursor: 2, Grok: 0,
     'Codex gpt-6.3-astra/low': 2, 'Codex gpt-6.2-sol/low': 2, 'Codex gpt-6.2-astra/low': 2, 'Codex gpt-6.1-sol/low': 2, 'Codex gpt-6.1-sol/medium': 2,
+    'Codex gpt-6-astra/low': 2, 'Codex gpt-6.1-terra/low': 1, 'Codex gpt-6.1-terra': 2, 'Codex gpt-6-sol': 1, 'Codex gpt-5.6-luna': 1, 'Codex gpt-6-luna': 0,
+    'Claude haiku/low': 0, 'Claude sonnet/low': 1, 'Claude opus/low': 2, 'Antigravity claude-sonnet-5-5/low': 1, 'Antigravity claude-opus-5-5/low': 2,
     'Antigravity gemini-4-neon/low': 2, 'Antigravity gemini-4-neon/medium': 3, 'Antigravity gemini-4-neon/high': 3, 'Antigravity gemini-4-neon/xhigh': 3,
     'Antigravity gemini-4-carbon': 3,
     'Antigravity gemini-4-hydrogen/low': 1, 'Antigravity gemini-4-hydrogen/medium': 2, 'Antigravity gemini-4-hydrogen/high': 3, 'Antigravity gemini-4-hydrogen/xhigh': 3,
@@ -129,7 +131,7 @@ export function rankOf(ref: ModelRef, p: Policy): number | null {
   if (ref.agent === 'user' || ref.agent === 'CI') return null;
   if (ref.agent === 'Claude') {
     const tier = ref.tier ?? ['haiku', 'sonnet', 'opus', 'fable'].find(t => ref.modelId?.includes(t));
-    return p.ranks[`Claude ${tier}`] ?? p.ranks.Claude ?? null;
+    return p.ranks[`Claude ${tier}/${ref.effort ?? ''}`] ?? p.ranks[`Claude ${tier}`] ?? p.ranks.Claude ?? null;
   }
   if (ref.agent === 'Cursor' && ref.mode === 'model') { // a named model keeps the rank it has on its own subscription
     const agent = ({ Claude: 'Claude', OpenAI: 'Codex', Gemini: 'Antigravity' } as const)[familyOf(ref) as string];
