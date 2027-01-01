@@ -9,6 +9,11 @@ Ship notes for Uma's portfolio site. Newest first. Add an entry only for a signi
 - Public: yes, or no and what must stay private
 -->
 
+## 2026-12-31: release 1.11.0 "a definite end"
+- Evidence: pull request https://github.com/yeruvamaheswar/Agent-Harness-by-Uma/pull/69, merged as bf93f62; 1660 of 1660 tests passed; in 8 sample messages per version, the old rules ended with a question or offer 8 times, the new rules 0 times.
+- Portfolio impact: the current release moves from 1.10.0 to 1.11.0. Agents work to a stated finish line, ask for approvals once, and end with a fixed "finished" or "open" line. 11 harness skills, from 12.
+- Public: yes. The plan pages and run state stay private.
+
 ## 2026-12-31: release 1.10.0 "delete first"
 - Evidence: pull request https://github.com/yeruvamaheswar/Agent-Harness-by-Uma/pull/67 (branch `harness/lean-integration`); merged as 28e1b78; "Harness checks" passed 1660 of 1660 on its final commit 1dd8a2d; `tests/recovery-live.test.ts` took 84.2 s before and 58.7 s after (30% less), with the same 96 test names.
 - Portfolio impact: the current release moves from 1.9.0 to 1.10.0. 12 harness skills, from 14. One CI run per commit, from two. A core policy of 6,982 bytes with new rules for tests, shift-left checks, time limits and plain English. An OPTIMIZE mode for measured speed-ups.

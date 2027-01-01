@@ -10,6 +10,7 @@ Do not edit anything in this folder by hand. To change the policy, publish a new
 
 | Version | Created (UTC) | Source | Digest (SHA-256, first 12) |
 | --- | --- | --- | --- |
+| [1.11.0](1.11.0/) | 2027-01-01 | Local files (`--bootstrap`) | `39ca4cd05db6` |
 | [1.10.0](1.10.0/) | 2026-12-31 | Local files (`--bootstrap`) | `77193e0d91f7` |
 | [1.9.0](1.9.0/) | 2026-12-23 | Local files (`--bootstrap`) | `a10f96571165` |
 | [1.8.0](1.8.0/) | 2026-12-17 | Local files (`--bootstrap`) | `c933ccfe8dd6` |
@@ -46,6 +47,12 @@ The full digest and provenance of each release are in its `release.json` and its
 
 ### What changed
 
+- **1.11.0**
+  - Agents state a finish line first: goal, pass check, exclusions and time limit.
+  - The last line of each final message is `THREAD FINISHED: you can close it.` or `THREAD OPEN:` plus what failed or waits.
+  - Agents ask for every approval up to the finish line once. They make no offers at the end.
+  - The skill `render-rules` is gone. The repo ships 11 skills.
+  - `knowledge/core.md` is 6,996 of 7,000 bytes.
 - **1.10.0**
   - Two skills are gone. `make-it-verifiable` is now the "Before code" part of `verify`. `thread-continuity` is retired.
   - At a time limit, an agent starts nothing new, saves checked work, writes a checkpoint and reports. The user starts the next session.
