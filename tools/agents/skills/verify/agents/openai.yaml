@@ -1,0 +1,5 @@
+interface:
+  display_name: "Verify"
+  short_description: "Plan checks before code or independently verify a built product"
+policy:
+  allow_implicit_invocation: false

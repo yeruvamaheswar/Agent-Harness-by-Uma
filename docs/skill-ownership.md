@@ -35,7 +35,7 @@ Format (version 2), for tools such as the agent control center:
 1. Run `~/.agents/bin/skill-registry.py where NAME`. If the name is taken, change the owner's copy instead.
 2. From mattpocock/skills: it is already in matt-skills. Add the name to `activate` and run `skillsync.py link`.
 3. From pstack or tStack upstream: it arrives through that repo's Tuesday/Friday update.
-4. Your own skill (including skills inspired by someone else's idea, like `grill-me` or `make-it-verifiable`): this repo, `tools/agents/skills/`.
+4. Your own skill (including skills inspired by someone else's idea, like `grill-me` or `verify`): this repo, `tools/agents/skills/`.
 5. Another upstream: `npx skills add`, which records it in `~/.agents/.skill-lock.json`.
 Never copy a skill folder into `~/.agents/skills` or `~/.claude/skills` by hand.
 

@@ -97,14 +97,12 @@ A thread becomes unreliable by symptoms you can see. Act on a signal you observe
 |---|---|---|
 | A slice fails again for the same reason | Failure count and repeated reason in `ae status` (source: the journal) | Follow `ae dispatch`: builder fix, escalation, then the Fallback. Do not retry the same prompt |
 | A worker reports its context is full | The error text in the task result (source: `delegate_task` or `task_status`) | Mark the context limit reached in a usage snapshot. Take the handoff path |
-| The lead repeats a finished step or loses a decision | The lead log and `ae status` disagree (source: the run folder log and the journal) | Reread the journal. If one correction fails, move to a fresh thread or session |
+| The lead repeats a finished step or loses a decision | The lead log and `ae status` disagree (source: the run folder log and the journal) | Reread the journal. If one correction fails, follow the checkpoint and stop steps below |
 | A turn ends with no journal write | No new entry after a wake-up (source: the `ae status` last-move time) | Read the child with `t3_thread_read` and `task_status`. Run `ae recover` |
 | A prompt waits for the user | A pending request on the thread (source: `t3_pending_request`) | Stop that work. Report it. Warm-ups in section 1 prevent it |
 | Usage or context numbers are needed | None. T3 shows no usage numbers and no context signal (source: observed 2026-11-04 and 2026-11-05) | Record them as unknown. Act only on a limit that a provider reported |
 
-- T3: a successor thread needs a typed approval row from the user. Follow `tools/agents/skills/thread-continuity/SKILL.md`. That skill allows one successor.
-- Claude Code CLI: it cannot launch a thread. Write a checkpoint with `ae checkpoint`. Then resume in a fresh session with `ae recover`.
-- Never claim a successor thread exists until `t3_thread_read` shows it.
+- At the time limit or when the lead cannot continue reliably, start nothing new. Save checked work and commit only if allowed by the user and the repo rules. For each slice in progress, write a checkpoint with `ae checkpoint`. Then report the current state, and stop. The user starts the next session, which runs `ae recover`. No session starts a successor.
 
 ## 7. Crash recovery and supervisor
 | Event | Observed | Mitigation |
@@ -120,7 +118,7 @@ A thread becomes unreliable by symptoms you can see. Act on a signal you observe
 ## 8. Stop conditions
 Stop, write the report, and end when one of these is true:
 - `ae next` gives `done: true`.
-- `ae next` gives `stop: "deadline"` or `stop: "budget"`.
+- `ae next` gives `stop: "deadline"` or `stop: "budget"`. Follow the checkpoint and stop steps in section 6.
 - `ae next` gives `paused: true`: a circuit breaker or a spent fallback ladder escalated a slice to the user (`escalations`).
 - Every remaining slice is BLOCKED or FAILED, or waits on one.
 - A command needs authority the charter does not hold.
@@ -145,8 +143,8 @@ Add lead notes after the report: waits, provider events, budget used, and what s
 ## 10. Runtime matrix
 | Runtime | Leads | Wake-up | Delegation | Thread handoff | Limits seen |
 |---|---|---|---|---|---|
-| T3 Code, Claude lead | Yes | Each delegate completion. A background `sleep` plus `t3_background_wait` (observed 2026-11-04 and 2026-11-05) | `delegate_task` | One successor, with a typed approval row | No usage numbers. No context signal |
-| Claude Code CLI, Claude lead | Yes | None between turns | Native subagents | None. Checkpoint, then resume in a fresh session | No context signal. No thread launch |
+| T3 Code, Claude lead | Yes | Each delegate completion. A background `sleep` plus `t3_background_wait` (observed 2026-11-04 and 2026-11-05) | `delegate_task` | User starts the next session after checkpoint | No usage numbers. No context signal |
+| Claude Code CLI, Claude lead | Yes | None between turns | Native subagents | User starts the next session after checkpoint | No context signal. No thread launch |
 | Codex, Cursor, Grok | Never | A worker ends when its task ends | The lead delegates to them | None | No harness locks (`references/authority.md`). Nothing stops a worker's command |
 
 - A session that received an `ae` handoff note is a worker. It runs the note and `ae check`. It never runs the loop.

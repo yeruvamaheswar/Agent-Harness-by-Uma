@@ -105,15 +105,13 @@ pstack, tStack, and Matt Pocock's skills live in their own repos (matt-skills, p
 | drift-check | beta | Check planned or multi-agent work for drift (work outside the slice, goal, or decisions) and hallucination (claims no tool output supports), and record the result in the plan. | /drift-check; Codex $drift-check. Also loads by description. |
 | grill-me | stable | Interview the user relentlessly before building until goals, constraints, and decisions are settled. | /grill-me; Codex $grill-me. Also loads by description. |
 | html-explainer | stable | Write plans, audits, reviews, reports, and comparisons as a plan-page Markdown file and build its HTML page with md-view.sh. | /html-explainer; Codex $html-explainer. Also loads by description. |
-| make-it-verifiable | beta | Plan how to prove a change works before any code, then run those checks with evidence. | /make-it-verifiable; Codex $make-it-verifiable. Load only by name. |
 | multi-agent-planning | stable | Plan software work as verified slices and route each slice to an agent, model, and effort. | /multi-agent-planning; Codex $multi-agent-planning. Also loads by description. |
 | refresh-models | beta | Refresh the model routing table from live discovery and current benchmarks, show the proposed diff, and apply it only after the user approves. | /refresh-models; Codex $refresh-models. Also loads by description. |
 | render-rules | stable | Platform rules and a render.yaml Blueprint checklist for deploying to Render. | /render-rules; Codex $render-rules. Also loads by description. |
 | repo-harden | experimental | Scan one repo's tests, type checks, lint, CI, lockfiles, secrets, and suppressions, then propose fixes as slices. | /repo-harden; Codex $repo-harden. Load only by name. |
 | subagent-budget | stable | Decide whether parallel work saves time or effort, how many subagents help, and which model and effort fit each task. | /subagent-budget; Codex $subagent-budget. Also loads by description. |
-| thread-continuity | experimental | Hand a T3 Code task to one fresh thread with the same project, checkout, mode, and the user's original approval, so the successor continues without asking again and never writes beside its predecessor. | /thread-continuity; Codex $thread-continuity. Load only by name. |
 | tldraw-explain | beta | Explain a codebase, architecture, data or control flow, implementation plan, debugging path, or project build as a checked multi-frame tldraw diagram, drawn from the real source files. | /tldraw-explain; Codex $tldraw-explain. Also loads by description. |
-| verify | beta | Check a built product against its contract in a fresh session and report what passes, fails, or is unknown. | /verify; Codex $verify. Load only by name. |
+| verify | beta | Plan the checks before code, or independently check a built product against its contract in a fresh session and report what passes, fails, or is unknown. | /verify; Codex $verify. Load only by name. |
 <!-- END GENERATED: skills -->
 
 ## Workflows
@@ -207,7 +205,6 @@ The full audit is [docs/audits/production-readiness-audit.md](docs/audits/produc
 - `repo install` and `skills install --repo` have unit tests and the throwaway run in the workflows. They were not run against a real second project.
 - `ae usage` needs a snapshot file that you write. There is no live usage source.
 - This repository documents no observed unattended overnight run. The engine pieces (`charter`, `report`, the guard) run and have tests.
-- `thread-continuity` is experimental and only for T3 Code. Its later slices are not released.
 - Supabase semantic search, add-on packs, and the Grok export are parked. Code and docs remain, but they are not part of the supported workflow.
 - There is no lint step. Typecheck is the only static gate.
 - Skills have a maturity label in the table above (stable, beta, experimental). A label is not proof that a skill works in every session.
