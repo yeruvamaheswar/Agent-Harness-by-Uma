@@ -13,7 +13,10 @@
     "User decision 2026-12-13: lift D6; Grok Build does strong work; pstack routes Grok Build models",
     "User decision 2026-12-13: a model with its own subscription (Claude, Codex, Gemini via Antigravity) runs there first; the same model on Grok Build comes after",
     "2026-12-23 user decision after four reviews: task-specific starts, high ceiling across all pools. Earlier rankings above are historical.",
-    "https://artificialanalysis.ai/agents/coding-agents (2026-12-22, high): Neon repository Q&A 59.7, Opus 5.6 implementation 53.7. Specialist roles are provisional."
+    "https://artificialanalysis.ai/agents/coding-agents (2026-12-22, high): Neon repository Q&A 59.7, Opus 5.6 implementation 53.7. Specialist roles are provisional.",
+    "https://artificialanalysis.ai/leaderboards/models (AA v5.1.1), read 2026-12-24: Gemini Helium and Claude 5.6 per effort",
+    "T3 orchestrator_capabilities and CLI probes, 2026-12-24: claude 2.1.358 (opus is claude-opus-5-6, sonnet is claude-sonnet-5-6), codex, agy and cursor-agent answered",
+    "User decision 2026-12-25: record Gemini Helium, not routed. No row changed; the task roles were last reviewed 2026-12-23."
   ],
   "providers": {
     "Claude": {
@@ -334,6 +337,42 @@
       "where": "inside Grok Build (Auto)",
       "proposed_tier": "mid",
       "status": "informational: not tiered; route it by naming it in the pstack rule only after it gets a tier"
+    },
+    {
+      "provider": "Antigravity",
+      "model": "gemini-helium",
+      "seen": "2026-12-24",
+      "aa": "v5.1.1: low 25, medium 40, high 50, xhigh 55",
+      "where": "T3 and `agy models`",
+      "proposed_tier": "low cheap, medium and high mid (approved 2026-12-25)",
+      "status": "tiered, not routed: scores below gemini-4-neon at every effort on the same pool"
+    },
+    {
+      "provider": "Grok Build",
+      "model": "claude-opus-5-6",
+      "seen": "2026-12-24",
+      "aa": "same as the Claude rows",
+      "where": "T3 and `cursor-agent --list-models`",
+      "proposed_tier": "same as the Claude rows",
+      "status": "not routed: the Claude subscription runs it first"
+    },
+    {
+      "provider": "Grok Build",
+      "model": "claude-sonnet-5-6",
+      "seen": "2026-12-31",
+      "aa": "same as the Claude rows",
+      "where": "T3 orchestrator_capabilities search",
+      "proposed_tier": "same as the Claude rows",
+      "status": "not routed: the Claude subscription runs it first"
+    },
+    {
+      "provider": "Grok Build",
+      "model": "gemini-helium",
+      "seen": "2026-12-31",
+      "aa": "same as the Antigravity rows",
+      "where": "T3 orchestrator_capabilities search",
+      "proposed_tier": "same as the Antigravity rows",
+      "status": "not routed: same reason as on Antigravity"
     }
   ],
   "pstack": {
