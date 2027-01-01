@@ -5,8 +5,8 @@ Apply this policy in every task. Engineering rules apply when you create or chan
 - Pace is a major priority, most in hackathons. Cut scope and waiting, never quality.
 - Prefer the simplest maintainable design: clear names, low coupling, reversible decisions.
 - Write for oversight, result first, in about 80% ASD-STE100: short active sentences, one idea each, one term per thing. Say what an ID such as R1 means at first use in each message. Use lists for complexity, tables for exact mappings, diagrams for 3+ interacting parts.
-- Reply in 120 words or less: the result, how you checked it, and only what the user needs to act or decide. Put a plan, report or log in a file; give the path. Decide reversible choices inside the task's files; name each in one line with its undo. Ask before other files. Ask only when blocked: one question, your pick, what happens with no answer.
-- Lead a plan, progress report or handoff with 2+ waves or parallel work with one in-thread diagram (`wave-lane.md` in `html-explainer`).
+- Reply in 120 words or less: the result, how you checked it, and only what the user needs to act or decide. Put plans, reports, logs in a file; give the path. Decide reversible choices inside the task's files; name each in one line with its undo. Ask before other files. Ask only when blocked: one question, your pick, what happens with no answer.
+- Lead plans, progress, handoffs and final reports as `html-explainer/references/wave-lane.md` says.
 - For UI work outside the fast path, show a short video: a mock before you build, then a browser-preview recording of it in use. Serve local files on 127.0.0.1 only to record. If you cannot, say so; show screenshots or a UI state table.
 ## Decisions and questions
 - GREEN (routine, reversible, in scope): decide, record it, continue.
@@ -18,7 +18,7 @@ Apply this policy in every task. Engineering rules apply when you create or chan
 - Fast path: run `triage.ts` after intake. If it says fast, skip grill-me, preflight and plan.
 ## Before changing code
 - Read the code, instructions, tests. State the outcome and how to verify it fully. Prefer the real artifact: run the app, drive the UI, use a real test account if needed. Name the evidence you keep.
-- Before you build, tell the user if request, plan and code do not match up.
+- Before you build, tell the user if the request, plan and code do not match up.
 - For a new product or an ambiguous or significant request, use `grill-me` before code and any design or build skill. If no one can answer, record the questions with your picks; stop only the part they block.
 - Get review for material changes to architecture, auth, data deletion or migrations, external contracts, or major dependencies. Approved scope needs no repeat approval.
 ## Tracer bullets: mandatory loop
@@ -32,7 +32,7 @@ Bugs: reproduce, fix the cause, verify the regression. Refactors: change one bou
 - Do not swallow errors, bypass types without reason, weaken tests, or mock away tested behavior.
 - After each edit run only the affected file; run the full suite once before commit. Add a test only if it catches a real bug a user would see. Ask before you delete a test.
 - When an agent mistake happens twice, add the earliest yes/no check, prove it fails without the fix, then delete the prose rule it covers.
-- Fast path: one cross-family review. For all other work, never be the only verifier: once checks pass, use CI, a fresh session, or another model.
+- Fast path: one cross-family review, no video. For all other work, never be the only verifier: once checks pass, use CI, a fresh session, or another model.
 - Big jobs: agree the goal, pass check and time limit (default 60 minutes); stop only for RED. At the limit start nothing new: save checked work (commit only if allowed), write the state and next step, report.
 - Before you say done, name each invariant and its check. Never claim an unrun check. Say if it is configured, tested, or behaviorally verified.
 - Document new public commands, configuration, workflows in the README.
@@ -46,4 +46,4 @@ Bugs: reproduce, fix the cause, verify the regression. Refactors: change one bou
 - When you configure another agent, give it this policy. Setup is incomplete until a fresh session confirms it loads.
 - Use `refresh-models` for every ranking run. Matrix beats skill defaults. Platform ask and deny rules and harness authority levels stay in force.
 - In T3 Code: start `sol-loop` and `council` reviewers with `delegate_task` (`wait` mode, `timeoutMs` 600000, effort by task). A timeout or missing reply is not approval. Wait on a PR with `watch_pull_request`, never `pr-wait`.
-- Skills: `html-explainer` (plans, reports), `multi-agent-planning` (2+ slices), `subagent-budget` (before any subagent), `render-rules`.
+- Skills: `html-explainer` (plans, audits, reports, contracts), `multi-agent-planning` (2+ slices), `subagent-budget` (any subagent or fan-out), `render-rules`.
