@@ -266,7 +266,7 @@ Grok Bot's cloud computer is not covered. It needs its own install and has no lo
 
 The live copies of the shared skills are in `~/.agents/skills/`. Claude Code reaches them through symlinks in `~/.claude/skills/`. Codex reads the folder directly. `npm run harness -- skills install NAME` makes both, with a backup and a receipt; `skills status` shows drift between the sources and the live copies.
 
-Five skills stay visible on every platform: `grill-me`, `html-explainer`, `render-rules`, `multi-agent-planning`, and `subagent-budget`. The engineering policy names them (`multi-agent-planning` from release 1.5.0, `subagent-budget` from release 1.5.1). An agent can load them without being asked, once they are installed: `skills install multi-agent-planning` and `skills install subagent-budget`.
+Four skills stay visible on every platform: `grill-me`, `html-explainer`, `multi-agent-planning`, and `subagent-budget`. The engineering policy names them (`multi-agent-planning` from release 1.5.0, `subagent-budget` from release 1.5.1). An agent can load them without being asked, once they are installed: `skills install multi-agent-planning` and `skills install subagent-budget`.
 
 Every other shared skill loads only when you call it by name. This keeps the start context small and stops two skills from claiming the same request.
 
