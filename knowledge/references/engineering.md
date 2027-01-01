@@ -194,6 +194,7 @@ Prefer:
 - logs over anecdotes
 - production data over imagined edge cases
 - prototypes over long design arguments
+For parsers, saved state and multi-step flows, test one always-true rule on generated inputs.
 State uncertainty clearly.
 Do not pretend assumptions are facts.
 ---
