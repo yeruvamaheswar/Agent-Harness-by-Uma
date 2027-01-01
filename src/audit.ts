@@ -12,14 +12,12 @@ import {skillsStatus} from './skills.ts';
 // Shared interface 2: the audit report. Reuses verifyInstall, cursorUserRules, skillsStatus, and repoVerify; also checks the installed plan builder.
 export type Finding={scope:'release'|'host'|'skill'|'repo';target:string;code:string;expected:string|null;actual:string|null;detail:string;fix:string};
 export type HostEntry={platform:string;kind:'managed-file'|'mcp'|'manual-confirm';version:string|null;expected:string|null;versionMatches:boolean;configurationVerified:boolean;manualNeeded?:boolean;confirmedAt?:string;overrides?:string[]};
-export type SkillEntry={name:string;agentsState:string;claudeState:string;receipt:boolean;optional:boolean};
+export type SkillEntry={name:string;agentsState:string;claudeState:string;receipt:boolean};
 export type RepoEntry={path:string;class:string;install:boolean;expected:string|null;version:string|null;mode:string|null;configurationVerified:boolean;error:string|null};
 export type AuditReport={schemaVersion:1;checkedAt:string;root:string;activeVersion:string|null;activeDigest:string|null;reposChecked:boolean;hosts:HostEntry[];skills:SkillEntry[];repos:RepoEntry[];findings:Finding[]};
 export type AuditOptions={home?:string;source?:string;reposFile?:string};
 type InventoryRepo={path:string;class:string;install:boolean;observedRelease:string|null};
 
-// Skills that a host may lack without a finding. A present optional skill is still checked.
-const OPTIONAL_SKILLS=['thread-continuity'];
 const HOSTS:[string,HostEntry['kind']][]=[['claude','managed-file'],['codex','managed-file'],['antigravity','managed-file'],['cursor-files','mcp']];
 const H='npm run harness --';
 const sha256=(data:Buffer)=>createHash('sha256').update(data).digest('hex');
@@ -111,10 +109,8 @@ export async function auditHarness(root:string,options:AuditOptions={}):Promise<
 
   const skills:SkillEntry[]=[];
   for(const s of await skillsStatus(root,[],skillOptions)) {
-    const optional=OPTIONAL_SKILLS.includes(s.name), entry={name:s.name,agentsState:s.agents.state,claudeState:s.claude.state,receipt:s.receipt,optional};
+    const entry={name:s.name,agentsState:s.agents.state,claudeState:s.claude.state,receipt:s.receipt};
     skills.push(entry);
-    const absent=s.agents.state==='absent'&&s.claude.state==='absent';
-    if(optional&&absent)continue;
     if(s.agents.state!=='current'||s.claude.state!=='linked') {
       const code=`skill-${s.agents.state==='current'?'link-'+s.claude.state:s.agents.state}`;
       find({scope:'skill',target:s.name,code,expected:'current + linked',actual:`${s.agents.state} + ${s.claude.state}`,detail:`${s.agents.path} is ${s.agents.state}; ${s.claude.path} is ${s.claude.state}.`,fix:`${H} skills install ${s.name}${['modified','unmanaged'].includes(s.agents.state)||s.claude.state==='other'?' --replace':''}`});

@@ -72,7 +72,7 @@ test('every relative file path in SKILL.md exists', () => {
 
 test('references stay one level deep and are not inlined in SKILL.md', () => {
   const entries = readdirSync(refs);
-  assert.deepEqual(entries.sort(), ['authority.md', 'engine.md', 'overnight.md']);
+  assert.deepEqual(entries.sort(), ['authority.md', 'engine.md', 'optimize.md', 'overnight.md']);
   for (const e of entries) {
     assert.ok(statSync(join(refs, e)).isFile(), `${e} is a file, not a folder`);
     const text = readFileSync(join(refs, e), 'utf8');

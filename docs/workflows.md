@@ -7,7 +7,7 @@ Eight workflows, from setting up a project to an overnight run and memory upkeep
 
 Run the runnable blocks in order, from the root of your clone, after `npm ci` and `activate` (see [install.md](install.md)). They share one scratch project in `${TMPDIR:-/tmp}/harness-demo`, and they use only a throwaway plan. To keep your real settings untouched, run `export HOME=$(mktemp -d)` first.
 
-Not released, so not shown: thread-continuity slices 2 to 6, Supabase semantic search, add-on packs, and the Grok export.
+Not released, so not shown: Supabase semantic search, add-on packs, and the Grok export.
 
 ## 1. Set up a new project
 

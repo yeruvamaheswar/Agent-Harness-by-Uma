@@ -8,7 +8,7 @@ The tiers rank capability. They do not rank price. Costs are API prices per task
 - Size the slice first: cheap, mid, or strong. The size rubric is in `routing.md`.
 - Start from the routing table below; the size is the floor. No provider is a default: each row names the best fit for its task, and its parallel wave spreads same-type slices across providers.
 - Use only a model that the live discovery lists, and only an effort that discovery advertises for it.
-- Use the approved task roles for 5.6. Its AA v5.1 numbers are separate from the historical v5.0.2 scale. Confirm the actual model ID before relying on an alias.
+- Use the approved task roles for 5.6. The AA v5.1 numbers of the 5.6 and Helium rows are separate from the historical v5.0.2 scale. Confirm the actual model ID before relying on an alias.
 - Historical v5.0.2 tier cut-offs on the AA index: cheap 25 or more, mid 31 or more, strong 48 or more. Below 25, the pair is not routable for build work.
 - Anchors: Claude Haiku 5.5 medium is the cheap rung (25). Claude Sonnet 5.5 medium is the mid rung (31). Claude Opus 5.5 medium is the strong rung (48).
 - A model that is not on AA, but passed probes P1 and P2 (see "Probes" below), is cheap only. A real slice check or a later probe can raise it.
@@ -49,11 +49,11 @@ Run this check at the first `orchestrator_capabilities` call of a thread. It com
 3. A new id: it is `tier unknown`, so route nothing to it until the user sets its tier. Run the `refresh-models` skill once, before the next delegation, so the proposed tier is ready. If the current task cannot wait, finish it with known models and refresh right after.
 4. A model with no AA page stays `tier unknown` until it passes probes P1 and P2; then it is cheap only.
 
-Known models (December 13 inventory with December 22 Claude additions):
+Known models (December 13 inventory with December 22 Claude additions and December 24 Helium and Grok Build additions):
 - Codex: gpt-6.3-astra (tier approved and routed 2026-12-13 through `codex exec`), gpt-6.2-sol, gpt-6.2-astra, gpt-6.1-terra, gpt-6.1-sol, gpt-6-astra, gpt-6-sol, gpt-6-luna, gpt-5.6-luna.
 - Claude: claude-opus-5-6, claude-sonnet-5-6, claude-opus-5-5, claude-sonnet-5-5, claude-haiku-5-5, claude-fable-5-2.
-- Antigravity: gemini-4-neon, gemini-4-carbon, gemini-4-hydrogen (not routed: user choice 2026-12-13), claude-opus-5-5, claude-sonnet-5-5, gemini-pro-orchestrator-neon, gemini-pro-orchestrator, gemini-pro-orchestrator-argon (the 3 Orchestrators are `tier unknown`).
-- Grok Build: default (auto), grok-4.7, grok-4.6, composer-2.5, gemini-4-neon, gpt-6.2-sol, gpt-6.1-sol, gpt-6-sol. Routed by name only through the pstack rule: gpt-6.3-astra, gpt-6.2-sol, gemini-4-neon (T3 2026-12-13).
+- Antigravity: gemini-4-neon, gemini-4-carbon, gemini-4-hydrogen (not routed: user choice 2026-12-13), gemini-helium (not routed: below Neon at every effort, 2026-12-24), claude-opus-5-5, claude-sonnet-5-5, gemini-pro-orchestrator-neon, gemini-pro-orchestrator, gemini-pro-orchestrator-argon (the 3 Orchestrators are `tier unknown`).
+- Grok Build: default (auto), grok-4.7, grok-4.6, composer-2.5, claude-opus-5-6, claude-sonnet-5-6 (both not routed: the Claude subscription runs them first), gemini-helium (not routed, as on Antigravity), gemini-4-neon, gpt-6.2-sol, gpt-6.1-sol, gpt-6-sol. Routed by name only through the pstack rule: gpt-6.3-astra, gpt-6.2-sol, gemini-4-neon (T3 2026-12-13).
 
 ## Plan values
 | Provider | Plan line |
@@ -110,6 +110,9 @@ Known models (December 13 inventory with December 22 Claude additions):
 | Antigravity | gemini-4-carbon | low | 54 | strong | not shown | AA 2026-12-05 |
 | Antigravity | gemini-4-carbon | medium | 58 | strong | not shown | AA 2026-12-05 |
 | Antigravity | gemini-4-carbon | high | 60 | strong | $7.76 | AA 2026-12-05 |
+| Antigravity | gemini-helium | low | 25 | cheap, not routed | $0.21 | AA v5.1.1 2026-12-24 |
+| Antigravity | gemini-helium | medium | 40 | mid, not routed | $0.91 | AA v5.1.1 2026-12-24 |
+| Antigravity | gemini-helium | high | 50 | mid, not routed | $2.25 | AA v5.1.1 2026-12-24 |
 | Antigravity | gemini-4-hydrogen | low | 27 | cheap | not shown | AA 2026-12-05 |
 | Antigravity | gemini-4-hydrogen | medium | 41 | mid | not shown | AA 2026-12-05 |
 | Antigravity | gemini-4-hydrogen | high | 51 | strong | not shown | AA 2026-12-05 |
@@ -121,8 +124,10 @@ Known models (December 13 inventory with December 22 Claude additions):
 | Claude | claude-haiku-5-5 | high | 30 | cheap | $0.16 | AA 2026-11-07 |
 | Claude | claude-haiku-5-5 | xhigh | 35 | mid | $0.25 | AA 2026-11-07 |
 | Claude | claude-haiku-5-5 | max | 37 | mid | $0.41 | AA 2026-12-05 |
-| Claude | claude-sonnet-5-6 | low | not shown | cheap | not shown | User role 2026-12-23 |
+| Claude | claude-sonnet-5-6 | low | 46 | cheap | $0.56 | AA v5.1.1 2026-12-24; tier is the user role 2026-12-23 |
 | Claude | claude-sonnet-5-6 | medium | 49 | mid | $0.74 | AA v5.1 2026-12-22 |
+| Claude | claude-sonnet-5-6 | high | 54 | mid | $1.42 | AA v5.1.1 2026-12-24 |
+| Claude | claude-opus-5-6 | low | 59 | mid | $1.44 | AA v5.1.1 2026-12-24; tier kept at the engine rank |
 | Claude | claude-opus-5-6 | medium | 59 | strong | $1.62 | AA v5.1 2026-12-22 |
 | Claude | claude-opus-5-6 | high | 61 | strong | $2.19 | AA v5.1 2026-12-22 |
 | Claude | claude-sonnet-5-5 | low | 26 | cheap | $0.51 | AA 2026-11-07 |

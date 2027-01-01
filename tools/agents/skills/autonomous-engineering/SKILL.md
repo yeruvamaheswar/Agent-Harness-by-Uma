@@ -1,6 +1,6 @@
 ---
 name: autonomous-engineering
-description: Execute, review, and recover a multi-agent-planning plan to VERIFIED slices, with an engine that records state and evidence and refuses unsafe commands. Use when the user asks to run a plan overnight, unattended, or autonomously while they are away. Not for planning a task or a single small fix.
+description: Execute, review, and recover a multi-agent-planning plan to VERIFIED slices, with an engine that records state and evidence and refuses unsafe commands. Use when the user asks to run a plan overnight, unattended, or autonomously while they are away, or to speed up a slow test, script, or build in a measured loop. Not for planning a task or a single small fix.
 ---
 
 # Autonomous engineering
@@ -8,9 +8,7 @@ description: Execute, review, and recover a multi-agent-planning plan to VERIFIE
 Goal: every slice of the plan reaches VERIFIED with evidence that the engine observed, or ACCEPTED when its Verify step is manual and a person signed off, or stops with a clear reason.
 
 ## Precedence
-1. Platform controls and permission prompts. 2. The harness core policy. 3. The project `AGENTS.md` or `CLAUDE.md`. 4. This skill. 5. Task preferences.
-
-When two rules conflict, the stricter rule wins. This skill never grants itself authority. Only the user grants authority.
+1. Platform controls and permission prompts. 2. The harness core policy. 3. The project `AGENTS.md` or `CLAUDE.md`. 4. This skill. 5. Task preferences. When two rules conflict, the stricter rule wins. This skill never grants itself authority. Only the user grants authority.
 
 ## References
 | File (relative to this folder) | Read it when |
@@ -18,6 +16,7 @@ When two rules conflict, the stricter rule wins. This skill never grants itself 
 | `references/engine.md` | Before your first engine command, and when an engine result is unclear. It has the recovery options, the loop rules, and the limits |
 | `references/authority.md` | Before you ask for authority, and before any command outside the engine |
 | `references/overnight.md` | In OVERNIGHT mode, before preflight, and when a wait, limit, crash, or stop comes up |
+| `references/optimize.md` | In OPTIMIZE mode, before you measure or edit |
 | `../multi-agent-planning/references/slice-format.md` | For states, the handoff packet, and `BLOCKED.md` |
 | `../drift-check/SKILL.md` | After each VERIFIED or ACCEPTED slice, after each finished wave, and before the report |
 
@@ -96,6 +95,10 @@ Claude is always the lead. Only a Claude lead picks a replacement. A Codex, Grok
 3. Run `ae recover PLAN --apply` only for the safe demotions it lists, such as stale evidence.
 4. For each `unattached` launch, search T3 for its key and `ae attach` it. Never relaunch blindly. For each `recovery` entry, use FAILOVER mode.
 5. For each entry in `handoffs`, do its `next`. Run REVIEW for `needsReview` and `ae verify PLAN N` for `needsVerify`. Redo nothing VERIFIED or ACCEPTED unless its evidence is stale.
+
+## OPTIMIZE mode
+Use this mode when the user asks to make something faster. Read `references/optimize.md` first.
+Follow its five steps in order: 1. Profile, 2. Rank, 3. Edit, 4. Benchmark, 5. Keep. This mode adds no authority.
 
 ## Stop conditions
 Stop and report when `ae next` gives `done: true`, a stop reason, or `paused: true` (a circuit breaker or an empty fallback ladder escalated a slice to the user; its `escalations` say why); when every remaining slice is BLOCKED, FAILED, or waits on one; when a command needs authority the user did not grant, or the engine reports an error you cannot fix; or when the user asks you to stop.

@@ -45,13 +45,6 @@ Needs: A plan, audit, review, report, comparison, or nontrivial build; the page 
 Example: Ask for a plan; edit plans/<slug>.md, build it with the shared md-view.sh, and check freshness.
 Result: A source Markdown page and generated HTML view with progress, evidence, decisions, and unknowns. Without the builder, it writes Markdown and reports the skipped build.
 
-## make-it-verifiable
-Group: Quality
-Status: beta
-Needs: A named change, access to the real artifact, and test or sandbox accounts where needed.
-Example: Invoke /make-it-verifiable <change> to plan the checks before code, then say go to authorize the build.
-Result: A check plan, then pass, fail, or unknown results with evidence after approval, plus a prompt for an independent second opinion.
-
 ## multi-agent-planning
 Group: Planning
 Status: stable
@@ -87,13 +80,6 @@ Needs: The proposed child tasks and the host's model and effort controls, before
 Example: Ask the agent to budget a fan-out before launching research workers.
 Result: A bounded child count and explicit model and effort choices under the skill's current launch rules, with one-child escalation after a failed check.
 
-## thread-continuity
-Group: Execution
-Status: experimental
-Needs: T3 Code, Node 24 or later, Git, an approved handoff row, and readable approval provenance. This tracer is not installed; read it by path.
-Example: Explicitly name thread-continuity for an approved task handoff to one fresh T3 thread.
-Result: Handoff records and checker evidence for matching checkout and approval fields, with one successor writer. A reviewer must confirm recorded fields against T3; the checker cannot prove their authorship.
-
 ## tldraw-explain
 Group: Quality
 Status: beta
@@ -104,6 +90,6 @@ Result: A JSON spec, a `.tldr` file, a PNG, and a passed layout check (no overla
 ## verify
 Group: Quality
 Status: beta
-Needs: A built product, its plans/<product>.contract.md, a fresh independent session, and access to the contract's eval methods.
-Example: Invoke /verify in a session that did not build the product.
-Result: A verification report with coverage, deviations, gaps, and unknowns. It changes no product code or eval definitions and fixes no findings.
+Needs: A proposed change for planning checks, or a built product, its plans/<product>.contract.md, a fresh independent session, and access to the contract's eval methods.
+Example: Invoke /verify to plan checks before code, or in a session that did not build the product for independent verification.
+Result: A check plan with a stop for user approval, or an independent verification report with coverage, deviations, gaps, and unknowns. Independent verification changes no product code or eval definitions and fixes no findings.

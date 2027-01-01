@@ -15,8 +15,8 @@ import {auditHarness,formatAudit,readRepoInventory} from '../src/audit.ts';
 const code=join(dirname(fileURLToPath(import.meta.url)),'..'),cli=join(code,'src/cli.ts'),realSkills=join(code,'tools/agents/skills');
 async function fixture(){
  const base=await mkdtemp(join(tmpdir(),'harness-audit-')),root=join(base,'root'),home=join(base,'home'),source=join(base,'source'),repo=join(base,'repo');
- for(const d of [root,home,repo,join(source,'alpha'),join(source,'thread-continuity')])await mkdir(d,{recursive:true});
- await writeFile(join(source,'alpha/SKILL.md'),'alpha\n');await writeFile(join(source,'thread-continuity/SKILL.md'),'tc\n');
+ for(const d of [root,home,repo,join(source,'alpha')])await mkdir(d,{recursive:true});
+ await writeFile(join(source,'alpha/SKILL.md'),'alpha\n');
  await writeFile(join(root,'core.md'),'# Rules\nBuild a tracer bullet.');await writeFile(join(root,'reference.md'),'# Guide\nVerify.');
  await writeFile(join(root,'harness.config.json'),JSON.stringify({core:'core.md',documents:[{id:'guide',title:'Engineering',domain:'engineering',path:'reference.md',sourceUrl:null}]}));
  await publish(root,'1.0.0',digest(await loadSnapshot(root)),true);
@@ -38,9 +38,10 @@ test('a fully installed fake home gives no findings and the shared interface 2 s
  assert.deepEqual(r.hosts.map(h=>h.platform),['claude','codex','antigravity','cursor-files','cursor-user-rules']);
  assert.deepEqual(r.hosts.map(h=>h.kind),['managed-file','managed-file','managed-file','mcp','manual-confirm']);
  assert.ok(r.hosts.every(h=>h.configurationVerified&&h.versionMatches&&h.expected==='1.0.0'));
- assert.deepEqual(r.skills.map(s=>[s.name,s.agentsState,s.claudeState,s.receipt,s.optional]),[['alpha','current','linked',true,false],['thread-continuity','absent','absent',false,true]]);
+ assert.deepEqual(r.skills.map(s=>[s.name,s.agentsState,s.claudeState,s.receipt]),[['alpha','current','linked',true]]);
 });
 
+// Every skill is required now. The name stays so that baseline comparisons still match.
 test('an empty home reports a missing-install finding for every host and skill, but not the optional skill',async()=>{
  const f=await fixture();
  const r=await auditHarness(f.root,f.opts);

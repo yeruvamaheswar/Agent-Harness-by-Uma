@@ -722,15 +722,13 @@ Do not commit or push without authorization.</textarea>
   <li data-skill="drift-check" data-group="Quality" data-status="beta"><code>drift-check</code> <span>beta</span><p>Check planned or multi-agent work for drift (work outside the slice, goal, or decisions) and hallucination (claims no tool output supports), and record the result in the plan.</p><p>/drift-check; Codex $drift-check. Also loads by description.</p></li>
   <li data-skill="grill-me" data-group="Planning" data-status="stable"><code>grill-me</code> <span>stable</span><p>Interview the user relentlessly before building until goals, constraints, and decisions are settled.</p><p>/grill-me; Codex $grill-me. Also loads by description.</p></li>
   <li data-skill="html-explainer" data-group="Communication" data-status="stable"><code>html-explainer</code> <span>stable</span><p>Write plans, audits, reviews, reports, and comparisons as a plan-page Markdown file and build its HTML page with md-view.sh.</p><p>/html-explainer; Codex $html-explainer. Also loads by description.</p></li>
-  <li data-skill="make-it-verifiable" data-group="Quality" data-status="beta"><code>make-it-verifiable</code> <span>beta</span><p>Plan how to prove a change works before any code, then run those checks with evidence.</p><p>/make-it-verifiable; Codex $make-it-verifiable. Load only by name.</p></li>
   <li data-skill="multi-agent-planning" data-group="Planning" data-status="stable"><code>multi-agent-planning</code> <span>stable</span><p>Plan software work as verified slices and route each slice to an agent, model, and effort.</p><p>/multi-agent-planning; Codex $multi-agent-planning. Also loads by description.</p></li>
   <li data-skill="refresh-models" data-group="Planning" data-status="beta"><code>refresh-models</code> <span>beta</span><p>Refresh the model routing table from live discovery and current benchmarks, show the proposed diff, and apply it only after the user approves.</p><p>/refresh-models; Codex $refresh-models. Also loads by description.</p></li>
   <li data-skill="render-rules" data-group="Platform" data-status="stable"><code>render-rules</code> <span>stable</span><p>Platform rules and a render.yaml Blueprint checklist for deploying to Render.</p><p>/render-rules; Codex $render-rules. Also loads by description.</p></li>
   <li data-skill="repo-harden" data-group="Quality" data-status="experimental"><code>repo-harden</code> <span>experimental</span><p>Scan one repo&#39;s tests, type checks, lint, CI, lockfiles, secrets, and suppressions, then propose fixes as slices.</p><p>/repo-harden; Codex $repo-harden. Load only by name.</p></li>
   <li data-skill="subagent-budget" data-group="Planning" data-status="stable"><code>subagent-budget</code> <span>stable</span><p>Decide whether parallel work saves time or effort, how many subagents help, and which model and effort fit each task.</p><p>/subagent-budget; Codex $subagent-budget. Also loads by description.</p></li>
-  <li data-skill="thread-continuity" data-group="Execution" data-status="experimental"><code>thread-continuity</code> <span>experimental</span><p>Hand a T3 Code task to one fresh thread with the same project, checkout, mode, and the user&#39;s original approval, so the successor continues without asking again and never writes beside its predecessor.</p><p>/thread-continuity; Codex $thread-continuity. Load only by name.</p></li>
   <li data-skill="tldraw-explain" data-group="Quality" data-status="beta"><code>tldraw-explain</code> <span>beta</span><p>Explain a codebase, architecture, data or control flow, implementation plan, debugging path, or project build as a checked multi-frame tldraw diagram, drawn from the real source files.</p><p>/tldraw-explain; Codex $tldraw-explain. Also loads by description.</p></li>
-  <li data-skill="verify" data-group="Quality" data-status="beta"><code>verify</code> <span>beta</span><p>Check a built product against its contract in a fresh session and report what passes, fails, or is unknown.</p><p>/verify; Codex $verify. Load only by name.</p></li>
+  <li data-skill="verify" data-group="Quality" data-status="beta"><code>verify</code> <span>beta</span><p>Plan the checks before code, or independently check a built product against its contract in a fresh session and report what passes, fails, or is unknown.</p><p>/verify; Codex $verify. Load only by name.</p></li>
 </ul>
 <!-- END GENERATED: skills -->
           <p class="note unk" id="sk-empty" hidden>No skill has this status.</p>
@@ -740,7 +738,7 @@ Do not commit or push without authorization.</textarea>
       <div class="cap-body">
         <p>Select a skill to read how it loads and what it is for.</p>
         <dl class="facts" id="f-sk" aria-live="polite"></dl>
-        <p class="note">Install one with <code>npm run harness -- skills install NAME</code>. Status is maturity, not proof: stable, beta, or experimental. <code>thread-continuity</code> is experimental, for T3 Code only, and not installed by default. Its later slices are not released.</p>
+        <p class="note">Install one with <code>npm run harness -- skills install NAME</code>. Status is maturity, not proof: stable, beta, or experimental.</p>
         <p class="note">Source: this list is generated from <code>tools/<wbr>agents/<wbr>skills/<wbr>*/<wbr>SKILL.md</code> and <code>docs/<wbr>skills.md</code> by <code>skills catalog --write</code>, and checked in CI.</p>
       </div>
     </div>
@@ -1025,7 +1023,7 @@ npm run harness -- install codex</pre></div></div>
         <div class="stage s8" id="s8">
           <ol class="levels">
             <li><h3>Configured</h3><p>Is the right file in the right place?</p><p class="note"><code>status</code> compares each file with its receipt.</p></li>
-            <li><h3>Tested</h3><p>Does the harness's own code work?</p><p class="note">Automated tests and a type check on every push. <code>npm test</code> prints its own count.</p></li>
+            <li><h3>Tested</h3><p>Does the harness's own code work?</p><p class="note">Automated tests and a type check on every pull request. <code>npm test</code> prints its own count.</p></li>
             <li><h3>Verified</h3><p>Does the agent really follow the rules?</p><p class="note">A fresh session does a test task. The result is logged.</p></li>
           </ol>
           <h3 class="bandh">Spot checks: seven short tasks <span>three platforms · October 2026</span></h3>
@@ -1123,7 +1121,6 @@ npm run harness -- install codex</pre></div></div>
           <div class="col next"><h3>Not built <span>ideas, not promises</span></h3><ul>
             <li><svg class="mk" aria-hidden="true"><use href="#m-unk"/></svg><div>Locks for Codex and Cursor</div></li>
             <li><svg class="mk" aria-hidden="true"><use href="#m-unk"/></svg><div>A recorded unattended overnight run<small>the engine pieces have tests; no run is recorded</small></div></li>
-            <li><svg class="mk" aria-hidden="true"><use href="#m-unk"/></svg><div>The later slices of <code>thread-continuity</code><small>only the first is in the repo, as an experimental skill</small></div></li>
             <li><svg class="mk" aria-hidden="true"><use href="#m-unk"/></svg><div>A reference search that cloud agents can reach</div></li>
             <li><svg class="mk" aria-hidden="true"><use href="#m-unk"/></svg><div>A guard for unusual forms of a locked command</div></li>
             <li><svg class="mk" aria-hidden="true"><use href="#m-unk"/></svg><div>Whether the rules hold across a long project<small>unknown: the spot checks are short tasks</small></div></li>

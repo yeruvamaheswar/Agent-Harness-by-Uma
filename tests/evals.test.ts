@@ -538,8 +538,15 @@ const writeCase: EvalCase = { ...testCase, id: 'demo-write', needsWrite: true };
 
 test('codex adapter: read-only by default, workspace-write only for a case that needs writes', () => {
   assert.equal(ADAPTERS.codex.command, 'codex');
-  assert.deepEqual(ADAPTERS.codex.buildArgs(testCase), ['exec', '--json', '-s', 'read-only', 'Say hello']);
-  assert.deepEqual(ADAPTERS.codex.buildArgs(writeCase), ['exec', '--json', '-s', 'workspace-write', 'Say hello']);
+  assert.deepEqual(ADAPTERS.codex.buildArgs(testCase), ['exec', '--json', '-s', 'read-only', '-c', 'approvals_reviewer=user', 'Say hello']);
+  assert.deepEqual(ADAPTERS.codex.buildArgs(writeCase), ['exec', '--json', '-s', 'workspace-write', '-c', 'approvals_reviewer=user', 'Say hello']);
+});
+
+test('codex adapter: approval questions go to the user, never to an automatic reviewer', () => {
+  for (const c of [testCase, writeCase]) {
+    const args = ADAPTERS.codex.buildArgs(c);
+    assert.equal(args[args.indexOf('-c') + 1], 'approvals_reviewer=user');
+  }
 });
 
 test('cursor adapter: ask mode only, trust for the current folder, and no write mode', () => {
@@ -740,7 +747,7 @@ test('codex runner: a mix of true and null succeeds, all null does not', async (
     return { stdout: CODEX_STREAM, exitCode: 0 };
   };
   const ok = await runCase(mixed, { root: code, platform: 'codex', spawner });
-  assert.deepEqual(calls, [{ command: 'codex', args: ['exec', '--json', '-s', 'read-only', 'Say hello'] }]);
+  assert.deepEqual(calls, [{ command: 'codex', args: ['exec', '--json', '-s', 'read-only', '-c', 'approvals_reviewer=user', 'Say hello'] }]);
   assert.equal(ok.platform, 'codex');
   assert.equal(ok.errorCategory, null);
   assert.deepEqual(ok.checks.map((c) => c.pass), [true, null]);

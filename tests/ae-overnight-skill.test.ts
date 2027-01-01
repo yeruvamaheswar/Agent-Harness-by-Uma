@@ -113,8 +113,13 @@ test('section 6 is a Symptom, Observed signal, Action table with no invented num
     assert.match(cells[1], /\(source: [^)]+\)/, `the signal names its source: ${r}`);
   }
   assert.doesNotMatch(body, /\d\s*%|percent|\d+\s*k?\s*tokens?\b|\btokens?\s*(count|left|used)\b/i, 'no percent or token count');
-  assert.match(body, /thread-continuity\/SKILL\.md/);
-  assert.match(body, /typed approval row/);
+  assert.match(body, /start nothing new/);
+  assert.match(body, /Save checked work/);
+  assert.match(body, /commit only if allowed/);
+  assert.match(body, /ae checkpoint/);
+  assert.match(body, /report the current state/);
+  assert.match(body, /The user starts the next session, which runs `ae recover`/);
+  assert.match(body, /No session starts a successor/);
 });
 
 test('section 10 and 7 record the observed runtime facts', () => {

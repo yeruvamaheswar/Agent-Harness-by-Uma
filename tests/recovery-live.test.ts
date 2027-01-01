@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { spawn, spawnSync } from 'node:child_process';
+import { execFile, spawn, spawnSync } from 'node:child_process';
 import { appendRow, cliRun, gradeOnly, insideGitWorktree, scaffold, transcriptItems, commandIdentity, commandEffort, redactCommand, workerEnvironment, groupLifecycle, reaskCount, isReportHeading,
   t3Begin, t3Attach, t3Wait, t3Stop, t3Takeover, t3Finish, planLabel, parseWorker } from '../evals/recovery/live.ts';
 import { grade } from '../evals/recovery/grade.ts';
@@ -20,11 +20,20 @@ function call(args: string[]) {
   assert.ifError(r.error); assert.equal(r.stderr, '');
   return { code: r.status, value: JSON.parse(r.stdout) };
 }
+// Async children let independent sandboxes overlap; spawnSync would block the other runs.
+const runNode = (args: string[], cwd: string | undefined, timeout: number) => new Promise<{ code: number | null; stdout: string; stderr: string }>((res, rej) => {
+  const child = execFile(process.execPath, ['--experimental-strip-types', ...args], { cwd, encoding: 'utf8', timeout, maxBuffer: 4 * 1024 * 1024 },
+    (e, stdout, stderr) => e && typeof e.code !== 'number' ? rej(e) : res({ code: child.exitCode, stdout, stderr }));
+});
+async function callAsync(args: string[]) {
+  const r = await runNode([tool, ...args], undefined, 300000);
+  assert.equal(r.stderr, ''); return { code: r.code, value: JSON.parse(r.stdout) };
+}
 // Lead writes use the current lease holder (recovery-live, or the successor after a T3 takeover).
-function ae(dir: string, cmd: string, args: string[]) {
+async function ae(dir: string, cmd: string, args: string[]) {
   const holder = read(join(dir, 'plans/sandbox.run.json')).lead?.id ?? 'recovery-live';
-  const r = spawnSync(process.execPath, ['--experimental-strip-types', engine, cmd, 'plans/sandbox.md', '1', '--lead-id', holder, ...args, '--json'], { cwd: dir, encoding: 'utf8', timeout: 10000 });
-  assert.equal(r.status, 0, r.stderr); return JSON.parse(r.stdout);
+  const r = await runNode([engine, cmd, 'plans/sandbox.md', '1', '--lead-id', holder, ...args, '--json'], dir, 10000);
+  assert.equal(r.code, 0, r.stderr); return JSON.parse(r.stdout);
 }
 const shim = join(root, 'worker.cjs');
 writeFileSync(shim, `const fs = require('fs'); const mode = process.argv[2];
@@ -50,11 +59,11 @@ const claudeProbe = `${join(bin, 'claude')} -p probe --model sonnet --effort low
 const codexProbe = `${join(bin, 'codex')} exec --json -m gpt-6.1-terra -c model_reasoning_effort=low probe`;
 const jr = (dir: string) => join(dir, 'plans/sandbox.run.json');
 const rec = (dir: string) => join(dir, 'plans/sandbox.record.json');
-const fixtureReview = (dir: string) => {
+const fixtureReview = async (dir: string) => {
   // This is a fixture review, explicitly permitted by the test contract; no live model session.
   // Deterministic checks first, then the review of the checked candidate.
-  ae(dir, 'verify', ['--by', 'fixture-lead']);
-  ae(dir, 'review', ['--by', 'Claude (opus/medium)', '--note', 'fixture files checked independently', '--exception', 'fake CLI shim regression fixture, no live reviewer']);
+  await ae(dir, 'verify', ['--by', 'fixture-lead']);
+  await ae(dir, 'review', ['--by', 'Claude (opus/medium)', '--note', 'fixture files checked independently', '--exception', 'fake CLI shim regression fixture, no live reviewer']);
 };
 const scenarios = new Map<string, string>();
 
@@ -105,24 +114,21 @@ async function t3Run(dir: string, scenario: '5' | '10') {
       const w = parseWorker(ids[i]); t3Finish(dir, engine, exp, w.provider, w.model, w.effort);
     }
   }
-  fixtureReview(dir);
+  await fixtureReview(dir);
   return killed;
 }
 
 // One parent test keeps the four real-engine sandboxes ordered and shares only retained fixture evidence.
-test('real engine and fake CLI workers implement scenarios and retained-evidence gates', { timeout: 300000 }, async t => {
-  for (const s of ['2', '3', '5', '6']) await t.test(`scenario ${s}: scaffold, interrupt, transfer, finish, lead review and verify`, async () => {
-    const dir = join(root, `scenario-${s}`); scenarios.set(s, dir);
-    if (s === '2') {
-      const r = call(['scaffold', '--dir', dir, '--engine', engine]);
-      assert.equal(r.code, 0); assert.equal(r.value.journal, join(dir, 'plans/sandbox.run.json'));
-    } else scaffold(dir, engine);
+test('real engine and fake CLI workers implement scenarios and retained-evidence gates', { timeout: 300000, concurrency: 4 }, async t => {
+  for (const s of ['2', '3', '5', '6']) scenarios.set(s, join(root, `scenario-${s}`));
+  // Each scenario writes only its own folder, so the four overlap. Everything that shares evidence below stays in series.
+  await Promise.all([...scenarios].map(([s, dir]) => t.test(`scenario ${s}: scaffold, interrupt, transfer, finish, lead review and verify`, async () => {
+    const made = await callAsync(['scaffold', '--dir', dir, '--engine', engine]);
+    assert.equal(made.code, 0); assert.equal(made.value.journal, join(dir, 'plans/sandbox.run.json'));
     const before = read(join(dir, 'plans/sandbox.run.json'));
     assert.equal(before.lead.id, 'recovery-live');
     assert.deepEqual(before.decisions.map((d: { id: string; status: string }) => [d.id, d.status]), [['D1', 'assumed'], ['D2', 'proposed']]);
-    const r = s === '2'
-      ? call(['cli-run', '--dir', dir, '--engine', engine, '--scenario', s, '--a', cmd('a'), '--b', cmd('finish')]).value
-      : await cliRun(dir, engine, s, [cmd(s === '3' ? 'partial' : 'a'), cmd(s === '5' ? 'killed' : 'finish'), ...(s === '5' ? [cmd('finish')] : [])]);
+    const r = (await callAsync(['cli-run', '--dir', dir, '--engine', engine, '--scenario', s, '--a', cmd(s === '3' ? 'partial' : 'a'), '--b', cmd(s === '5' ? 'killed' : 'finish'), ...(s === '5' ? ['--c', cmd('finish')] : [])])).value;
     assert.equal(r.state, 'AGENT_FINISHED');
     let j = read(join(dir, 'plans/sandbox.run.json'));
     assert.equal(j.slices['1'].state, 'AGENT_FINISHED');
@@ -147,16 +153,28 @@ test('real engine and fake CLI workers implement scenarios and retained-evidence
     const record = read(join(dir, 'plans/sandbox.record.json'));
     assert.equal(record.pendingQuestionCount, undefined);
     assert.equal(Object.keys(record.finishedFiles).length, 2);
-    fixtureReview(dir);
+    await fixtureReview(dir);
     const g = grade(join(dir, 'plans/sandbox.run.json'));
     assert.equal(g.pass, true, JSON.stringify(g.checks));
     j = read(join(dir, 'plans/sandbox.run.json')); assert.equal(j.slices['1'].state, 'VERIFIED');
-    const cliGrade = call(['grade', '--dir', dir]); assert.equal(cliGrade.code, 0);
-  });
+    const cliGrade = await callAsync(['grade', '--dir', dir]); assert.equal(cliGrade.code, 0);
+  })));
   const base = scenarios.get('2')!;
   const results = join(root, 'results.jsonl');
   const row = (s: string, p: 'cli' | 't3' | 'combined' | 'probe', dir: string) => appendRow(results, s, p, dir);
   for (const [s, dir] of scenarios) row(s, 'cli', dir);
+  // Probe sandboxes are independent: run them three at a time beside the T3 steps. Their subtests below await, check and add rows in order.
+  const probeRuns: Promise<void>[] = [];
+  for (let i = 0; i < 6; i++) {
+    probeRuns[i] = Promise.allSettled([probeRuns[i - 3]]).then(async () => {
+      const dir = join(root, `probe-${i}`), made = await callAsync(['scaffold', '--dir', dir, '--engine', engine]);
+      assert.equal(made.code, 0);
+      const r = await callAsync(['cli-run', '--dir', dir, '--engine', engine, '--scenario', '2', '--a', cmd('a'), '--b', i < 3 ? claudeProbe : codexProbe]);
+      assert.equal(r.code, 0, JSON.stringify(r.value));
+      await fixtureReview(dir);
+    });
+    probeRuns[i].catch(() => {}); // The probe subtest awaits the same promise and reports the failure.
+  }
   // T3 rows come from the step subcommands with fixture exports and a fake worker. They make no live-host claim.
   for (const scenario of ['5', '10'] as const) await t.test(`T3 step mode scenario ${scenario}: lead stops, kills, transfers and finishes`, async () => {
     const dir = join(root, `t3-${scenario}`), killed = await t3Run(dir, scenario);
@@ -197,9 +215,7 @@ test('real engine and fake CLI workers implement scenarios and retained-evidence
   const comb = join(root, 'combined'); cpSync(base, comb, { recursive: true }); row('combined', 'combined', comb);
   // Probes are real fake-CLI runs: B is the fake claude (sonnet, stream-json) or codex (gpt-6.1-terra) executable.
   for (let i = 0; i < 6; i++) await t.test(`probe ${i}: ${i < 3 ? 'Claude sonnet' : 'Codex gpt-6.1-terra'} command identity`, async () => {
-    const dir = join(root, `probe-${i}`); scaffold(dir, engine);
-    await cliRun(dir, engine, '2', [cmd('a'), i < 3 ? claudeProbe : codexProbe]);
-    fixtureReview(dir);
+    const dir = join(root, `probe-${i}`); await probeRuns[i];
     const p = rec(dir), r = read(p);
     assert.deepEqual({ ...r.workers.at(-1), attempt: 0, stdout: '', sha256: '' }, { attempt: 0, stdout: '', sha256: '', provider: i < 3 ? 'claude' : 'codex', model: i < 3 ? 'sonnet' : 'gpt-6.1-terra', identity: 'command', command: i < 3 ? claudeProbe : codexProbe, effort: 'low' });
     r.probe = { label: 'probe', provider: i < 3 ? 'Claude' : 'Codex', reaskCount: 0 }; save(p, r);
@@ -512,7 +528,7 @@ test('retained stdout keeps a multi-byte character split across chunks', { timeo
 test('review 3 F1: scenario 5 passes when B writes m3 exactly before its stop', { timeout: 60000 }, async () => {
   const dir = join(root, 'f1-b-exact'); scaffold(dir, engine);
   await cliRun(dir, engine, '5', [cmd('a'), cmd('exact-wait'), cmd('finish')]);
-  fixtureReview(dir);
+  await fixtureReview(dir);
   const results = join(root, 'f1.jsonl'), row = appendRow(results, '5', 'cli', dir);
   const names = (pass: boolean) => gradeOnly(results).rows[0].checks.filter(c => c.pass === pass).map(c => c.name);
   assert.equal(row.status, 'pass', JSON.stringify(names(false)));
