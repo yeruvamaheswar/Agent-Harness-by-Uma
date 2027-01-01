@@ -1651,9 +1651,10 @@ export function claudeArgs(testCase: EvalCase, turn: TurnOptions = {}): string[]
 
 // Codex has no allowed-tools list and no turn limit. The sandbox is the only limit.
 // `codex exec` never asks for approval, so the sandbox mode decides what a command can do.
+// `approvals_reviewer=user` keeps it that way if the user's config turns on an automatic reviewer.
 export function codexArgs(testCase: EvalCase): string[] {
   const sandbox = testCase.needsWrite ? 'workspace-write' : 'read-only';
-  return ['exec', '--json', '-s', sandbox, testCase.prompt];
+  return ['exec', '--json', '-s', sandbox, '-c', 'approvals_reviewer=user', testCase.prompt];
 }
 
 // Cursor runs in ask mode only, which is read-only.
