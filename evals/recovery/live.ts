@@ -771,6 +771,8 @@ function gradeRows(rows: ResultRow[], base: string, requireAvx = false) {
   const add = (name: string, pass: boolean, detail: string) => checks.push({ name, pass, detail: cap(detail) });
   const summaries: { scenario: string | number; path: string; pass: boolean; checks: Check[] }[] = [];
   const evidenceDirs: string[] = [];
+  // insideGitWorktree depends only on the parent folder, which most rows share: ask git once per parent in this call.
+  const worktreeParents = new Map<string, boolean>();
   const good = new Set<string>(), probes: { provider: string; dir: string }[] = [];
   for (const [index, row] of rows.entries()) {
     const local: Check[] = [], check = (name: string, pass: boolean, detail: string) => local.push({ name, pass, detail: cap(detail) });
@@ -787,7 +789,9 @@ function gradeRows(rows: ResultRow[], base: string, requireAvx = false) {
       if (row.path !== 'avx') evidenceDirs.push(dir);
       local.push(...g.checks);
       evidencePathChecks(r, check);
-      check('sandbox-outside-worktree', !insideGitWorktree(dir), 'the sandbox must be outside every git worktree (slice 14 review H1)');
+      const parent = dirname(dir);
+      if (!worktreeParents.has(parent)) worktreeParents.set(parent, insideGitWorktree(dir));
+      check('sandbox-outside-worktree', worktreeParents.get(parent) === false, 'the sandbox must be outside every git worktree (slice 14 review H1)');
       check('row-status', row.status === 'pass', 'retained row must have pass status');
       const token = r.rec.labels.tokens ?? 'unknown';
       check('record-token-provenance', row.tokens === token && (typeof token !== 'number' || r.rec.tokensReported === true), 'row tokens must equal reported record tokens, otherwise unknown');
