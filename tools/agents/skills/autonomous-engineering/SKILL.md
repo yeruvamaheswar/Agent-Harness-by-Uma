@@ -1,6 +1,6 @@
 ---
 name: autonomous-engineering
-description: Execute, review, and recover a multi-agent-planning plan to VERIFIED slices, with an engine that records state and evidence and refuses unsafe commands. Use when the user asks to run a plan overnight, unattended, or autonomously while they are away. Not for planning a task or a single small fix.
+description: Execute, review, and recover a multi-agent-planning plan to VERIFIED slices, with an engine that records state and evidence and refuses unsafe commands. Use when the user asks to run a plan overnight, unattended, or autonomously while they are away, or to speed up a slow test, script, or build in a measured loop. Not for planning a task or a single small fix.
 ---
 
 # Autonomous engineering
