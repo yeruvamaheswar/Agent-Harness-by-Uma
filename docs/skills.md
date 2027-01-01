@@ -59,13 +59,6 @@ Needs: The harness repo, T3 `orchestrator_capabilities` or the provider CLIs, an
 Example: `routing.ts check` prints STALE, or discovery lists a new model; the lead proposes a routing diff and waits for approval.
 Result: A dated `routing-table.json` and a regenerated table in `model-tiers.md`, applied only after the user approves the diff, with `npm test` passing.
 
-## render-rules
-Group: Platform
-Status: stable
-Needs: A Render deployment, deploy failure, or render.yaml file to inspect.
-Example: Ask the agent to check render.yaml before a Render deployment.
-Result: Guidance on port binding, storage, service limits, Linux paths, secrets, health checks, regions, and Blueprint configuration. It does not itself deploy a service.
-
 ## repo-harden
 Group: Quality
 Status: experimental
