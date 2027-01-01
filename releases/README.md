@@ -10,6 +10,7 @@ Do not edit anything in this folder by hand. To change the policy, publish a new
 
 | Version | Created (UTC) | Source | Digest (SHA-256, first 12) |
 | --- | --- | --- | --- |
+| [1.10.0](1.10.0/) | 2026-12-31 | Local files (`--bootstrap`) | `77193e0d91f7` |
 | [1.9.0](1.9.0/) | 2026-12-23 | Local files (`--bootstrap`) | `a10f96571165` |
 | [1.8.0](1.8.0/) | 2026-12-17 | Local files (`--bootstrap`) | `c933ccfe8dd6` |
 | [1.7.0](1.7.0/) | 2026-12-11 | Local files (`--bootstrap`) | `9116252ecd3f` |
@@ -45,6 +46,13 @@ The full digest and provenance of each release are in its `release.json` and its
 
 ### What changed
 
+- **1.10.0**
+  - Two skills are gone. `make-it-verifiable` is now the "Before code" part of `verify`. `thread-continuity` is retired.
+  - At a time limit, an agent starts nothing new, saves checked work, writes a checkpoint and reports. The user starts the next session.
+  - New rules for tests, shift-left checks, invariants and plain English. Replies follow about 80% ASD-STE100.
+  - There is one diagram rule, in the `html-explainer` skill (`references/wave-lane.md`).
+  - `autonomous-engineering` has an OPTIMIZE mode for measured speed-ups.
+  - `knowledge/core.md` is 6,982 of 7,000 bytes.
 - **1.9.0**
   - Agents start on the lightest model that can do the task. Effort stops at `high`; after that, the lead switches to another capable model.
   - There is no fixed swarm size. One agent is the default. The lead adds workers only while each one saves time or work.
