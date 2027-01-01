@@ -50,6 +50,7 @@ Never delete the copy. Run both commands from this repo's root, so `.state/backu
 - Execute: `/autonomous-engineering execute plans/tags.md`
 - Review: `/autonomous-engineering review slice 3 of plans/tags.md`
 - Recover: `/autonomous-engineering recover plans/tags.md`
+- Optimize: `/autonomous-engineering optimize tests/recovery-live.test.ts; target 25% faster`
 - Sprint: `/autonomous-engineering execute plans/demo.md with the sprint profile`
 - Adaptive: `/autonomous-engineering execute plans/demo.md with the adaptive profile`
 - Usage handoff: `/autonomous-engineering Codex is at 88% on slice 3 of plans/tags.md; hand it over`. Claude is always the lead that picks the replacement. See "Usage handoff" in `references/engine.md`.
@@ -68,9 +69,10 @@ The sprint profile runs up to 4 slices in parallel. The adaptive profile has no 
 ## Files
 | File | Content |
 |---|---|
-| `SKILL.md` | The agent instructions: precedence, the modes (PLAN, EXECUTE, FAILOVER, OVERNIGHT, USAGE, REVIEW, RECOVER), stop conditions, report |
+| `SKILL.md` | The agent instructions: precedence, the modes (PLAN, EXECUTE, FAILOVER, OVERNIGHT, USAGE, REVIEW, RECOVER, OPTIMIZE), stop conditions, report |
 | `references/engine.md` | Commands, states, profiles and adaptive width, budget, loop rules, journal, dispatch, usage handoff, decisions, lead lease, progress capture, recovery options, known limits |
 | `references/authority.md` | Authority levels, `--allow` values, enforcement, prompt injection, secrets |
+| `references/optimize.md` | Five-step speed-up loop, load check, report table, worked example |
 | `agents/openai.yaml` | Codex flag that keeps the skill hidden |
 | `scripts/` | The engine |
 
